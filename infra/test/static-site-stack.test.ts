@@ -29,6 +29,21 @@ test('CloudFront reads the bucket through Origin Access Control', () => {
   });
 });
 
+test('custom domain attaches aliases and the us-east-1 certificate', () => {
+  const certificateArn = 'arn:aws:acm:us-east-1:123456789012:certificate/test';
+  const withDomain = Template.fromStack(
+    new StaticSiteStack(new cdk.App(), 'TestDomainSite', {
+      customDomain: { domainNames: ['example.com', 'www.example.com'], certificateArn },
+    }),
+  );
+  withDomain.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({
+      Aliases: ['example.com', 'www.example.com'],
+      ViewerCertificate: Match.objectLike({ AcmCertificateArn: certificateArn, SslSupportMethod: 'sni-only' }),
+    }),
+  });
+});
+
 test('distribution serves index.html over HTTPS with SPA fallback', () => {
   template.hasResourceProperties('AWS::CloudFront::Distribution', {
     DistributionConfig: Match.objectLike({

@@ -5,10 +5,21 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 
 export interface StaticSiteStackProps extends cdk.StackProps {
   /** Folder whose contents are uploaded to the site bucket. Defaults to the repo's web/ folder. */
   readonly siteDir?: string;
+  /**
+   * Custom domain. DNS stays at the registrar (Namecheap), so this only attaches the
+   * names and certificate to CloudFront; the DNS records pointing at it are added by hand.
+   */
+  readonly customDomain?: {
+    /** e.g. ['flockmas.xyz', 'www.flockmas.xyz'] */
+    readonly domainNames: string[];
+    /** ARN of an issued ACM certificate covering domainNames. Must be in us-east-1 (CloudFront requirement). */
+    readonly certificateArn: string;
+  };
 }
 
 /**
@@ -45,6 +56,10 @@ export class StaticSiteStack extends cdk.Stack {
       })),
       // North America + Europe edge locations only (cheapest tier).
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+      ...(props.customDomain && {
+        domainNames: props.customDomain.domainNames,
+        certificate: acm.Certificate.fromCertificateArn(this, 'SiteCertificate', props.customDomain.certificateArn),
+      }),
     });
 
     // Uploads web/ to the bucket on every deploy and invalidates the CloudFront cache.
@@ -56,6 +71,8 @@ export class StaticSiteStack extends cdk.Stack {
     });
 
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}` });
+    // Target for the registrar's ALIAS/CNAME records.
+    new cdk.CfnOutput(this, 'CloudFrontDomainName', { value: distribution.distributionDomainName });
     new cdk.CfnOutput(this, 'SiteBucketName', { value: bucket.bucketName });
   }
 }
