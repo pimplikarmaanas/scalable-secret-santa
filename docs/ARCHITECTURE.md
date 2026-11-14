@@ -14,17 +14,28 @@ A web app for running Secret Santa gift exchanges. A host creates an event, and 
    - Add wishlist items
    - Send messages to their santee
 
+![Architecture diagram](image.png)
+
+## Environment
+- **AWS account:** Free plan (Builder ID sign-in, "projects + Team" console) with a **$20/month spend limit**. Avoid always-on costly resources like NAT gateways and load balancers. Activating "advanced features" (IAM, Identity Center, Organizations) can't be undone and removes the spend limit, so don't do it unless a needed service is blocked.
+- **Region:** `us-east-2` for the app stacks. The CloudFront certificate is the one exception: it lives in `us-east-1`, because CloudFront requires that.
+- **Domain:** `flockmas.xyz` (plus `www`), registered at **Namecheap**, and DNS stays there. There's no Route 53 hosted zone. Records are added by hand at Namecheap.
+- **Email (SES, us-east-2):** domain identity `flockmas.xyz` with Easy DKIM (RSA 2048), created with the CLI. Its 3 DKIM CNAMEs and a `_dmarc` TXT record live at Namecheap. The domain is verified (DKIM SUCCESS). The account is in the SES sandbox (200 emails/day, verified recipients only). Production access (transactional) was requested 2026-11-13 and is pending AWS review.
+- **Access:** teammates are added through the console's **Team** page. The CLI signs in with `aws login`.
+
 ## Architecture (request flow)
-User → UI (static site via CloudFront) → API layer → Backend service on ECS (Go) → {S3, DynamoDB, Amazon API, SES}
+User → UI (static site via CloudFront) → API Gateway (HTTP API) → Lambda (Go) → {S3, DynamoDB, Amazon API, SES}
+
+The diagram image still shows ECS. It was drawn before Decision 1 was settled in favour of Lambda.
 
 ### Components
 | Component | Purpose |
 |---|---|
 | **UI** | Frontend, served as static assets from S3 via CloudFront |
-| **S3 (static)** | Hosts the built HTML/JS/CSS for the UI |
+| **S3 (static)** | Hosts the built HTML/JS/CSS for the UI. The bucket is private and readable only by CloudFront (Origin Access Control). No CORS is needed, since CloudFront serves it on the site's own domain. |
 | **Repo** | Source of truth; infrastructure managed with **AWS CDK** |
-| **API layer** | Entry point for backend calls (see Decision 1) |
-| **ECS** | Main backend service, **written in Go** |
+| **API Gateway (HTTP API)** | Public entry point for backend calls (see Decision 1) |
+| **Lambda** | Main backend, **written in Go**. Compiled and uploaded at deploy time, and runs only when a request arrives. |
 | **S3 (blob)** | Stores uploaded videos |
 | **DynamoDB** | Event status; Santa → Santee assignments; hashed participant tokens |
 | **Amazon API** | Wishlist integration (see Decision 2) |
@@ -38,11 +49,11 @@ User → UI (static site via CloudFront) → API layer → Backend service on EC
 ## Design Decisions & Alternatives
 Each decision lists the primary plan first, then fallbacks if it doesn't work out.
 
-### 1. API layer in front of the backend
-The original diagram connects the UI directly to ECS, while the task list includes API Gateway. Pick one.
-- **Primary:** API Gateway (HTTP API) → VPC link → ECS. Provides throttling, request validation, and auth hooks.
-- **Alt A:** Application Load Balancer → ECS. Simpler; no API Gateway features, but fewer moving parts.
-- **Alt B:** API Gateway → Lambda (Go) instead of ECS. Cheapest and simplest for low/bursty traffic; no containers to manage. Good fit if usage is seasonal (it is — December).
+### 1. API layer and compute ✅ Decided: API Gateway → Lambda (Go)
+A browser can't call ECS directly; something public has to sit in front of it. The app is busy a few weeks a year, so an always-on container isn't worth paying for.
+- **Chosen:** API Gateway (HTTP API) → Lambda (Go). Nothing to turn on or off by hand. Lambda starts per request, cold starts add ~0.1–0.3 s after idle periods, and it costs ~$1.20 per million requests (within the free tier at our traffic).
+  - **Limits:** API Gateway waits at most **30 s** per request, and Lambda runs at most **15 min**. Keep API calls fast, and send slow work direct to S3 (video) or to a background Lambda (e.g. bulk SES emails). Don't keep state in memory between requests.
+- **Rejected:** API Gateway → VPC link → ECS, and ALB → ECS. An always-on container plus a load balancer and possibly a NAT gateway comes to ~$25–60/month, over the $20 spend limit.
 
 ### 2. Wishlist integration
 Amazon has no public wishlist API. The Product Advertising API (PA-API) requires an approved Amazon Associates account with qualifying sales.
@@ -51,14 +62,16 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 - **Alt B:** Users link to their existing public Amazon wishlist URL (stored as a link only; no data pulled).
 
 ### 3. Video upload
-- **Primary:** Browser uploads directly to S3 via **presigned PUT URLs** issued by the backend. Video bytes never pass through ECS.
+- **Primary:** Browser uploads directly to S3 via **presigned PUT URLs** issued by the backend. Video bytes never pass through Lambda.
 - **Alt A:** S3 multipart upload with presigned part URLs for large files (>100 MB) or unreliable connections.
+- **Alt C (worst-case fallback; replaces Decisions 3 and 4):** Participants upload their video to YouTube as **Unlisted** and paste the link. The site stores only the URL and shows it in an embedded YouTube player. It costs $0, needs no S3 video bucket or signed URLs, and YouTube handles playback on every device. Trade-offs: anyone with the link can watch, participants need a YouTube account, and the surprise is less private.
 - **Constraint:** Enforce max file size and allowed content types (e.g., video/mp4, video/quicktime) when issuing the presigned URL.
 
 ### 4. Video playback
 - **Primary:** Serve MP4 through CloudFront with **signed URLs/cookies**. Browsers handle range requests natively, so seeking and progressive loading work without extra infrastructure.
 - **Alt A:** Transcode to HLS with AWS Elemental MediaConvert (triggered on S3 upload) for adaptive streaming. Only needed if videos are long/large or playback quality is an issue on mobile.
 - **Alt B:** If iPhone .mov uploads cause playback problems, add a lightweight transcode-to-MP4 step (MediaConvert or a Lambda with ffmpeg).
+- **Alt C:** Embedded YouTube player for Unlisted links (see Decision 3, Alt C).
 
 ### 5. Santa → Santee assignment
 - **Primary:** Shuffle participants randomly, then assign each person to the next one in the list (last → first), forming a single cycle. Guarantees nobody draws themselves, with no retry loop.
@@ -76,10 +89,11 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
    2. Backend connection
       - API layer setup and connection (see Decision 1)
 2. **Backend**
-   1. **Static asset hosting** (owner: James)
-      - Generate and upload HTML to S3
-      - Enable static hosting, CORS, etc., with CloudFront for access
-      - (Optional) Route 53 hosted zone with custom domain → CloudFront
+   1. **Static asset hosting** (owner: James). ✅ **Done.** Live at https://flockmas.xyz (CloudFront `d1zncbps00mmi4.cloudfront.net`, stack `SecretSantaStaticSite` in us-east-2).
+      - ✅ Generate and upload HTML to S3 (`BucketDeployment` uploads `web/` on each deploy)
+      - ✅ Private bucket + CloudFront (OAC, HTTPS redirect, fallback to `index.html` for unknown paths). The static bucket needs no CORS. CORS matters for the API and the video upload bucket.
+      - ✅ Custom domain `flockmas.xyz` + `www`: ACM certificate issued in us-east-1 and attached in CDK. DNS stays at Namecheap instead of Route 53.
+      - ✅ Namecheap DNS: `ALIAS @` and `CNAME www` → `d1zncbps00mmi4.cloudfront.net`. Leave the ACM validation CNAMEs in place for renewals.
    2. **Blob storage for videos + playback for creator and uploader** (owner: Maanas)
       - Presigned PUT uploads direct to S3 (Decision 3)
       - CloudFront signed-URL playback; HLS only if needed (Decision 4)
