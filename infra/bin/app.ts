@@ -22,7 +22,13 @@ new StaticSiteStack(app, 'SecretSantaStaticSite', {
 });
 
 new BackendStack(app, 'SecretSantaBackend', {
-  env,
+  // Pinned: the SSM video-signing key, the SES identity and the API certificate
+  // were all created by hand in us-east-2 and don't exist in other regions.
+  env: { ...env, region: 'us-east-2' },
   allowedOrigins: ['https://flockmas.xyz', 'https://www.flockmas.xyz'],
   googleClientId: app.node.tryGetContext('googleClientId') ?? '',
+  siteUrl: 'https://flockmas.xyz',
+  emailDomain: 'flockmas.xyz',
+  // Kept out of the repo: deploy with `-c alarmEmail=you@example.com` to get DLQ alarm emails.
+  alarmEmail: app.node.tryGetContext('alarmEmail'),
 });

@@ -2,17 +2,13 @@ import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
-import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import type { ApiDomain } from '../models/stack-props';
 
-const HOST_PATHS = ['/v1/events', '/v1/events/{proxy+}'];
-
 export interface HttpApiOptions {
   readonly handler: lambda.IFunction;
   readonly allowedOrigins: string[];
-  readonly googleClientId: string;
   readonly customDomain?: ApiDomain;
 }
 
@@ -43,14 +39,10 @@ export function createHttpApi(scope: Construct, options: HttpApiOptions): HttpAp
   const integration = new HttpLambdaIntegration('ApiIntegration', options.handler, {
     scopePermissionToRoute: false,
   });
-  const googleAuthorizer = new HttpJwtAuthorizer('GoogleAuthorizer', 'https://accounts.google.com', {
-    jwtAudience: [options.googleClientId],
-  });
-
+  // Sign-in is checked in the Lambda, not by an API Gateway authorizer: hosts
+  // can use a Google ID token or an email sign-in session, and participants an
+  // invite token. A JWT authorizer only understands one issuer.
   api.addRoutes({ path: '/v1/{proxy+}', methods: [apigwv2.HttpMethod.ANY], integration });
-  for (const path of HOST_PATHS) {
-    api.addRoutes({ path, methods: [apigwv2.HttpMethod.ANY], integration, authorizer: googleAuthorizer });
-  }
 
   const domainName = options.customDomain
     ? new apigwv2.DomainName(scope, 'ApiDomain', {

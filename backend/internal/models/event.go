@@ -1,0 +1,58 @@
+package models
+
+const (
+	StatusDraft    = "draft"
+	StatusAssigned = "assigned"
+)
+
+// MaxParticipants keeps a draw inside one DynamoDB transaction (100 items:
+// one per participant plus the event).
+const MaxParticipants = 99
+
+type Event struct {
+	ID               string `json:"eventId" dynamodbav:"eventId"`
+	HostID           string `json:"-" dynamodbav:"hostId"`
+	Name             string `json:"name" dynamodbav:"name"`
+	Date             string `json:"date,omitempty" dynamodbav:"date,omitempty"`
+	Location         string `json:"location,omitempty" dynamodbav:"location,omitempty"`
+	Budget           string `json:"budget,omitempty" dynamodbav:"budget,omitempty"`
+	Notes            string `json:"notes,omitempty" dynamodbav:"notes,omitempty"`
+	VideoRequired    bool   `json:"videoRequired" dynamodbav:"videoRequired"`
+	Status           string `json:"status" dynamodbav:"status"`
+	CreatedAt        string `json:"createdAt" dynamodbav:"createdAt"`
+	AssignedAt       string `json:"assignedAt,omitempty" dynamodbav:"assignedAt,omitempty"`
+	ParticipantCount int    `json:"participantCount" dynamodbav:"participantCount"`
+	// Version goes up on every draw or redraw, so two at once can't both win.
+	Version int `json:"-" dynamodbav:"version"`
+}
+
+type Participant struct {
+	ID        string `json:"participantId" dynamodbav:"participantId"`
+	EventID   string `json:"-" dynamodbav:"eventId"`
+	Name      string `json:"name" dynamodbav:"name"`
+	Email     string `json:"email" dynamodbav:"email"`
+	Joined    bool   `json:"joined" dynamodbav:"joined"`
+	InvitedAt string `json:"invitedAt,omitempty" dynamodbav:"invitedAt,omitempty"`
+	TokenHash string `json:"-" dynamodbav:"tokenHash,omitempty"`
+	SanteeID  string `json:"-" dynamodbav:"santeeId,omitempty"`
+	SantaID   string `json:"-" dynamodbav:"santaId,omitempty"`
+}
+
+type Message struct {
+	ID       string `json:"messageId" dynamodbav:"messageId"`
+	SantaID  string `json:"-" dynamodbav:"santaId"`
+	SanteeID string `json:"-" dynamodbav:"santeeId"`
+	FromID   string `json:"-" dynamodbav:"fromId"`
+	// From is "me" or "them", filled in per reader so the santa's ID never leaks.
+	From   string `json:"from" dynamodbav:"-"`
+	Body   string `json:"body" dynamodbav:"body"`
+	SentAt string `json:"sentAt" dynamodbav:"sentAt"`
+}
+
+type WishItem struct {
+	ID       string `json:"itemId" dynamodbav:"itemId"`
+	URL      string `json:"url,omitempty" dynamodbav:"url,omitempty"`
+	Title    string `json:"title" dynamodbav:"title"`
+	Price    string `json:"price,omitempty" dynamodbav:"price,omitempty"`
+	ImageURL string `json:"imageUrl,omitempty" dynamodbav:"imageUrl,omitempty"`
+}
