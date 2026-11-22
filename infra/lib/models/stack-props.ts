@@ -20,6 +20,12 @@ export interface StaticSiteStackProps extends cdk.StackProps {
 export interface BackendStackProps extends cdk.StackProps {
   readonly allowedOrigins: string[];
   readonly googleClientId: string;
+  // The site's address, used for links in emails.
+  readonly siteUrl: string;
+  // Verified SES domain identity that emails are sent from.
+  readonly emailDomain: string;
+  // Optional address that gets an email when a background job ends up in the dead-letter queue.
+  readonly alarmEmail?: string;
   readonly backendDir?: string;
   readonly customDomain?: ApiDomain;
 }

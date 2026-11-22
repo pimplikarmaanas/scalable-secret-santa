@@ -1,0 +1,13 @@
+{{define "subject"}}You're invited to {{.EventName}}{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+You've been added to the Secret Santa "{{.EventName}}".
+{{if .EventDate}}Date: {{.EventDate}}
+{{end}}{{if .Location}}Where: {{.Location}}
+{{end}}{{if .Budget}}Budget: {{.Budget}}
+{{end}}
+Your personal link (keep it to yourself, it's how you sign in):
+{{.Link}}
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>You've been added to the Secret Santa <strong>{{.EventName}}</strong>.</p>{{template "details" .}}{{template "button" .Link}}<p style="color:#6b726d;font-size:14px">This link is personal. Keep it to yourself: it's how you sign in.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

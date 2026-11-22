@@ -1,0 +1,9 @@
+{{define "subject"}}Your Flockmas sign-in link{{end}}
+{{define "text"}}Here's your link to sign in to Flockmas:
+
+{{.Link}}
+
+It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.
+{{end}}
+{{define "content"}}<p>Here's your link to sign in to Flockmas.</p>{{template "button" .Link}}<p style="color:#6b726d;font-size:14px">It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

@@ -3,93 +3,607 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"net/http"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
-	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
 )
 
-func request(method, path string) Request {
-	var r Request
-	r.RequestContext.HTTP.Method = method
-	r.RawPath = path
+// --- test helpers ---
+
+type fakeQueue struct {
+	mu   sync.Mutex
+	jobs []jobs.Job
+	fail error
+}
+
+func (q *fakeQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.fail != nil {
+		return q.fail
+	}
+	q.jobs = append(q.jobs, js...)
+	return nil
+}
+
+// take returns and clears the queued jobs.
+func (q *fakeQueue) take() []jobs.Job {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	js := q.jobs
+	q.jobs = nil
+	return js
+}
+
+type fakeGoogle map[string]models.Host
+
+func (f fakeGoogle) Verify(_ context.Context, tok string) (models.Host, error) {
+	if h, ok := f[tok]; ok {
+		return h, nil
+	}
+	return models.Host{}, errors.New("bad token")
+}
+
+func googleHost(email string) models.Host {
+	return models.Host{ID: auth.HostID(email), Email: email, Provider: models.ProviderGoogle}
+}
+
+var google = fakeGoogle{
+	"google.host.token":  googleHost("host@example.com"),
+	"google.other.token": googleHost("other@example.com"),
+}
+
+func newServer(st *store.Store) (*Server, *fakeQueue) {
+	q := &fakeQueue{}
+	return &Server{
+		Store: st, Queue: q, Google: google, SiteURL: "https://flockmas.xyz",
+		Now: time.Now, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, q
+}
+
+type result struct {
+	status int
+	body   map[string]any
+	raw    string
+}
+
+func do(t *testing.T, s *Server, method, target, token string, body any) result {
+	t.Helper()
+	u, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req Request
+	req.RequestContext.HTTP.Method = method
+	req.RawPath = u.Path
+	req.Headers = map[string]string{}
+	if token != "" {
+		req.Headers["authorization"] = "Bearer " + token
+	}
+	if q := u.Query(); len(q) > 0 {
+		req.QueryStringParameters = map[string]string{}
+		for k := range q {
+			req.QueryStringParameters[k] = q.Get(k)
+		}
+	}
+	if body != nil {
+		b, _ := json.Marshal(body)
+		req.Body = string(b)
+	}
+	resp, err := s.Handle(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := result{status: resp.StatusCode, raw: resp.Body}
+	if resp.Body != "" {
+		if err := json.Unmarshal([]byte(resp.Body), &r.body); err != nil {
+			t.Fatalf("%s %s: body is not JSON: %s", method, target, resp.Body)
+		}
+	}
 	return r
 }
 
+func expect(t *testing.T, r result, status int) result {
+	t.Helper()
+	if r.status != status {
+		t.Fatalf("status = %d, want %d; body %s", r.status, status, r.raw)
+	}
+	return r
+}
+
+func errCode(r result) string {
+	e, _ := r.body["error"].(map[string]any)
+	code, _ := e["code"].(string)
+	return code
+}
+
+func field(t *testing.T, r result, path ...string) string {
+	t.Helper()
+	var v any = r.body
+	for _, p := range path {
+		m, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("no %v in %s", path, r.raw)
+		}
+		v = m[p]
+	}
+	s, ok := v.(string)
+	if !ok {
+		t.Fatalf("%v is not a string in %s", path, r.raw)
+	}
+	return s
+}
+
+func tokenFrom(t *testing.T, link string) string {
+	t.Helper()
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query().Get("token")
+}
+
+// testStore makes a fresh table in DynamoDB Local. Set DYNAMODB_ENDPOINT
+// (scripts/test-dynamodb.sh does) to run these tests; they skip otherwise.
+func testStore(t *testing.T) *store.Store {
+	t.Helper()
+	endpoint := os.Getenv("DYNAMODB_ENDPOINT")
+	if endpoint == "" {
+		t.Skip("DYNAMODB_ENDPOINT not set; run scripts/test-dynamodb.sh")
+	}
+	db := dynamodb.New(dynamodb.Options{
+		Region:       "us-east-2",
+		BaseEndpoint: aws.String(endpoint),
+		Credentials:  credentials.NewStaticCredentialsProvider("local", "local", ""),
+	})
+	table := fmt.Sprintf("test-%d", time.Now().UnixNano())
+	if err := store.CreateTable(context.Background(), db, table); err != nil {
+		t.Fatalf("create table in DynamoDB Local: %v", err)
+	}
+	t.Cleanup(func() { db.DeleteTable(context.Background(), &dynamodb.DeleteTableInput{TableName: aws.String(table)}) })
+	return store.New(db, table)
+}
+
+const hostToken = "google.host.token"
+
+func newEvent(t *testing.T, s *Server) string {
+	t.Helper()
+	r := expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Office Party", "date": "2026-12-18", "budget": "$25"}), 201)
+	return field(t, r, "event", "eventId")
+}
+
+func addPeople(t *testing.T, s *Server, eventID string, names ...string) map[string]string {
+	t.Helper()
+	ids := map[string]string{}
+	for _, n := range names {
+		r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken,
+			map[string]string{"name": n, "email": strings.ToLower(n) + "@example.com"}), 201)
+		ids[n] = field(t, r, "participant", "participantId")
+	}
+	return ids
+}
+
+// inviteAll sends invites and returns each participant's invite token.
+func inviteAll(t *testing.T, s *Server, q *fakeQueue, eventID string) map[string]string {
+	t.Helper()
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/invites", hostToken, nil), 200)
+	tokens := map[string]string{}
+	for _, j := range q.take() {
+		if j.Type == jobs.Invite {
+			tokens[j.ParticipantID] = tokenFrom(t, j.Link)
+		}
+	}
+	return tokens
+}
+
+func requireOneCircle(t *testing.T, st *store.Store, eventID string, want int) map[string]models.Participant {
+	t.Helper()
+	ps, err := st.ListParticipants(context.Background(), eventID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != want {
+		t.Fatalf("%d participants, want %d", len(ps), want)
+	}
+	byID := map[string]models.Participant{}
+	for _, p := range ps {
+		byID[p.ID] = p
+	}
+	at, seen := ps[0].ID, map[string]bool{}
+	for range ps {
+		p := byID[at]
+		if seen[at] || p.SanteeID == "" || p.SanteeID == p.ID || byID[p.SanteeID].SantaID != p.ID {
+			t.Fatalf("pairs are not one circle at %s: %+v", at, byID)
+		}
+		seen[at], at = true, p.SanteeID
+	}
+	if at != ps[0].ID {
+		t.Fatal("circle does not close")
+	}
+	return byID
+}
+
+func jobsOf(js []jobs.Job, typ jobs.Type) []jobs.Job {
+	var out []jobs.Job
+	for _, j := range js {
+		if j.Type == typ {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// --- routing and sign-in checks (no database needed) ---
+
 func TestHealth(t *testing.T) {
-	resp, err := Handle(context.Background(), request(http.MethodGet, "/v1/health"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", resp.StatusCode)
-	}
-	if got := resp.Headers["Content-Type"]; got != "application/json" {
-		t.Errorf("Content-Type = %q", got)
-	}
-	var body map[string]string
-	if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body["status"] != "ok" {
-		t.Errorf("body = %s", resp.Body)
-	}
-}
-
-func TestHostPathsNeedGoogleIdentity(t *testing.T) {
-	for _, path := range []string{"/v1/events", "/v1/events/evt_1"} {
-		resp, err := Handle(context.Background(), request(http.MethodGet, path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Errorf("%s without identity: status = %d, want 401", path, resp.StatusCode)
-		}
-
-		signedIn := request(http.MethodGet, path)
-		signedIn.RequestContext.Authorizer = &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
-			JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "123"}},
-		}
-		resp, err = Handle(context.Background(), signedIn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if resp.StatusCode == http.StatusUnauthorized {
-			t.Errorf("%s with identity: got 401", path)
-		}
-	}
-}
-
-func TestEventsLookalikePathIsNotHostOnly(t *testing.T) {
-	resp, err := Handle(context.Background(), request(http.MethodGet, "/v1/eventsX"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("status = %d, want 404", resp.StatusCode)
+	s, _ := newServer(nil)
+	r := expect(t, do(t, s, "GET", "/v1/health", "", nil), 200)
+	if r.body["status"] != "ok" {
+		t.Errorf("body = %s", r.raw)
 	}
 }
 
 func TestUnknownRouteIs404(t *testing.T) {
+	s, _ := newServer(nil)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/nope"},
-		{http.MethodPost, "/v1/health"},
+		{"GET", "/v1/nope"}, {"POST", "/v1/health"}, {"GET", "/v1/eventsX"}, {"GET", "/v1/events/e1/nope"},
 	} {
-		resp, err := Handle(context.Background(), request(tc.method, tc.path))
-		if err != nil {
-			t.Fatal(err)
+		if r := expect(t, do(t, s, tc.method, tc.path, "", nil), 404); errCode(r) != "NOT_FOUND" {
+			t.Errorf("%s %s: code %q", tc.method, tc.path, errCode(r))
 		}
-		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("%s %s: status = %d, want 404", tc.method, tc.path, resp.StatusCode)
+	}
+}
+
+func TestHostRoutesNeedSignIn(t *testing.T) {
+	s, _ := newServer(nil)
+	for _, token := range []string{"", "bad.google.token", "inv_participant-token", "nonsense"} {
+		for _, path := range []string{"/v1/events", "/v1/events/evt_1", "/v1/auth/me"} {
+			if r := do(t, s, "GET", path, token, nil); r.status != 401 {
+				t.Errorf("GET %s with %q: status %d, want 401", path, token, r.status)
+			}
 		}
-		var body models.ErrorBody
-		if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
-			t.Fatal(err)
+	}
+}
+
+func TestParticipantRoutesNeedAnInviteToken(t *testing.T) {
+	s, _ := newServer(nil)
+	for _, token := range []string{"", hostToken, "ses_host-session"} {
+		if r := do(t, s, "GET", "/v1/me", token, nil); r.status != 401 {
+			t.Errorf("GET /v1/me with %q: status %d, want 401", token, r.status)
 		}
-		if body.Error.Code != "NOT_FOUND" {
-			t.Errorf("%s %s: code = %q", tc.method, tc.path, body.Error.Code)
+	}
+}
+
+func TestMatch(t *testing.T) {
+	p, ok := match("/v1/events/{eventId}/participants/{participantId}", "/v1/events/e1/participants/p2")
+	if !ok || p["eventId"] != "e1" || p["participantId"] != "p2" {
+		t.Errorf("got %v, %v", p, ok)
+	}
+	for _, path := range []string{"/v1/events//participants/p2", "/v1/events/e1/participants", "/v1/events/e1/participants/p2/x"} {
+		if _, ok := match("/v1/events/{eventId}/participants/{participantId}", path); ok {
+			t.Errorf("%s matched", path)
 		}
+	}
+}
+
+// --- full flows against DynamoDB Local ---
+
+func TestEmailSignIn(t *testing.T) {
+	s, q := newServer(testStore(t))
+
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "not an email"}), 400)
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": " New.Host@Example.com "}), 202)
+	sent := q.take()
+	if len(sent) != 1 || sent[0].Type != jobs.SignIn || sent[0].Email != "new.host@example.com" {
+		t.Fatalf("jobs = %+v", sent)
+	}
+	link := sent[0].Link
+
+	// A second request within a minute gets the same answer but no second email.
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "new.host@example.com"}), 202)
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("second sign-in email was queued: %+v", js)
+	}
+
+	r := expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, link)}), 200)
+	session := field(t, r, "sessionToken")
+	if !strings.HasPrefix(session, auth.SessionPrefix) {
+		t.Fatalf("session token %q", session)
+	}
+	// Each link works once.
+	expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, link)}), 401)
+
+	me := expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 200)
+	if field(t, me, "host", "hostId") != auth.HostID("new.host@example.com") || field(t, me, "host", "provider") != "email" {
+		t.Errorf("host = %s", me.raw)
+	}
+
+	expect(t, do(t, s, "POST", "/v1/auth/signout", session, nil), 204)
+	expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 401)
+}
+
+func TestGoogleAndEmailSignInShareEvents(t *testing.T) {
+	s, q := newServer(testStore(t))
+	eventID := newEvent(t, s)
+
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "host@example.com"}), 202)
+	link := q.take()[0].Link
+	session := field(t, expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, link)}), 200), "sessionToken")
+
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, session, nil), 200)
+}
+
+func TestHostsOnlySeeTheirOwnEvents(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	other := "google.other.token"
+
+	if r := expect(t, do(t, s, "GET", "/v1/events", other, nil), 200); len(r.body["events"].([]any)) != 0 {
+		t.Errorf("other host sees events: %s", r.raw)
+	}
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, other, nil), 404)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", other, map[string]string{"name": "X", "email": "x@example.com"}), 404)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", other, nil), 404)
+}
+
+func TestCreateEventValidates(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	for _, body := range []map[string]any{
+		{"name": ""},
+		{"name": "Party", "date": "18/12/2026"},
+		{"name": strings.Repeat("x", 101)},
+	} {
+		if r := do(t, s, "POST", "/v1/events", hostToken, body); r.status != 400 {
+			t.Errorf("%v: status %d, want 400", body, r.status)
+		}
+	}
+}
+
+func TestDrawInvitesAndMessages(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob")
+
+	r := do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Alice Again", "email": "ALICE@example.com"})
+	if r.status != 409 || errCode(r) != "DUPLICATE_EMAIL" {
+		t.Fatalf("duplicate email: %d %s", r.status, r.raw)
+	}
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 400) // only 2 people
+
+	for k, v := range addPeople(t, s, eventID, "Carol", "Dave") {
+		ids[k] = v
+	}
+	tokens := inviteAll(t, s, q, eventID)
+	if len(tokens) != 4 {
+		t.Fatalf("invited %d, want 4", len(tokens))
+	}
+
+	// Names aren't drawn yet.
+	alice := tokens[ids["Alice"]]
+	if r := do(t, s, "GET", "/v1/me/santee", alice, nil); r.status != 409 || errCode(r) != "NOT_ASSIGNED" {
+		t.Fatalf("santee before draw: %d %s", r.status, r.raw)
+	}
+
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	if draws := jobsOf(q.take(), jobs.Draw); len(draws) != 4 {
+		t.Fatalf("%d draw emails, want 4", len(draws))
+	}
+	pairs := requireOneCircle(t, st, eventID, 4)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 409)
+
+	// The host never sees pairs.
+	if r := expect(t, do(t, s, "GET", "/v1/events/"+eventID, hostToken, nil), 200); strings.Contains(r.raw, "santee") || strings.Contains(r.raw, "tokenHash") {
+		t.Errorf("event details leak pairs or token hashes: %s", r.raw)
+	}
+
+	me := expect(t, do(t, s, "GET", "/v1/me", alice, nil), 200)
+	if field(t, me, "me", "name") != "Alice" || me.body["me"].(map[string]any)["joined"] != true {
+		t.Errorf("me = %s", me.raw)
+	}
+	santeeID := pairs[ids["Alice"]].SanteeID
+	if got := field(t, expect(t, do(t, s, "GET", "/v1/me/santee", alice, nil), 200), "santee", "name"); got != pairs[santeeID].Name {
+		t.Errorf("santee = %q, want %q", got, pairs[santeeID].Name)
+	}
+
+	// Alice writes to her santee; the santee is alerted and sees it as from "them".
+	expect(t, do(t, s, "POST", "/v1/me/messages", alice, map[string]string{"with": "santee", "body": "Any allergies?"}), 201)
+	alerts := jobsOf(q.take(), jobs.MessageAlert)
+	if len(alerts) != 1 || alerts[0].ParticipantID != santeeID || alerts[0].From != jobs.FromSanta {
+		t.Fatalf("alerts = %+v", alerts)
+	}
+	santee := tokens[santeeID]
+	r = expect(t, do(t, s, "GET", "/v1/me/messages?with=santa", santee, nil), 200)
+	msgs := r.body["messages"].([]any)
+	if len(msgs) != 1 || msgs[0].(map[string]any)["from"] != "them" || strings.Contains(r.raw, ids["Alice"]) {
+		t.Fatalf("santee's view: %s", r.raw)
+	}
+	expect(t, do(t, s, "POST", "/v1/me/messages", santee, map[string]string{"with": "santa", "body": "Nope!"}), 201)
+	if alerts := jobsOf(q.take(), jobs.MessageAlert); len(alerts) != 1 || alerts[0].ParticipantID != ids["Alice"] || alerts[0].From != jobs.FromSantee {
+		t.Fatalf("reply alerts = %+v", alerts)
+	}
+	r = expect(t, do(t, s, "GET", "/v1/me/messages?with=santee", alice, nil), 200)
+	if msgs := r.body["messages"].([]any); len(msgs) != 2 || msgs[0].(map[string]any)["from"] != "me" || msgs[1].(map[string]any)["from"] != "them" {
+		t.Errorf("alice's thread: %s", r.raw)
+	}
+	expect(t, do(t, s, "GET", "/v1/me/messages?with=host", alice, nil), 400)
+
+	// Re-inviting replaces the link: the old one stops working.
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/invites", hostToken, map[string]any{"participantIds": []string{ids["Alice"]}}), 200)
+	newAlice := tokenFrom(t, q.take()[0].Link)
+	expect(t, do(t, s, "GET", "/v1/me", alice, nil), 401)
+	expect(t, do(t, s, "GET", "/v1/me", newAlice, nil), 200)
+}
+
+func TestChangingPeopleAfterTheDrawRedraws(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dave")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	q.take()
+	before := requireOneCircle(t, st, eventID, 4)
+
+	// Adding Erin changes one pair: one santa gets a redraw email, Erin gets a draw email.
+	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Erin", "email": "erin@example.com"}), 201)
+	erin := field(t, r, "participant", "participantId")
+	sent := q.take()
+	redraws, draws := jobsOf(sent, jobs.Redraw), jobsOf(sent, jobs.Draw)
+	after := requireOneCircle(t, st, eventID, 5)
+	if len(redraws) != 1 || len(draws) != 1 || draws[0].ParticipantID != erin {
+		t.Fatalf("after add: redraws %+v, draws %+v", redraws, draws)
+	}
+	if santa := redraws[0].ParticipantID; after[santa].SanteeID != erin || before[santa].SanteeID != after[erin].SanteeID {
+		t.Errorf("Erin wasn't put between %s and their old santee", santa)
+	}
+
+	// Removing Bob: Bob's santa takes over Bob's santee and gets a redraw email.
+	bobSanta := after[ids["Bob"]].SantaID
+	r = expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 200)
+	redraws = jobsOf(q.take(), jobs.Redraw)
+	final := requireOneCircle(t, st, eventID, 4)
+	if len(redraws) != 1 || redraws[0].ParticipantID != bobSanta || final[bobSanta].SanteeID != after[ids["Bob"]].SanteeID {
+		t.Fatalf("after remove: redraws %+v", redraws)
+	}
+	expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Bob"]], nil), 401)
+
+	ev, _ := st.GetEvent(context.Background(), eventID)
+	if ev.ParticipantCount != 4 || ev.Status != models.StatusAssigned {
+		t.Errorf("event = %+v", ev)
+	}
+
+	// Can't go below 3 people.
+	for _, name := range []string{"Alice"} {
+		expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids[name], hostToken, nil), 200)
+	}
+	q.take()
+	requireOneCircle(t, st, eventID, 3)
+	if r := do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Carol"], hostToken, nil); r.status != 400 {
+		t.Errorf("removing down to 2: status %d, want 400", r.status)
+	}
+}
+
+func TestRemoveBeforeTheDraw(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob")
+	tokens := inviteAll(t, s, q, eventID)
+
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 200)
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 404)
+	expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Bob"]], nil), 401)
+	// Bob's email is free again.
+	addPeople(t, s, eventID, "Bob")
+	if ev, _ := st.GetEvent(context.Background(), eventID); ev.ParticipantCount != 2 {
+		t.Errorf("participantCount = %d, want 2", ev.ParticipantCount)
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("emails queued for draft changes: %+v", js)
+	}
+}
+
+// --- regressions from code review ---
+
+func TestDrawFailsIfSomeoneJoinedAfterItReadTheList(t *testing.T) {
+	st := testStore(t)
+	s, _ := newServer(st)
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	stale, err := st.GetEvent(context.Background(), eventID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addPeople(t, s, eventID, "Dave") // lands between the draw's read and its write
+	err = st.CommitDraw(context.Background(), store.DrawCommit{Event: stale, AssignedAt: "now"})
+	if !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("CommitDraw with a stale event: %v, want ErrConflict", err)
+	}
+}
+
+func TestPersonAddedAfterTheDrawGetsAWorkingInvite(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	q.take()
+
+	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Dave", "email": "dave@example.com"}), 201)
+	dave := field(t, r, "participant", "participantId")
+	invites := jobsOf(q.take(), jobs.Invite)
+	if len(invites) != 1 || invites[0].ParticipantID != dave {
+		t.Fatalf("invites = %+v", invites)
+	}
+	if got := field(t, expect(t, do(t, s, "GET", "/v1/me", tokenFrom(t, invites[0].Link), nil), 200), "me", "name"); got != "Dave" {
+		t.Errorf("me = %q", got)
+	}
+}
+
+func TestFailedSignInEmailCanBeRequestedAgainRightAway(t *testing.T) {
+	s, q := newServer(testStore(t))
+	q.fail = errors.New("sqs: throttled")
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "host@example.com"}), 500)
+	q.fail = nil
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "host@example.com"}), 202)
+	if js := q.take(); len(js) != 1 {
+		t.Fatalf("retry queued %d emails, want 1", len(js))
+	}
+}
+
+func TestEmailSignInKeepsTheGoogleName(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	ctx := context.Background()
+	if err := st.PutHost(ctx, models.Host{ID: auth.HostID("host@example.com"), Email: "host@example.com", Name: "Host Person", Provider: models.ProviderGoogle}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "host@example.com"}), 202)
+	expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, q.take()[0].Link)}), 200)
+	h, err := st.GetHost(ctx, auth.HostID("host@example.com"))
+	if err != nil || h.Name != "Host Person" || h.Provider != models.ProviderEmail {
+		t.Errorf("host = %+v, %v", h, err)
+	}
+}
+
+func TestInvitingTheSamePersonTwiceInOneRequest(t *testing.T) {
+	s, q := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice")
+	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/invites", hostToken, map[string]any{"participantIds": []string{ids["Alice"], ids["Alice"]}}), 200)
+	if r.body["invited"] != float64(1) || len(q.take()) != 1 {
+		t.Errorf("got %s", r.raw)
+	}
+}
+
+func TestInvitingSomeoneJustRemovedIsNotFound(t *testing.T) {
+	st := testStore(t)
+	s, _ := newServer(st)
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice")
+	p, err := st.GetParticipant(context.Background(), eventID, ids["Alice"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+p.ID, hostToken, nil), 200)
+	if err := st.RotateInvite(context.Background(), p, auth.NewToken(auth.InvitePrefix), time.Now().Add(time.Hour)); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("RotateInvite on a removed participant: %v, want ErrNotFound", err)
 	}
 }

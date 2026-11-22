@@ -4,23 +4,36 @@ import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { BackendStackProps } from './models/stack-props';
 import { createHttpApi } from './resources/apigateway';
 import { createVideoDistribution } from './resources/cloudfront';
 import { createTable } from './resources/dynamodb';
-import { createApiFunction } from './resources/lambdas';
+import { createApiFunction, createWorkerFunction, WORKER_TIMEOUT } from './resources/lambdas';
 import { createVideoBucket } from './resources/s3';
+import { createJobQueue } from './resources/sqs';
 import { importSecureParameter } from './resources/ssm';
 
 export const VIDEO_SIGNING_KEY_PARAMETER = '/flockmas/video-signing-private-key';
 const VIDEO_SIGNING_PUBLIC_KEY = path.join(__dirname, '..', 'keys', 'video-signing-public.pem');
 
+// The SES sandbox allows 1 email/s. At most 2 worker copies run at once (the
+// lowest SQS allows), each waiting 2 s between sends.
+const WORKER_MAX_CONCURRENCY = 2;
+const SEND_GAP_MS = 2000;
+// Each copy takes up to 5 jobs (about 10 s of sending at the sandbox rate).
+const WORKER_BATCH_SIZE = 5;
+
 export class BackendStack extends cdk.Stack {
   readonly table: dynamodb.TableV2;
   readonly videoBucket: s3.Bucket;
   readonly apiFunction: lambda.Function;
+  readonly workerFunction: lambda.Function;
+  readonly jobsQueue: sqs.Queue;
   readonly httpApi: apigwv2.HttpApi;
 
   constructor(scope: Construct, id: string, props: BackendStackProps) {
@@ -41,11 +54,21 @@ export class BackendStack extends cdk.Stack {
       signingPublicKeyPem: fs.readFileSync(VIDEO_SIGNING_PUBLIC_KEY, 'utf8'),
     });
     const videoSigningKey = importSecureParameter(this, 'VideoSigningPrivateKey', VIDEO_SIGNING_KEY_PARAMETER);
+    const backendDir = props.backendDir ?? path.join(__dirname, '..', '..', 'backend');
+
+    const jobs = createJobQueue(this, {
+      visibilityTimeout: cdk.Duration.seconds(WORKER_TIMEOUT.toSeconds() * 6),
+      alarmEmail: props.alarmEmail,
+    });
+    this.jobsQueue = jobs.queue;
 
     this.apiFunction = createApiFunction(this, {
-      backendDir: props.backendDir ?? path.join(__dirname, '..', '..', 'backend'),
+      backendDir,
       environment: {
         TABLE_NAME: this.table.tableName,
+        JOBS_QUEUE_URL: jobs.queue.queueUrl,
+        GOOGLE_CLIENT_ID: props.googleClientId,
+        SITE_URL: props.siteUrl,
         VIDEO_BUCKET: this.videoBucket.bucketName,
         VIDEO_CDN_DOMAIN: video.distribution.distributionDomainName,
         VIDEO_KEY_PAIR_ID: video.signingKey.publicKeyId,
@@ -56,17 +79,50 @@ export class BackendStack extends cdk.Stack {
     this.videoBucket.grantPut(this.apiFunction);
     this.videoBucket.grantDelete(this.apiFunction);
     videoSigningKey.grantRead(this.apiFunction);
+    jobs.queue.grantSendMessages(this.apiFunction);
+
+    this.workerFunction = createWorkerFunction(this, {
+      backendDir,
+      environment: {
+        TABLE_NAME: this.table.tableName,
+        FROM_ADDRESS: `Flockmas <noreply@${props.emailDomain}>`,
+        SITE_URL: props.siteUrl,
+        SEND_GAP_MS: String(SEND_GAP_MS),
+      },
+    });
+    this.table.grantReadWriteData(this.workerFunction);
+    this.workerFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ses:SendEmail'],
+        // In the SES sandbox, SendEmail is also checked against each recipient's
+        // verified identity, so the sender domain alone isn't enough.
+        resources: [this.formatArn({ service: 'ses', resource: 'identity', resourceName: '*' })],
+      }),
+    );
+    this.workerFunction.addEventSource(
+      new SqsEventSource(jobs.queue, {
+        batchSize: WORKER_BATCH_SIZE,
+        maxBatchingWindow: cdk.Duration.seconds(2),
+        maxConcurrency: WORKER_MAX_CONCURRENCY,
+        // Only failed jobs go back on the queue, not the whole batch.
+        reportBatchItemFailures: true,
+      }),
+    );
 
     const { api, stage, domainName } = createHttpApi(this, {
       handler: this.apiFunction,
       allowedOrigins: props.allowedOrigins,
-      googleClientId: props.googleClientId,
       customDomain: props.customDomain,
     });
     this.httpApi = api;
 
     new cdk.CfnOutput(this, 'ApiUrl', { value: stage.url });
     new cdk.CfnOutput(this, 'TableName', { value: this.table.tableName });
+    new cdk.CfnOutput(this, 'ApiFunctionName', { value: this.apiFunction.functionName });
+    new cdk.CfnOutput(this, 'WorkerFunctionName', { value: this.workerFunction.functionName });
+    new cdk.CfnOutput(this, 'JobsQueueUrl', { value: jobs.queue.queueUrl });
+    new cdk.CfnOutput(this, 'JobsDeadLetterQueueUrl', { value: jobs.deadLetterQueue.queueUrl });
+    new cdk.CfnOutput(this, 'AlarmTopicArn', { value: jobs.alarmTopic.topicArn });
     new cdk.CfnOutput(this, 'VideoBucketName', { value: this.videoBucket.bucketName });
     new cdk.CfnOutput(this, 'VideoCdnDomain', { value: video.distribution.distributionDomainName });
     if (domainName) {
