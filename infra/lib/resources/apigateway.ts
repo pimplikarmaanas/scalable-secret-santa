@@ -42,7 +42,14 @@ export function createHttpApi(scope: Construct, options: HttpApiOptions): HttpAp
   // Sign-in is checked in the Lambda, not by an API Gateway authorizer: hosts
   // can use a Google ID token or an email sign-in session, and participants an
   // invite token. A JWT authorizer only understands one issuer.
-  api.addRoutes({ path: '/v1/{proxy+}', methods: [apigwv2.HttpMethod.ANY], integration });
+  // No ANY or OPTIONS route: with none, API Gateway answers CORS preflights
+  // itself (using corsPreflight above). An ANY route would send them to the
+  // Lambda, which has no OPTIONS handler, and browsers reject a non-2xx preflight.
+  api.addRoutes({
+    path: '/v1/{proxy+}',
+    methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST, apigwv2.HttpMethod.PATCH, apigwv2.HttpMethod.DELETE],
+    integration,
+  });
 
   const domainName = options.customDomain
     ? new apigwv2.DomainName(scope, 'ApiDomain', {

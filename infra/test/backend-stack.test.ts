@@ -10,14 +10,22 @@ const googleClientId = 'test-client.apps.googleusercontent.com';
 const baseProps = { allowedOrigins: origins, googleClientId, siteUrl: 'https://flockmas.xyz', emailDomain: 'flockmas.xyz' };
 const template = Template.fromStack(new BackendStack(newApp(), 'TestBackend', baseProps));
 
-test('one /v1 route; sign-in is checked in the Lambda, not by an authorizer', () => {
+test('/v1 routes per method; sign-in is checked in the Lambda, not by an authorizer', () => {
   template.resourceCountIs('AWS::ApiGatewayV2::Authorizer', 0);
-  template.resourceCountIs('AWS::ApiGatewayV2::Route', 1);
-  template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
-    RouteKey: 'ANY /v1/{proxy+}',
-    AuthorizationType: 'NONE',
-  });
+  for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) {
+    template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
+      RouteKey: `${method} /v1/{proxy+}`,
+      AuthorizationType: 'NONE',
+    });
+  }
   template.resourceCountIs('AWS::ApiGatewayV2::Integration', 1);
+});
+
+test('no ANY or OPTIONS route, so API Gateway answers CORS preflights itself', () => {
+  const keys = Object.values(template.findResources('AWS::ApiGatewayV2::Route')).map(
+    (r) => r.Properties.RouteKey as string,
+  );
+  expect(keys.filter((k) => k.startsWith('ANY ') || k.startsWith('OPTIONS '))).toEqual([]);
 });
 
 test('missing Google client ID fails synth', () => {
@@ -139,7 +147,7 @@ test('HTTP API sends /v1/* to the Lambda and allows only the site origins', () =
     ProtocolType: 'HTTP',
     CorsConfiguration: Match.objectLike({ AllowOrigins: origins, AllowHeaders: ['Authorization', 'Content-Type'] }),
   });
-  template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'ANY /v1/{proxy+}' });
+  template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'GET /v1/{proxy+}' });
   template.hasResourceProperties('AWS::ApiGatewayV2::Integration', {
     IntegrationType: 'AWS_PROXY',
     PayloadFormatVersion: '2.0',
