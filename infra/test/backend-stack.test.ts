@@ -218,6 +218,7 @@ test('worker reads the queue in small batches, reports single failures, and stay
         FROM_ADDRESS: 'Flockmas <noreply@flockmas.xyz>',
         SITE_URL: 'https://flockmas.xyz',
         SEND_GAP_MS: '2000',
+        SES_CONFIGURATION_SET: Match.anyValue(),
       }),
     },
   });
@@ -235,7 +236,46 @@ test('API can queue jobs and the worker can send email', () => {
       Statement: Match.arrayWith([
         Match.objectLike({
           Action: 'ses:SendEmail',
-          Resource: { 'Fn::Join': ['', Match.arrayWith([Match.stringLikeRegexp(':identity/\\*$')])] },
+          Resource: Match.arrayWith([
+            { 'Fn::Join': ['', Match.arrayWith([Match.stringLikeRegexp(':identity/\\*$')])] },
+          ]),
+        }),
+      ]),
+    },
+  });
+});
+
+test('bounces, complaints and rejects go from a configuration set to an SNS topic SES may publish to', () => {
+  template.hasResourceProperties('AWS::SES::ConfigurationSet', {
+    SuppressionOptions: { SuppressedReasons: ['BOUNCE', 'COMPLAINT'] },
+  });
+  template.hasResourceProperties('AWS::SES::ConfigurationSetEventDestination', {
+    EventDestination: Match.objectLike({
+      Enabled: true,
+      MatchingEventTypes: ['bounce', 'complaint', 'reject'],
+      SnsDestination: { TopicARN: { Ref: Match.stringLikeRegexp('EmailEventsTopic') } },
+    }),
+  });
+  template.hasResourceProperties('AWS::SNS::TopicPolicy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({ Action: 'sns:Publish', Principal: { Service: 'ses.amazonaws.com' } }),
+      ]),
+    },
+  });
+  const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendEmailEvents', { ...baseProps, alarmEmail: 'ops@example.com' }));
+  withEmail.resourceCountIs('AWS::SNS::Subscription', 2); // DLQ alarm + email events
+});
+
+test('worker may send through the configuration set', () => {
+  template.hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Action: 'ses:SendEmail',
+          Resource: Match.arrayWith([
+            { 'Fn::Join': ['', Match.arrayWith([Match.stringLikeRegexp(':configuration-set/$')])] },
+          ]),
         }),
       ]),
     },

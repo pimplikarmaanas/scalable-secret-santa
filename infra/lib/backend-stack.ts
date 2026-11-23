@@ -15,6 +15,7 @@ import { createVideoDistribution } from './resources/cloudfront';
 import { createTable } from './resources/dynamodb';
 import { createApiFunction, createWorkerFunction, WORKER_TIMEOUT } from './resources/lambdas';
 import { createVideoBucket } from './resources/s3';
+import { createEmailEvents } from './resources/ses';
 import { createJobQueue } from './resources/sqs';
 import { importSecureParameter } from './resources/ssm';
 
@@ -81,6 +82,8 @@ export class BackendStack extends cdk.Stack {
     videoSigningKey.grantRead(this.apiFunction);
     jobs.queue.grantSendMessages(this.apiFunction);
 
+    const emailEvents = createEmailEvents(this, { notifyEmail: props.alarmEmail });
+
     this.workerFunction = createWorkerFunction(this, {
       backendDir,
       environment: {
@@ -88,6 +91,7 @@ export class BackendStack extends cdk.Stack {
         FROM_ADDRESS: `Flockmas <noreply@${props.emailDomain}>`,
         SITE_URL: props.siteUrl,
         SEND_GAP_MS: String(SEND_GAP_MS),
+        SES_CONFIGURATION_SET: emailEvents.configurationSet.configurationSetName,
       },
     });
     this.table.grantReadWriteData(this.workerFunction);
@@ -96,7 +100,15 @@ export class BackendStack extends cdk.Stack {
         actions: ['ses:SendEmail'],
         // In the SES sandbox, SendEmail is also checked against each recipient's
         // verified identity, so the sender domain alone isn't enough.
-        resources: [this.formatArn({ service: 'ses', resource: 'identity', resourceName: '*' })],
+        // Sending through a configuration set is also authorized against the set.
+        resources: [
+          this.formatArn({ service: 'ses', resource: 'identity', resourceName: '*' }),
+          this.formatArn({
+            service: 'ses',
+            resource: 'configuration-set',
+            resourceName: emailEvents.configurationSet.configurationSetName,
+          }),
+        ],
       }),
     );
     this.workerFunction.addEventSource(
@@ -123,6 +135,8 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'JobsQueueUrl', { value: jobs.queue.queueUrl });
     new cdk.CfnOutput(this, 'JobsDeadLetterQueueUrl', { value: jobs.deadLetterQueue.queueUrl });
     new cdk.CfnOutput(this, 'AlarmTopicArn', { value: jobs.alarmTopic.topicArn });
+    new cdk.CfnOutput(this, 'EmailConfigurationSetName', { value: emailEvents.configurationSet.configurationSetName });
+    new cdk.CfnOutput(this, 'EmailEventsTopicArn', { value: emailEvents.topic.topicArn });
     new cdk.CfnOutput(this, 'VideoBucketName', { value: this.videoBucket.bucketName });
     new cdk.CfnOutput(this, 'VideoCdnDomain', { value: video.distribution.distributionDomainName });
     if (domainName) {
