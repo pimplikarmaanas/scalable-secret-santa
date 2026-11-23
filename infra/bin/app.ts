@@ -12,7 +12,9 @@ const env = {
 };
 
 new StaticSiteStack(app, 'SecretSantaStaticSite', {
-  env,
+  // Pinned to where the live site already runs, so a CLI defaulting to another
+  // region can't create a second copy.
+  env: { ...env, region: 'us-east-2' },
   // DNS is managed at Namecheap. The certificate was requested by hand in us-east-1
   // (aws acm request-certificate) and validated with CNAME records at Namecheap.
   customDomain: {
