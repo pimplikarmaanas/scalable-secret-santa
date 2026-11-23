@@ -90,19 +90,25 @@ type SESClient interface {
 type SES struct {
 	Client SESClient
 	From   string // e.g. "Flockmas <noreply@flockmas.xyz>"
+	// ConfigurationSet publishes bounces and complaints to SNS. Empty sends without one (local runs).
+	ConfigurationSet string
 }
 
 func (s SES) Send(ctx context.Context, m Message) error {
 	content := func(v string) *types.Content {
 		return &types.Content{Data: aws.String(v), Charset: aws.String("UTF-8")}
 	}
-	_, err := s.Client.SendEmail(ctx, &sesv2.SendEmailInput{
+	in := &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(s.From),
 		Destination:      &types.Destination{ToAddresses: []string{m.To}},
 		Content: &types.EmailContent{Simple: &types.Message{
 			Subject: content(m.Subject),
 			Body:    &types.Body{Text: content(m.Text), Html: content(m.HTML)},
 		}},
-	})
+	}
+	if s.ConfigurationSet != "" {
+		in.ConfigurationSetName = aws.String(s.ConfigurationSet)
+	}
+	_, err := s.Client.SendEmail(ctx, in)
 	return err
 }

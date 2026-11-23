@@ -31,8 +31,12 @@ func main() {
 		gap = 2000
 	}
 	w := &worker.Worker{
-		Store:   store.New(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
-		Sender:  email.SES{Client: sesv2.NewFromConfig(cfg), From: mustEnv(log, "FROM_ADDRESS")},
+		Store: store.New(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
+		Sender: email.SES{
+			Client:           sesv2.NewFromConfig(cfg),
+			From:             mustEnv(log, "FROM_ADDRESS"),
+			ConfigurationSet: mustEnv(log, "SES_CONFIGURATION_SET"),
+		},
 		SiteURL: mustEnv(log, "SITE_URL"),
 		Log:     log,
 		MinGap:  time.Duration(gap) * time.Millisecond,
