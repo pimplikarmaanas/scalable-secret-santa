@@ -1,0 +1,7 @@
+{{define "subject"}}New message from your {{.FromLabel}}{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+Your {{.FromLabel}} in "{{.EventName}}" sent you a message. Open your invite link to read it: {{.SiteURL}}
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Your {{.FromLabel}} in <strong>{{.EventName}}</strong> sent you a message.</p><p>Open your invite link to read and reply.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

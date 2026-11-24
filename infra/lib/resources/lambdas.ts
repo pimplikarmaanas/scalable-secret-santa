@@ -5,22 +5,48 @@ import { Construct } from 'constructs';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 
-export interface ApiFunctionOptions {
+export interface GoFunctionOptions {
   readonly backendDir: string;
   readonly environment: Record<string, string>;
 }
 
-export function createApiFunction(scope: Construct, options: ApiFunctionOptions): lambda.Function {
-  return new lambda.Function(scope, 'ApiFunction', {
+export function createApiFunction(scope: Construct, options: GoFunctionOptions): lambda.Function {
+  return goFunction(scope, 'ApiFunction', {
+    ...options,
     description: 'Secret Santa API (Go)',
+    mainPackage: './cmd/api',
+    timeout: cdk.Duration.seconds(10),
+  });
+}
+
+export const WORKER_TIMEOUT = cdk.Duration.seconds(60);
+
+export function createWorkerFunction(scope: Construct, options: GoFunctionOptions): lambda.Function {
+  return goFunction(scope, 'WorkerFunction', {
+    ...options,
+    description: 'Secret Santa background jobs from SQS (Go)',
+    mainPackage: './cmd/worker',
+    timeout: WORKER_TIMEOUT,
+  });
+}
+
+interface GoFunctionProps extends GoFunctionOptions {
+  readonly description: string;
+  readonly mainPackage: string;
+  readonly timeout: cdk.Duration;
+}
+
+function goFunction(scope: Construct, id: string, props: GoFunctionProps): lambda.Function {
+  return new lambda.Function(scope, id, {
+    description: props.description,
     runtime: lambda.Runtime.PROVIDED_AL2023,
     architecture: lambda.Architecture.ARM_64,
     handler: 'bootstrap',
-    code: goLambdaCode(options.backendDir, './cmd/api'),
+    code: goLambdaCode(props.backendDir, props.mainPackage),
     memorySize: 256,
-    timeout: cdk.Duration.seconds(10),
-    environment: options.environment,
-    logGroup: new logs.LogGroup(scope, 'ApiFunctionLogs', {
+    timeout: props.timeout,
+    environment: props.environment,
+    logGroup: new logs.LogGroup(scope, `${id}Logs`, {
       retention: logs.RetentionDays.TWO_WEEKS,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     }),
@@ -34,7 +60,9 @@ function goLambdaCode(moduleDir: string, mainPackage: string): lambda.Code {
   ];
 
   return lambda.Code.fromAsset(moduleDir, {
-    exclude: ['**/*_test.go'],
+    exclude: ['**/*_test.go', 'scripts'],
+    // Both functions build from the same folder. The asset hash includes the
+    // bundling command (which names mainPackage), so each still gets its own zip.
     bundling: {
       image: cdk.DockerImage.fromRegistry('public.ecr.aws/docker/library/golang:1.27'),
       environment: { ...goEnv, GOCACHE: '/tmp/go-cache', GOPATH: '/tmp/go' },

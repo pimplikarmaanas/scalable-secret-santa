@@ -15,34 +15,49 @@ One table holds everything (single-table design). The key builders in
 ## Items
 | Item | PK | SK | GSI1PK / GSI1SK | Main attributes |
 |---|---|---|---|---|
-| Host | `HOST#<hostId>` | `PROFILE` | | `email`, `name`, `provider` |
-| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `name`, `date`, `location`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount` |
-| Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `tokenHash`, `santeeId`, `santaId` |
+| Host | `HOST#<hostId>` | `PROFILE` | | `email`, `name`, `provider` (`google` / `email`) |
+| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `location`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version` |
+| Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
 | Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl` |
 | Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `url`, `title`, `price`, `imageUrl` |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
 | Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | depends on Decision 3 (S3 key or YouTube URL), `status` |
+| Sign-in link | `LOGIN#<sha256(token)>` | `LOGIN` | | `email`, `ttl` (15 min). Deleted when used. |
+| Host session | `SESSION#<sha256(token)>` | `SESSION` | | `hostId`, `email`, `provider`, `ttl` (30 days) |
+| Rate limit | `RATE#signin#<email>` | `RATE` | | `ttl` (1 min): at most one sign-in email per address per minute |
+| Job sent | `JOB#<jobId>` | `SENT` | | `ttl` (15 days): the worker already sent this job |
 
-`hostId` is the Google ID token's `sub` claim. Timestamps are RFC 3339 UTC, so they sort correctly as text.
+`hostId` is the first 32 hex characters of `sha256(lowercased email)`, so Google and email sign-in reach the same host. Timestamps are RFC 3339 UTC, so they sort correctly as text. Message `sentAt` has fixed milliseconds (`2006-01-02T15:04:05.000Z`) so same-second messages still sort.
+
+`version` on the event goes up with every change to who's in it: adding or removing someone, a draw, a redraw. A draw or redraw only saves if the version is still the one it read, so it can't miss someone added a moment earlier, and two at once can't both save.
 
 ## Access patterns
+Paths include the `/v1` prefix, as the Lambda routes on the full path. Request and response shapes: [API.md](API.md).
+
 | Endpoint | Reads / writes |
 |---|---|
-| `GET /events` | Query `GSI1`: `GSI1PK = HOST#<hostId>`, newest first |
-| `GET /events/{id}` | Get `META` + Query `begins_with(SK, "PART#")`. Strip `santeeId` / `santaId`: the host never sees pairs. |
-| `POST /events/{id}/participants` | Transaction: put `PART#`, put `EMAIL#` if not exists (else `DUPLICATE_EMAIL`), add 1 to `participantCount`, check `status = draft` (else `EVENT_LOCKED`) |
-| `DELETE …/participants/{pid}` | Transaction: delete `PART#`, `EMAIL#` and the `TOKEN#` item, subtract 1 from `participantCount` |
-| `POST /events/{id}/invites` | Per participant: put new `TOKEN#`, delete old one, update `tokenHash`. Old link stops working. |
-| `POST /events/{id}/assign` | Transaction: set `santeeId`/`santaId` on every `PART#`, set `status = assigned` only if it was `draft` |
-| Any `/me/*` call | Get `TOKEN#<sha256(bearer)>`. Missing, or `ttl` in the past, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
-| `GET /me/santee` | Get my `PART#`, then the santee's `PART#` + Query `WISH#<santeeId>#` |
-| `/me/wishlist` | Query / put / update / delete under `WISH#<me>#`. Limit 50, checked with a count query. |
-| `GET /me/messages?with=santee` | Query `MSG#<me>#<santeeId>#` |
-| `GET /me/messages?with=santa` | Query `MSG#<santaId>#<me>#` |
+| `POST /v1/auth/email/start` | Put `RATE#` if missing or expired (else stop, still `202`), put `LOGIN#`, queue a sign-in email |
+| `POST /v1/auth/email/verify` | Delete `LOGIN#` if it exists (returns the email), put `HOST#`, put `SESSION#` |
+| Any host call with `ses_…` | Get `SESSION#<sha256(bearer)>`; missing or expired gives `401` |
+| `GET /v1/events` | Query `GSI1`: `GSI1PK = HOST#<hostId>`, newest first |
+| `GET /v1/events/{id}` | Get `META` (another host's event is `404`) + Query `begins_with(SK, "PART#")`. `santeeId` / `santaId` / `tokenHash` never leave the API: the host never sees pairs. |
+| `POST /v1/events/{id}/participants` (draft) | Transaction: put `PART#`, put `EMAIL#` if not exists (else `DUPLICATE_EMAIL`), add 1 to `participantCount` if `status = draft` and under 99 |
+| `POST /v1/events/{id}/participants` (assigned) | Redraw: the new person goes between a random santa and their santee. One transaction: `META` (version check, +1 count), put `PART#` + `EMAIL#`, update the changed `PART#`s. Emails the one santa whose santee changed, and the new person. |
+| `DELETE …/participants/{pid}` (draft) | Transaction: delete `PART#`, `EMAIL#` and the `TOKEN#` item, subtract 1 from `participantCount` if `status = draft` |
+| `DELETE …/participants/{pid}` (assigned) | Redraw: the removed person's santa takes over their santee. One transaction: `META` (version check, -1 count), delete `PART#` / `EMAIL#` / `TOKEN#`, update the changed `PART#`s. Emails that santa. Fewer than 3 left gives `VALIDATION_ERROR`. |
+| `POST /v1/events/{id}/invites` | Per participant: transaction putting the new `TOKEN#`, deleting the old one and updating `tokenHash`. Old link stops working. Queues one invite email each. |
+| `POST /v1/events/{id}/assign` | Transaction: set `santeeId`/`santaId` on every `PART#`, set `status = assigned` if it was `draft` at the same `version`. Queues one draw email each. |
+| Any `/v1/me*` call | Get `TOKEN#<sha256(bearer)>`. Missing, or `ttl` in the past, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
+| `GET /v1/me` | Set `joined = true` on my `PART#` the first time |
+| `GET /v1/me/santee` | Get my `PART#`, then the santee's `PART#` + Query `WISH#<santeeId>#` |
+| `/v1/me/wishlist` (not built yet) | Query / put / update / delete under `WISH#<me>#`. Limit 50, checked with a count query. |
+| `GET /v1/me/messages?with=santee` | Query `MSG#<me>#<santeeId>#` |
+| `GET /v1/me/messages?with=santa` | Query `MSG#<santaId>#<me>#` |
+| `POST /v1/me/messages` | Put `MSG#…`, queue a new-message alert to the other person |
 
 ## Notes
-- **Redraw:** messages and videos are keyed by the Santa→santee pair. A changed pair starts with an empty thread and no video, as the API spec requires, and nothing needs deleting.
-- **Transactions** hold at most 100 items. An event's assign writes one item per participant plus the event, so it's fine up to ~99 participants. Past that, split the write.
+- **Redraw:** messages and videos are keyed by the Santa→santee pair. A changed pair starts with an empty thread and no video, as the API spec requires. Old threads stay in the table but can't be reached. Old videos will need cleaning up from S3 by a worker job (not built yet).
+- **Transactions** hold at most 100 items. An event's assign writes one item per participant plus the event, so events are capped at 99 participants (`EVENT_FULL`).
 - **Raw tokens are never stored.** Only the SHA-256 hash is used as a key.
 - **Error body** for every API error: `{"error": {"code": "VALIDATION_ERROR", "message": "..."}}`.
