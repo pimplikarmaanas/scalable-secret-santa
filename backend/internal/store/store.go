@@ -1,0 +1,579 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+)
+
+var (
+	ErrNotFound       = errors.New("not found")
+	ErrDuplicateEmail = errors.New("email is already in this event")
+	ErrEventLocked    = errors.New("event is not in the state this change needs")
+	ErrEventFull      = fmt.Errorf("event already has %d participants", models.MaxParticipants)
+	// ErrConflict means someone else changed the event at the same time. Retry.
+	ErrConflict = errors.New("event changed while saving; try again")
+)
+
+// Client is the part of the DynamoDB API the store uses.
+type Client interface {
+	GetItem(context.Context, *dynamodb.GetItemInput, ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+	PutItem(context.Context, *dynamodb.PutItemInput, ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)
+	UpdateItem(context.Context, *dynamodb.UpdateItemInput, ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error)
+	DeleteItem(context.Context, *dynamodb.DeleteItemInput, ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error)
+	Query(context.Context, *dynamodb.QueryInput, ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
+	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+}
+
+type Store struct {
+	db    Client
+	table *string
+	Now   func() time.Time
+}
+
+func New(db Client, table string) *Store {
+	return &Store{db: db, table: aws.String(table), Now: time.Now}
+}
+
+type av = types.AttributeValue
+
+func str(s string) *types.AttributeValueMemberS { return &types.AttributeValueMemberS{Value: s} }
+
+func num(n int64) *types.AttributeValueMemberN {
+	return &types.AttributeValueMemberN{Value: strconv.FormatInt(n, 10)}
+}
+
+func key(pk, sk string) map[string]av { return map[string]av{AttrPK: str(pk), AttrSK: str(sk)} }
+
+// item marshals v and adds its keys.
+func item(pk, sk string, v any, extra map[string]av) (map[string]av, error) {
+	m, err := attributevalue.MarshalMap(v)
+	if err != nil {
+		return nil, err
+	}
+	m[AttrPK], m[AttrSK] = str(pk), str(sk)
+	for k, val := range extra {
+		m[k] = val
+	}
+	return m, nil
+}
+
+func conditionFailed(err error) bool {
+	var ccf *types.ConditionalCheckFailedException
+	return errors.As(err, &ccf)
+}
+
+// cancelReasons returns which transaction items failed their condition, or nil
+// if the transaction failed for another reason.
+func cancelReasons(err error) []bool {
+	var tce *types.TransactionCanceledException
+	if !errors.As(err, &tce) {
+		return nil
+	}
+	failed := make([]bool, len(tce.CancellationReasons))
+	any := false
+	for i, r := range tce.CancellationReasons {
+		failed[i] = aws.ToString(r.Code) == "ConditionalCheckFailed"
+		any = any || failed[i]
+	}
+	if !any {
+		return nil
+	}
+	return failed
+}
+
+func (s *Store) get(ctx context.Context, pk, sk string, out any) error {
+	res, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{TableName: s.table, Key: key(pk, sk), ConsistentRead: aws.Bool(true)})
+	if err != nil {
+		return err
+	}
+	if res.Item == nil {
+		return ErrNotFound
+	}
+	return attributevalue.UnmarshalMap(res.Item, out)
+}
+
+func (s *Store) queryPrefix(ctx context.Context, pk, prefix string, out any) error {
+	in := &dynamodb.QueryInput{
+		TableName:                 s.table,
+		KeyConditionExpression:    aws.String("PK = :pk AND begins_with(SK, :prefix)"),
+		ExpressionAttributeValues: map[string]av{":pk": str(pk), ":prefix": str(prefix)},
+		ConsistentRead:            aws.Bool(true),
+	}
+	return s.queryAll(ctx, in, out)
+}
+
+func (s *Store) queryAll(ctx context.Context, in *dynamodb.QueryInput, out any) error {
+	var items []map[string]av
+	for {
+		res, err := s.db.Query(ctx, in)
+		if err != nil {
+			return err
+		}
+		items = append(items, res.Items...)
+		if res.LastEvaluatedKey == nil {
+			break
+		}
+		in.ExclusiveStartKey = res.LastEvaluatedKey
+	}
+	return attributevalue.UnmarshalListOfMaps(items, out)
+}
+
+// expired is true when a ttl (Unix seconds) has passed. DynamoDB deletes
+// expired items late, so every read checks it too.
+func (s *Store) expired(ttl int64) bool { return ttl <= s.Now().Unix() }
+
+// --- hosts ---
+
+// PutHost saves the host profile. A sign-in without a name (email links) keeps
+// the name saved by an earlier Google sign-in.
+func (s *Store) PutHost(ctx context.Context, h models.Host) error {
+	set := "SET hostId = :id, email = :email, provider = :provider"
+	values := map[string]av{":id": str(h.ID), ":email": str(h.Email), ":provider": str(h.Provider)}
+	if h.Name != "" {
+		set += ", #name = :name"
+		values[":name"] = str(h.Name)
+	}
+	in := &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(HostPK(h.ID), SKProfile),
+		UpdateExpression:          aws.String(set),
+		ExpressionAttributeValues: values,
+	}
+	if h.Name != "" {
+		in.ExpressionAttributeNames = map[string]string{"#name": "name"}
+	}
+	_, err := s.db.UpdateItem(ctx, in)
+	return err
+}
+
+func (s *Store) GetHost(ctx context.Context, hostID string) (models.Host, error) {
+	var h models.Host
+	err := s.get(ctx, HostPK(hostID), SKProfile, &h)
+	return h, err
+}
+
+// --- events ---
+
+func (s *Store) CreateEvent(ctx context.Context, ev models.Event) error {
+	it, err := item(EventPK(ev.ID), SKMeta, ev, map[string]av{
+		AttrGSI1PK: str(HostPK(ev.HostID)),
+		AttrGSI1SK: str(EventGSI1SK(ev.CreatedAt)),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: s.table, Item: it, ConditionExpression: aws.String("attribute_not_exists(PK)"),
+	})
+	return err
+}
+
+func (s *Store) GetEvent(ctx context.Context, eventID string) (models.Event, error) {
+	var ev models.Event
+	err := s.get(ctx, EventPK(eventID), SKMeta, &ev)
+	return ev, err
+}
+
+// ListEvents returns the host's events, newest first.
+func (s *Store) ListEvents(ctx context.Context, hostID string) ([]models.Event, error) {
+	evs := []models.Event{}
+	err := s.queryAll(ctx, &dynamodb.QueryInput{
+		TableName:                 s.table,
+		IndexName:                 aws.String(IndexGSI1),
+		KeyConditionExpression:    aws.String("GSI1PK = :pk"),
+		ExpressionAttributeValues: map[string]av{":pk": str(HostPK(hostID))},
+		ScanIndexForward:          aws.Bool(false),
+	}, &evs)
+	return evs, err
+}
+
+// --- participants ---
+
+func (s *Store) GetParticipant(ctx context.Context, eventID, participantID string) (models.Participant, error) {
+	var p models.Participant
+	err := s.get(ctx, EventPK(eventID), ParticipantSK(participantID), &p)
+	return p, err
+}
+
+func (s *Store) ListParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
+	ps := []models.Participant{}
+	err := s.queryPrefix(ctx, EventPK(eventID), PrefixParticipant, &ps)
+	return ps, err
+}
+
+func (s *Store) participantWrites(p models.Participant) ([]types.TransactWriteItem, error) {
+	it, err := item(EventPK(p.EventID), ParticipantSK(p.ID), p, nil)
+	if err != nil {
+		return nil, err
+	}
+	return []types.TransactWriteItem{
+		{Put: &types.Put{TableName: s.table, Item: it, ConditionExpression: aws.String("attribute_not_exists(PK)")}},
+		{Put: &types.Put{
+			TableName:           s.table,
+			Item:                map[string]av{AttrPK: str(EventPK(p.EventID)), AttrSK: str(EmailSK(p.Email)), "participantId": str(p.ID)},
+			ConditionExpression: aws.String("attribute_not_exists(PK)"),
+		}},
+	}, nil
+}
+
+func (s *Store) participantDeletes(p models.Participant) []types.TransactWriteItem {
+	writes := []types.TransactWriteItem{
+		{Delete: &types.Delete{TableName: s.table, Key: key(EventPK(p.EventID), ParticipantSK(p.ID)), ConditionExpression: aws.String("attribute_exists(PK)")}},
+		{Delete: &types.Delete{TableName: s.table, Key: key(EventPK(p.EventID), EmailSK(p.Email))}},
+	}
+	if p.TokenHash != "" {
+		writes = append(writes, types.TransactWriteItem{Delete: &types.Delete{TableName: s.table, Key: key(TokenPKForHash(p.TokenHash), SKToken)}})
+	}
+	return writes
+}
+
+// AddParticipant adds someone to a draft event.
+func (s *Store) AddParticipant(ctx context.Context, p models.Participant) error {
+	writes, err := s.participantWrites(p)
+	if err != nil {
+		return err
+	}
+	writes = append(writes, types.TransactWriteItem{Update: &types.Update{
+		TableName:                s.table,
+		Key:                      key(EventPK(p.EventID), SKMeta),
+		UpdateExpression:         aws.String("SET participantCount = participantCount + :one, version = version + :one"),
+		ConditionExpression:      aws.String("#status = :draft AND participantCount < :max"),
+		ExpressionAttributeNames: map[string]string{"#status": "status"},
+		ExpressionAttributeValues: map[string]av{
+			":one": num(1), ":draft": str(models.StatusDraft), ":max": num(models.MaxParticipants),
+		},
+	}})
+	_, err = s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	failed := cancelReasons(err)
+	switch {
+	case failed == nil:
+		return err
+	case failed[1]:
+		return ErrDuplicateEmail
+	case failed[2]:
+		ev, getErr := s.GetEvent(ctx, p.EventID)
+		if getErr != nil {
+			return getErr
+		}
+		if ev.Status != models.StatusDraft {
+			return ErrEventLocked
+		}
+		return ErrEventFull
+	default:
+		return ErrConflict
+	}
+}
+
+// RemoveParticipant removes someone from a draft event, with their email guard and invite token.
+func (s *Store) RemoveParticipant(ctx context.Context, p models.Participant) error {
+	writes := s.participantDeletes(p)
+	writes = append(writes, types.TransactWriteItem{Update: &types.Update{
+		TableName:                 s.table,
+		Key:                       key(EventPK(p.EventID), SKMeta),
+		UpdateExpression:          aws.String("SET participantCount = participantCount - :one, version = version + :one"),
+		ConditionExpression:       aws.String("#status = :draft"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status"},
+		ExpressionAttributeValues: map[string]av{":one": num(1), ":draft": str(models.StatusDraft)},
+	}})
+	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	failed := cancelReasons(err)
+	switch {
+	case failed == nil:
+		return err
+	case failed[0]:
+		return ErrNotFound
+	case failed[len(failed)-1]:
+		return ErrEventLocked
+	default:
+		return ErrConflict
+	}
+}
+
+type Pair struct{ SanteeID, SantaID string }
+
+// DrawCommit saves a draw or redraw in one transaction. Event is the event
+// as it was read; the save fails with ErrConflict if its version changed since.
+type DrawCommit struct {
+	Event      models.Event
+	Changed    map[string]Pair // existing participants whose santee or santa changed
+	Add        *models.Participant
+	Remove     *models.Participant
+	AssignedAt string // set on the first draw only
+}
+
+func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
+	ev := c.Event
+	set := "SET version = :next, #status = :assigned"
+	values := map[string]av{
+		":v": num(int64(ev.Version)), ":next": num(int64(ev.Version + 1)),
+		":from": str(ev.Status), ":assigned": str(models.StatusAssigned),
+	}
+	if c.AssignedAt != "" {
+		set += ", assignedAt = :at"
+		values[":at"] = str(c.AssignedAt)
+	}
+	if delta := boolInt(c.Add != nil) - boolInt(c.Remove != nil); delta != 0 {
+		set += ", participantCount = participantCount + :delta"
+		values[":delta"] = num(int64(delta))
+	}
+	writes := []types.TransactWriteItem{{Update: &types.Update{
+		TableName:                 s.table,
+		Key:                       key(EventPK(ev.ID), SKMeta),
+		UpdateExpression:          aws.String(set),
+		ConditionExpression:       aws.String("version = :v AND #status = :from"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status"},
+		ExpressionAttributeValues: values,
+	}}}
+
+	for pid, pair := range c.Changed {
+		writes = append(writes, types.TransactWriteItem{Update: &types.Update{
+			TableName:                 s.table,
+			Key:                       key(EventPK(ev.ID), ParticipantSK(pid)),
+			UpdateExpression:          aws.String("SET santeeId = :santee, santaId = :santa"),
+			ConditionExpression:       aws.String("attribute_exists(PK)"),
+			ExpressionAttributeValues: map[string]av{":santee": str(pair.SanteeID), ":santa": str(pair.SantaID)},
+		}})
+	}
+	emailGuard := -1
+	if c.Add != nil {
+		adds, err := s.participantWrites(*c.Add)
+		if err != nil {
+			return err
+		}
+		emailGuard = len(writes) + 1
+		writes = append(writes, adds...)
+	}
+	if c.Remove != nil {
+		writes = append(writes, s.participantDeletes(*c.Remove)...)
+	}
+	if len(writes) > 100 {
+		return fmt.Errorf("draw needs %d writes, over the 100-item transaction limit", len(writes))
+	}
+
+	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	failed := cancelReasons(err)
+	switch {
+	case failed == nil:
+		return err
+	case emailGuard >= 0 && failed[emailGuard]:
+		return ErrDuplicateEmail
+	default:
+		return ErrConflict
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// --- invite tokens ---
+
+type inviteToken struct {
+	EventID       string `dynamodbav:"eventId"`
+	ParticipantID string `dynamodbav:"participantId"`
+	TTL           int64  `dynamodbav:"ttl"`
+}
+
+// RotateInvite stores a new invite token for p and deletes the old one, so the old link stops working.
+func (s *Store) RotateInvite(ctx context.Context, p models.Participant, rawToken string, expires time.Time) error {
+	tok, err := item(TokenPK(rawToken), SKToken, inviteToken{p.EventID, p.ID, expires.Unix()}, nil)
+	if err != nil {
+		return err
+	}
+	writes := []types.TransactWriteItem{{Put: &types.Put{TableName: s.table, Item: tok}}}
+	if p.TokenHash != "" {
+		writes = append(writes, types.TransactWriteItem{Delete: &types.Delete{TableName: s.table, Key: key(TokenPKForHash(p.TokenHash), SKToken)}})
+	}
+	writes = append(writes, types.TransactWriteItem{Update: &types.Update{
+		TableName:           s.table,
+		Key:                 key(EventPK(p.EventID), ParticipantSK(p.ID)),
+		UpdateExpression:    aws.String("SET tokenHash = :hash, invitedAt = :at"),
+		ConditionExpression: aws.String("attribute_exists(PK) AND (attribute_not_exists(tokenHash) OR tokenHash = :old)"),
+		ExpressionAttributeValues: map[string]av{
+			":hash": str(HashToken(rawToken)), ":at": str(s.Now().UTC().Format(time.RFC3339)), ":old": str(p.TokenHash),
+		},
+	}})
+	_, err = s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	if cancelReasons(err) != nil {
+		// Either the participant is gone, or another invite replaced their token first.
+		if _, getErr := s.GetParticipant(ctx, p.EventID, p.ID); errors.Is(getErr, ErrNotFound) {
+			return ErrNotFound
+		}
+		return ErrConflict
+	}
+	return err
+}
+
+// LookupInvite returns who an invite token belongs to.
+func (s *Store) LookupInvite(ctx context.Context, rawToken string) (eventID, participantID string, err error) {
+	var tok inviteToken
+	if err := s.get(ctx, TokenPK(rawToken), SKToken, &tok); err != nil {
+		return "", "", err
+	}
+	if s.expired(tok.TTL) {
+		return "", "", ErrNotFound
+	}
+	return tok.EventID, tok.ParticipantID, nil
+}
+
+func (s *Store) MarkJoined(ctx context.Context, eventID, participantID string) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:          aws.String("SET joined = :yes"),
+		ConditionExpression:       aws.String("attribute_exists(PK)"),
+		ExpressionAttributeValues: map[string]av{":yes": &types.AttributeValueMemberBOOL{Value: true}},
+	})
+	if conditionFailed(err) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// --- messages and wishlists ---
+
+func (s *Store) PutMessage(ctx context.Context, eventID string, m models.Message) error {
+	it, err := item(EventPK(eventID), MessageSK(m.SantaID, m.SanteeID, m.SentAt, m.ID), m, nil)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: s.table, Item: it})
+	return err
+}
+
+// ListThread returns the messages between a santa and santee, oldest first.
+func (s *Store) ListThread(ctx context.Context, eventID, santaID, santeeID string) ([]models.Message, error) {
+	ms := []models.Message{}
+	err := s.queryPrefix(ctx, EventPK(eventID), ThreadPrefix(santaID, santeeID), &ms)
+	return ms, err
+}
+
+func (s *Store) ListWishes(ctx context.Context, eventID, participantID string) ([]models.WishItem, error) {
+	ws := []models.WishItem{}
+	err := s.queryPrefix(ctx, EventPK(eventID), WishPrefix(participantID), &ws)
+	return ws, err
+}
+
+// --- host email sign-in ---
+
+type loginToken struct {
+	Email string `dynamodbav:"email"`
+	TTL   int64  `dynamodbav:"ttl"`
+}
+
+func (s *Store) PutLogin(ctx context.Context, rawToken, email string, expires time.Time) error {
+	it, err := item(LoginPK(rawToken), SKLogin, loginToken{email, expires.Unix()}, nil)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: s.table, Item: it})
+	return err
+}
+
+// ConsumeLogin deletes a sign-in token and returns its email. Each link works once.
+func (s *Store) ConsumeLogin(ctx context.Context, rawToken string) (string, error) {
+	res, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName:           s.table,
+		Key:                 key(LoginPK(rawToken), SKLogin),
+		ConditionExpression: aws.String("attribute_exists(PK)"),
+		ReturnValues:        types.ReturnValueAllOld,
+	})
+	if conditionFailed(err) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	var tok loginToken
+	if err := attributevalue.UnmarshalMap(res.Attributes, &tok); err != nil {
+		return "", err
+	}
+	if s.expired(tok.TTL) {
+		return "", ErrNotFound
+	}
+	return tok.Email, nil
+}
+
+type session struct {
+	models.Host
+	TTL int64 `dynamodbav:"ttl"`
+}
+
+func (s *Store) PutSession(ctx context.Context, rawToken string, h models.Host, expires time.Time) error {
+	it, err := item(SessionPK(rawToken), SKSession, session{h, expires.Unix()}, nil)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: s.table, Item: it})
+	return err
+}
+
+func (s *Store) GetSession(ctx context.Context, rawToken string) (models.Host, error) {
+	var sess session
+	if err := s.get(ctx, SessionPK(rawToken), SKSession, &sess); err != nil {
+		return models.Host{}, err
+	}
+	if s.expired(sess.TTL) {
+		return models.Host{}, ErrNotFound
+	}
+	return sess.Host, nil
+}
+
+func (s *Store) DeleteSession(ctx context.Context, rawToken string) error {
+	_, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{TableName: s.table, Key: key(SessionPK(rawToken), SKSession)})
+	return err
+}
+
+// AllowOnce is true at most once per window for a key. Used to rate-limit sign-in emails.
+func (s *Store) AllowOnce(ctx context.Context, rateKey string, window time.Duration) (bool, error) {
+	now := s.Now()
+	_, err := s.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName:                 s.table,
+		Item:                      map[string]av{AttrPK: str(RatePK(rateKey)), AttrSK: str(SKRate), AttrTTL: num(now.Add(window).Unix())},
+		ConditionExpression:       aws.String("attribute_not_exists(PK) OR #ttl <= :now"),
+		ExpressionAttributeNames:  map[string]string{"#ttl": AttrTTL},
+		ExpressionAttributeValues: map[string]av{":now": num(now.Unix())},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ClearRate undoes AllowOnce, for when the action it allowed failed.
+func (s *Store) ClearRate(ctx context.Context, rateKey string) error {
+	_, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{TableName: s.table, Key: key(RatePK(rateKey), SKRate)})
+	return err
+}
+
+// --- worker job de-duplication ---
+
+func (s *Store) JobDone(ctx context.Context, jobID string) (bool, error) {
+	var v struct{}
+	err := s.get(ctx, JobPK(jobID), SKSent, &v)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Store) MarkJobDone(ctx context.Context, jobID string, keep time.Duration) error {
+	_, err := s.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: s.table,
+		Item:      map[string]av{AttrPK: str(JobPK(jobID)), AttrSK: str(SKSent), AttrTTL: num(s.Now().Add(keep).Unix())},
+	})
+	return err
+}

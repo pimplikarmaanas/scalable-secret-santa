@@ -25,7 +25,9 @@ A web app for running Secret Santa gift exchanges. A host creates an event, and 
 - **Access:** teammates are added through the console's **Team** page. The CLI signs in with `aws login`.
 
 ## Architecture (request flow)
-User → UI (static site via CloudFront) → API Gateway (HTTP API) → Lambda (Go) → {S3, DynamoDB, Amazon API, SES}
+User → UI (static site via CloudFront) → API Gateway (HTTP API) → API Lambda (Go) → {S3, DynamoDB, Amazon API, SQS}
+
+SQS jobs queue → Worker Lambda (Go) → SES (and DynamoDB). See Decision 8.
 
 The diagram image still shows ECS. It was drawn before Decision 1 was settled in favour of Lambda.
 
@@ -36,14 +38,16 @@ The diagram image still shows ECS. It was drawn before Decision 1 was settled in
 | **S3 (static)** | Hosts the built HTML/JS/CSS for the UI. The bucket is private and readable only by CloudFront (Origin Access Control). No CORS is needed, since CloudFront serves it on the site's own domain. |
 | **Repo** | Source of truth; infrastructure managed with **AWS CDK** |
 | **API Gateway (HTTP API)** | Public entry point for backend calls (see Decision 1) |
-| **Lambda** | Main backend, **written in Go**. Compiled and uploaded at deploy time, and runs only when a request arrives. |
+| **API Lambda** | Main backend, **written in Go**. Compiled and uploaded at deploy time, and runs only when a request arrives. Checks who's calling, reads and writes DynamoDB, runs the draw, and queues slow work on SQS. |
+| **SQS (jobs + DLQ)** | One message per background job (one email each). Failed jobs retry; after 3 receives they move to the dead-letter queue for 14 days. |
+| **Worker Lambda** | Reads the jobs queue in batches and sends each email through SES, so the website never waits on email. |
 | **S3 (blob)** | Stores uploaded videos |
 | **DynamoDB** | Event status; Santa → Santee assignments; hashed participant tokens. Key layout: [DATA_MODEL.md](DATA_MODEL.md) |
 | **Amazon API** | Wishlist integration (see Decision 2) |
-| **SES** | Email updates and notifications |
+| **SES** | Sign-in links, invites, draw and redraw emails, new-message alerts. Sent only by the worker. |
 
 ## Design Notes / Goals
-1. **Easy signups:** Only the host signs in, with Google (Decision 7). Other participants get unique tokens or signed URLs instead of signing up.
+1. **Easy signups:** Only the host signs in, with Google or an emailed link (Decision 7). Other participants get unique tokens or signed URLs instead of signing up.
 2. **Security**
 3. **Scalability:** Support up to X users (target TBD)
 
@@ -87,12 +91,31 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 - **Alt A:** Signed JWT links (stateless). Simpler lookups, but harder to revoke; would need a revocation list.
 - **Alt B:** Email magic links via SES that exchange the token for a short-lived session cookie.
 
-### 7. Host sign-in ✅ Decided: Google only
-We don't run our own login. Google handles sign-in, passwords and 2FA.
-- **Chosen:** The frontend signs in with Google Identity Services and sends the **Google ID token** as `Authorization: Bearer <token>`. API Gateway's JWT authorizer checks it (issuer `https://accounts.google.com`, audience = our OAuth client ID) on `/v1/events` and `/v1/events/*` before the Lambda runs. The host ID is the token's `sub` claim.
-  - ID tokens last 1 hour. The frontend gets a fresh one from Google; there's no refresh logic on our side.
+### 7. Host sign-in ✅ Decided: Google or an email link
+We don't run passwords. Hosts pick either way to sign in, and both land on the same account.
+- **Google:** the frontend signs in with Google Identity Services and sends the **Google ID token** as `Authorization: Bearer <token>`.
+  - The API Lambda checks it with `go-oidc`: signature against Google's keys (cached between requests), expiry, audience = our OAuth client ID, issuer, and `email_verified`.
+  - `go-oidc` accepts both issuer forms Google uses (`https://accounts.google.com` and `accounts.google.com`).
+  - ID tokens last 1 hour. The frontend gets a fresh one from Google.
   - Setup: create an OAuth **Web client** in Google Cloud Console with authorized JavaScript origins `https://flockmas.xyz` and `https://www.flockmas.xyz`, then put its client ID in `infra/cdk.json` as `googleClientId`. The client ID is public, not a secret.
-- **Rejected:** Cognito (Google + email/password). More setup, and we don't need our own accounts.
+- **Email link:** `POST /v1/auth/email/start` queues a one-time link (`/signin?token=lgn_…`, 15 minutes, at most one email per address per minute). `POST /v1/auth/email/verify` trades it for a 30-day session token (`ses_…`), sent as the bearer from then on.
+- **One account per email:** the host ID is a hash of the lowercased email, so Google and email sign-in see the same events.
+- **Why there's no API Gateway authorizer:** a JWT authorizer accepts one issuer per route, so it can't take both Google tokens and our session tokens. The Lambda checks sign-in for every route instead, using the route's access level (public, host, participant).
+- **Rejected:** Cognito. More setup, and we don't need passwords. A Lambda authorizer: a second Lambda on every request for the same checks.
+
+### 8. Background jobs ✅ Built: SQS → worker Lambda
+The API Lambda saves its change, puts one job per email on the jobs queue, and responds right away. The worker sends the emails.
+- **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/jobs`).
+  - Jobs carry IDs, not names or addresses, so a retry uses current data.
+  - Sign-in and invite links are the exception. Only their hash is stored, so the job carries the link, as the email body does. The queues are encrypted (SQS-managed).
+- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`.
+- **Retries:** the worker reports only failed jobs (`ReportBatchItemFailures`), so if Bob's email fails, only Bob's job comes back. After `maxReceiveCount: 3` receives, the job moves to the dead-letter queue and stays 14 days. A CloudWatch alarm fires as soon as the DLQ isn't empty; deploy with `-c alarmEmail=…` to get it by email.
+- **Resending from the DLQ:** `aws sqs start-message-move-task --source-arn <DLQ arn>` moves the jobs back to the main queue.
+- **Duplicates:** SQS can deliver a message twice. The worker records `JOB#<id>` after sending and skips jobs it has already sent.
+- **Dropped, not retried:** jobs that can never work, such as bad JSON or a participant removed since the job was queued.
+- **SES rate:** the sandbox allows 1 email/s and 200/day. At most 2 worker copies run at once (the lowest SQS allows), 5 jobs each, 2 s apart. After production access, lower `SEND_GAP_MS` in `infra/lib/backend-stack.ts`.
+- **Timeouts:** the worker times out after 60 s and the queue's visibility timeout is 360 s (6x, per AWS guidance).
+- **Not yet:** video jobs (upload-done → mark ready, cleanup after a redraw) and throttling new-message alerts.
 
 ## Task Breakdown
 1. **UI**
@@ -109,11 +132,13 @@ We don't run our own login. Google handles sign-in, passwords and 2FA.
       - ✅ Infra: private video bucket (POST CORS, 60-day expiry), signed-URL CloudFront distribution, key group, Lambda grants
       - Presigned POST upload endpoint (Decision 3)
       - CloudFront signed-URL playback endpoint; HLS only if needed (Decision 4)
-      - Upload-done event → SQS → worker marks video ready (with step 7)
-   3. **Main logic** (split between both, depending on what's in progress and what's left)
-      - Event creation
-      - Santee assignment (Decision 5)
-      - Event details: location, date, constraints, etc.
-      - Token / signed URL creation for participants (Decision 6)
+      - Upload-done event → SQS → worker marks video ready (Decision 8)
+   3. **Main logic** (split between both, depending on what's in progress and what's left). Endpoints: [API.md](API.md)
+      - ✅ Host sign-in: Google or email link (Decision 7)
+      - ✅ Event creation and details: location, date, budget, notes
+      - ✅ Participants: add and remove, before or after the draw (after = redraw)
+      - ✅ Santee assignment (Decision 5)
+      - ✅ Invite tokens for participants (Decision 6)
+      - ✅ Messages between santa and santee
    4. **Wishlist integration** (Decision 2)
-   5. **SES connection**
+   5. **SES connection** ✅ Worker Lambda sends all email (Decision 8). Still in the SES sandbox: only verified addresses receive mail until production access is approved.

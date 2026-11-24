@@ -15,6 +15,10 @@ func TestKeys(t *testing.T) {
 		{WishSK("p_a1", "w_9"), "WISH#p_a1#w_9"},
 		{MessageSK("p_a1", "p_b2", "2026-11-21T10:00:00Z", "m_1"), "MSG#p_a1#p_b2#2026-11-21T10:00:00Z#m_1"},
 		{VideoSK("p_a1", "p_b2"), "VIDEO#p_a1#p_b2"},
+		{LoginPK("lgn_x"), "LOGIN#" + HashToken("lgn_x")},
+		{SessionPK("ses_x"), "SESSION#" + HashToken("ses_x")},
+		{RatePK("signin#a@b.c"), "RATE#signin#a@b.c"},
+		{JobPK("j1"), "JOB#j1"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("got %q, want %q", tc.got, tc.want)

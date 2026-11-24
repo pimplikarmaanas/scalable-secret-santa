@@ -1,0 +1,10 @@
+{{define "subject"}}Names are drawn for {{.EventName}}{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+Names have been drawn for "{{.EventName}}". You're the Secret Santa for: {{.SanteeName}}
+{{if .Budget}}Budget: {{.Budget}}
+{{end}}
+Open your invite link to see their wishlist and send them a message: {{.SiteURL}}
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Names have been drawn for <strong>{{.EventName}}</strong>. You're the Secret Santa for:</p><p style="font-size:22px;margin:8px 0"><strong>{{.SanteeName}}</strong></p>{{template "details" .}}<p>Open your invite link to see their wishlist and send them a message.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

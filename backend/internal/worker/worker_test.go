@@ -1,0 +1,208 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-lambda-go/events"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
+)
+
+type fakeStore struct {
+	events       map[string]models.Event
+	participants map[string]models.Participant
+	done         map[string]bool
+	getErr       error
+}
+
+func (f *fakeStore) GetEvent(_ context.Context, id string) (models.Event, error) {
+	if f.getErr != nil {
+		return models.Event{}, f.getErr
+	}
+	ev, ok := f.events[id]
+	if !ok {
+		return ev, store.ErrNotFound
+	}
+	return ev, nil
+}
+
+func (f *fakeStore) GetParticipant(_ context.Context, _, id string) (models.Participant, error) {
+	p, ok := f.participants[id]
+	if !ok {
+		return p, store.ErrNotFound
+	}
+	return p, nil
+}
+
+func (f *fakeStore) JobDone(_ context.Context, id string) (bool, error) { return f.done[id], nil }
+
+func (f *fakeStore) MarkJobDone(_ context.Context, id string, _ time.Duration) error {
+	f.done[id] = true
+	return nil
+}
+
+type fakeSender struct {
+	sent    []email.Message
+	failFor map[string]bool
+}
+
+func (f *fakeSender) Send(_ context.Context, m email.Message) error {
+	if f.failFor[m.To] {
+		return errors.New("ses: throttled")
+	}
+	f.sent = append(f.sent, m)
+	return nil
+}
+
+func setup() (*Worker, *fakeStore, *fakeSender) {
+	st := &fakeStore{
+		events: map[string]models.Event{"evt_1": {ID: "evt_1", Name: "Office Party", Budget: "$25"}},
+		participants: map[string]models.Participant{
+			"alice": {ID: "alice", Name: "Alice", Email: "alice@example.com", SanteeID: "bob"},
+			"bob":   {ID: "bob", Name: "Bob", Email: "bob@example.com", SanteeID: "carol"},
+			"carol": {ID: "carol", Name: "Carol", Email: "carol@example.com", SanteeID: "alice"},
+		},
+		done: map[string]bool{},
+	}
+	sender := &fakeSender{failFor: map[string]bool{}}
+	w := &Worker{
+		Store: st, Sender: sender, SiteURL: "https://flockmas.xyz",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
+	}
+	return w, st, sender
+}
+
+func record(t *testing.T, id string, j jobs.Job) events.SQSMessage {
+	t.Helper()
+	b, err := json.Marshal(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return events.SQSMessage{MessageId: id, Body: string(b)}
+}
+
+func job(typ jobs.Type, participant string) jobs.Job {
+	j := jobs.New(typ)
+	j.EventID, j.ParticipantID = "evt_1", participant
+	return j
+}
+
+func failedIDs(resp events.SQSEventResponse) []string {
+	var ids []string
+	for _, f := range resp.BatchItemFailures {
+		ids = append(ids, f.ItemIdentifier)
+	}
+	return ids
+}
+
+func TestOnlyTheFailedJobIsRetried(t *testing.T) {
+	w, _, sender := setup()
+	sender.failFor["bob@example.com"] = true
+	resp, err := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{
+		record(t, "m1", job(jobs.Draw, "alice")),
+		record(t, "m2", job(jobs.Draw, "bob")),
+		record(t, "m3", job(jobs.Draw, "carol")),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := failedIDs(resp); len(got) != 1 || got[0] != "m2" {
+		t.Fatalf("failures = %v, want [m2]", got)
+	}
+	if len(sender.sent) != 2 {
+		t.Fatalf("sent %d emails, want 2", len(sender.sent))
+	}
+}
+
+func TestDrawEmailNamesTheCurrentSantee(t *testing.T) {
+	w, _, sender := setup()
+	if _, err := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m1", job(jobs.Draw, "alice"))}}); err != nil {
+		t.Fatal(err)
+	}
+	m := sender.sent[0]
+	if m.To != "alice@example.com" || !strings.Contains(m.Text, "Bob") || !strings.Contains(m.Subject, "Office Party") {
+		t.Errorf("unexpected email: %+v", m)
+	}
+}
+
+func TestRepeatedDeliveryIsSentOnce(t *testing.T) {
+	w, _, sender := setup()
+	rec := record(t, "m1", job(jobs.Draw, "alice"))
+	for range 2 {
+		resp, err := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{rec}})
+		if err != nil || len(resp.BatchItemFailures) != 0 {
+			t.Fatalf("resp %+v, err %v", resp, err)
+		}
+	}
+	if len(sender.sent) != 1 {
+		t.Errorf("sent %d emails, want 1", len(sender.sent))
+	}
+}
+
+func TestJobsThatCanNeverWorkAreDroppedNotRetried(t *testing.T) {
+	w, _, sender := setup()
+	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{
+		{MessageId: "bad", Body: "not json"},
+		record(t, "gone", job(jobs.Draw, "removed-person")),
+	}})
+	if len(resp.BatchItemFailures) != 0 || len(sender.sent) != 0 {
+		t.Errorf("failures %v, sent %d; want none", failedIDs(resp), len(sender.sent))
+	}
+}
+
+func TestDatabaseErrorsAreRetried(t *testing.T) {
+	w, st, _ := setup()
+	st.getErr = errors.New("dynamodb: throttled")
+	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m1", job(jobs.Draw, "alice"))}})
+	if got := failedIDs(resp); len(got) != 1 {
+		t.Errorf("failures = %v, want [m1]", got)
+	}
+}
+
+func TestSignInAndAlertEmails(t *testing.T) {
+	w, _, sender := setup()
+	signin := jobs.New(jobs.SignIn)
+	signin.Email, signin.Link = "host@example.com", "https://flockmas.xyz/signin?token=lgn_x"
+	alert := job(jobs.MessageAlert, "bob")
+	alert.From = jobs.FromSanta
+	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "s", signin), record(t, "a", alert)}})
+	if len(resp.BatchItemFailures) != 0 || len(sender.sent) != 2 {
+		t.Fatalf("failures %v, sent %d", failedIDs(resp), len(sender.sent))
+	}
+	if !strings.Contains(sender.sent[0].Text, "lgn_x") {
+		t.Error("sign-in email is missing its link")
+	}
+	if !strings.Contains(sender.sent[1].Subject, "Secret Santa") || strings.Contains(sender.sent[1].Text, "Alice") {
+		t.Errorf("alert must say it's from the Secret Santa without naming them: %+v", sender.sent[1])
+	}
+}
+
+func TestThrottleSpacesOutSends(t *testing.T) {
+	w, _, _ := setup()
+	clock := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
+	var slept []time.Duration
+	w.MinGap = 2 * time.Second
+	w.Now = func() time.Time { return clock }
+	w.Sleep = func(_ context.Context, d time.Duration) error {
+		slept = append(slept, d)
+		clock = clock.Add(d)
+		return nil
+	}
+	w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{
+		record(t, "1", job(jobs.Draw, "alice")), record(t, "2", job(jobs.Draw, "bob")), record(t, "3", job(jobs.Draw, "carol")),
+	}})
+	if len(slept) != 2 || slept[0] != 2*time.Second {
+		t.Errorf("slept %v, want two 2s waits", slept)
+	}
+}

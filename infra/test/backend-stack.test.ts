@@ -7,28 +7,29 @@ const newApp = () => new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
 
 const origins = ['https://flockmas.xyz', 'https://www.flockmas.xyz'];
 const googleClientId = 'test-client.apps.googleusercontent.com';
-const template = Template.fromStack(
-  new BackendStack(newApp(), 'TestBackend', { allowedOrigins: origins, googleClientId }),
-);
+const baseProps = { allowedOrigins: origins, googleClientId, siteUrl: 'https://flockmas.xyz', emailDomain: 'flockmas.xyz' };
+const template = Template.fromStack(new BackendStack(newApp(), 'TestBackend', baseProps));
 
-test('host routes need a Google ID token; other routes go straight to the Lambda', () => {
-  template.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', {
-    AuthorizerType: 'JWT',
-    IdentitySource: ['$request.header.Authorization'],
-    JwtConfiguration: { Issuer: 'https://accounts.google.com', Audience: [googleClientId] },
-  });
-  for (const routeKey of ['ANY /v1/events', 'ANY /v1/events/{proxy+}']) {
-    template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: routeKey, AuthorizationType: 'JWT' });
+test('/v1 routes per method; sign-in is checked in the Lambda, not by an authorizer', () => {
+  template.resourceCountIs('AWS::ApiGatewayV2::Authorizer', 0);
+  for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) {
+    template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
+      RouteKey: `${method} /v1/{proxy+}`,
+      AuthorizationType: 'NONE',
+    });
   }
-  template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
-    RouteKey: 'ANY /v1/{proxy+}',
-    AuthorizationType: 'NONE',
-  });
   template.resourceCountIs('AWS::ApiGatewayV2::Integration', 1);
 });
 
+test('no ANY or OPTIONS route, so API Gateway answers CORS preflights itself', () => {
+  const keys = Object.values(template.findResources('AWS::ApiGatewayV2::Route')).map(
+    (r) => r.Properties.RouteKey as string,
+  );
+  expect(keys.filter((k) => k.startsWith('ANY ') || k.startsWith('OPTIONS '))).toEqual([]);
+});
+
 test('missing Google client ID fails synth', () => {
-  const stack = new BackendStack(newApp(), 'TestBackendNoClient', { allowedOrigins: origins, googleClientId: '' });
+  const stack = new BackendStack(newApp(), 'TestBackendNoClient', { ...baseProps, googleClientId: '' });
   Annotations.fromStack(stack).hasError('*', Match.stringLikeRegexp('googleClientId'));
 });
 
@@ -72,6 +73,9 @@ test('API Lambda is Go on arm64 with the table name and a short timeout', () => 
     Environment: {
       Variables: Match.objectLike({
         TABLE_NAME: Match.anyValue(),
+        JOBS_QUEUE_URL: Match.anyValue(),
+        GOOGLE_CLIENT_ID: googleClientId,
+        SITE_URL: 'https://flockmas.xyz',
         VIDEO_BUCKET: Match.anyValue(),
         VIDEO_CDN_DOMAIN: Match.anyValue(),
         VIDEO_KEY_PAIR_ID: Match.anyValue(),
@@ -143,7 +147,7 @@ test('HTTP API sends /v1/* to the Lambda and allows only the site origins', () =
     ProtocolType: 'HTTP',
     CorsConfiguration: Match.objectLike({ AllowOrigins: origins, AllowHeaders: ['Authorization', 'Content-Type'] }),
   });
-  template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'ANY /v1/{proxy+}' });
+  template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'GET /v1/{proxy+}' });
   template.hasResourceProperties('AWS::ApiGatewayV2::Integration', {
     IntegrationType: 'AWS_PROXY',
     PayloadFormatVersion: '2.0',
@@ -167,8 +171,7 @@ test('custom domain maps to the default stage', () => {
   const certificateArn = 'arn:aws:acm:us-east-2:123456789012:certificate/test';
   const withDomain = Template.fromStack(
     new BackendStack(newApp(), 'TestBackendDomain', {
-      allowedOrigins: origins,
-      googleClientId,
+      ...baseProps,
       customDomain: { domainName: 'api.example.com', certificateArn },
     }),
   );
@@ -177,4 +180,104 @@ test('custom domain maps to the default stage', () => {
     DomainNameConfigurations: [Match.objectLike({ CertificateArn: certificateArn })],
   });
   withDomain.resourceCountIs('AWS::ApiGatewayV2::ApiMapping', 1);
+});
+
+test('jobs queue retries a job 3 receives, then keeps it 14 days in the dead-letter queue', () => {
+  template.resourceCountIs('AWS::SQS::Queue', 2);
+  template.hasResourceProperties('AWS::SQS::Queue', {
+    VisibilityTimeout: 360, // 6x the worker's 60 s timeout
+    SqsManagedSseEnabled: true,
+    RedrivePolicy: { deadLetterTargetArn: Match.anyValue(), maxReceiveCount: 3 },
+  });
+  template.hasResourceProperties('AWS::SQS::Queue', {
+    MessageRetentionPeriod: 14 * 24 * 60 * 60,
+    SqsManagedSseEnabled: true,
+  });
+});
+
+test('an alarm fires when anything reaches the dead-letter queue', () => {
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+    MetricName: 'ApproximateNumberOfMessagesVisible',
+    Namespace: 'AWS/SQS',
+    Threshold: 1,
+    ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    AlarmActions: [{ Ref: Match.stringLikeRegexp('AlarmTopic') }],
+  });
+  template.resourceCountIs('AWS::SNS::Subscription', 0);
+  const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendAlarm', { ...baseProps, alarmEmail: 'ops@example.com' }));
+  withEmail.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'ops@example.com' });
+});
+
+test('worker reads the queue in small batches, reports single failures, and stays under the SES rate', () => {
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Handler: 'bootstrap',
+    Timeout: 60,
+    Environment: {
+      Variables: Match.objectLike({
+        TABLE_NAME: Match.anyValue(),
+        FROM_ADDRESS: 'Flockmas <noreply@flockmas.xyz>',
+        SITE_URL: 'https://flockmas.xyz',
+        SEND_GAP_MS: '2000',
+        SES_CONFIGURATION_SET: Match.anyValue(),
+      }),
+    },
+  });
+  template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+    BatchSize: 5,
+    FunctionResponseTypes: ['ReportBatchItemFailures'],
+    ScalingConfig: { MaximumConcurrency: 2 },
+  });
+});
+
+test('API can queue jobs and the worker can send email', () => {
+  expect(allowedActions()).toEqual(expect.arrayContaining(['sqs:SendMessage', 'ses:SendEmail', 'sqs:DeleteMessage']));
+  template.hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Action: 'ses:SendEmail',
+          Resource: Match.arrayWith([
+            { 'Fn::Join': ['', Match.arrayWith([Match.stringLikeRegexp(':identity/\\*$')])] },
+          ]),
+        }),
+      ]),
+    },
+  });
+});
+
+test('bounces, complaints and rejects go from a configuration set to an SNS topic SES may publish to', () => {
+  template.hasResourceProperties('AWS::SES::ConfigurationSet', {
+    SuppressionOptions: { SuppressedReasons: ['BOUNCE', 'COMPLAINT'] },
+  });
+  template.hasResourceProperties('AWS::SES::ConfigurationSetEventDestination', {
+    EventDestination: Match.objectLike({
+      Enabled: true,
+      MatchingEventTypes: ['bounce', 'complaint', 'reject'],
+      SnsDestination: { TopicARN: { Ref: Match.stringLikeRegexp('EmailEventsTopic') } },
+    }),
+  });
+  template.hasResourceProperties('AWS::SNS::TopicPolicy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({ Action: 'sns:Publish', Principal: { Service: 'ses.amazonaws.com' } }),
+      ]),
+    },
+  });
+  const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendEmailEvents', { ...baseProps, alarmEmail: 'ops@example.com' }));
+  withEmail.resourceCountIs('AWS::SNS::Subscription', 2); // DLQ alarm + email events
+});
+
+test('worker may send through the configuration set', () => {
+  template.hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Action: 'ses:SendEmail',
+          Resource: Match.arrayWith([
+            { 'Fn::Join': ['', Match.arrayWith([Match.stringLikeRegexp(':configuration-set/$')])] },
+          ]),
+        }),
+      ]),
+    },
+  });
 });

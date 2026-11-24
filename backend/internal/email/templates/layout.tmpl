@@ -1,0 +1,10 @@
+{{define "page"}}<!doctype html>
+<html><body style="margin:0;padding:24px;background:#f6f4ef;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1f2a24">
+<div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px">
+<p style="margin:0 0 20px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#b3261e">Flockmas</p>
+{{template "content" .}}
+</div>
+<p style="max-width:520px;margin:16px auto 0;font-size:12px;color:#6b726d">You're getting this because someone added you to a Secret Santa on Flockmas.</p>
+</body></html>{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.}}" style="background:#b3261e;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block">Open Flockmas</a></p>{{end}}
+{{define "details"}}{{if or .EventDate .Location .Budget}}<p style="color:#6b726d;font-size:14px">{{if .EventDate}}Date: {{.EventDate}}<br>{{end}}{{if .Location}}Where: {{.Location}}<br>{{end}}{{if .Budget}}Budget: {{.Budget}}{{end}}</p>{{end}}{{end}}
