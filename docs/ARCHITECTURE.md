@@ -154,6 +154,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - Clean up old pairs' videos after a redraw (they're hidden already; S3 expires them after 60 days)
       - ✅ Party API: reveal pairs one by one with their videos, host-only unlock (emails everyone), all pairs with download links after the unlock
       - Host party page and guest "all videos" page (frontend, once the main UI is ready)
+      - Frontend: tell people videos are kept for 60 days after upload (the bucket's expiry rule), e.g. next to the upload and download buttons, so guests download the ones they want to keep
    3. **Main logic** (split between both, depending on what's in progress and what's left). Endpoints: [API.md](API.md)
       - ✅ Host sign-in: Google or email link (Decision 7)
       - ✅ Event creation and details: location, date, budget, notes
