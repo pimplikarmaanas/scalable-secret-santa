@@ -8,15 +8,23 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3n from 'aws-cdk-lib/aws-s3-notifications';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { BackendStackProps } from './models/stack-props';
 import { createHttpApi } from './resources/apigateway';
 import { createVideoDistribution } from './resources/cloudfront';
 import { createTable } from './resources/dynamodb';
-import { createApiFunction, createWorkerFunction, WORKER_TIMEOUT } from './resources/lambdas';
-import { createVideoBucket } from './resources/s3';
+import { createFfmpegLayer } from './resources/ffmpeg';
+import {
+  createApiFunction,
+  createTranscodeFunction,
+  createWorkerFunction,
+  TRANSCODE_TIMEOUT,
+  WORKER_TIMEOUT,
+} from './resources/lambdas';
+import { createVideoBucket, VIDEO_OUTPUT_PREFIX, VIDEO_UPLOAD_PREFIX } from './resources/s3';
 import { createEmailEvents } from './resources/ses';
-import { createJobQueue } from './resources/sqs';
+import { createAlarmTopic, createJobQueue } from './resources/sqs';
 import { importSecureParameter } from './resources/ssm';
 
 export const VIDEO_SIGNING_KEY_PARAMETER = '/flockmas/video-signing-private-key';
@@ -28,12 +36,17 @@ const WORKER_MAX_CONCURRENCY = 2;
 const SEND_GAP_MS = 2000;
 // Each copy takes up to 5 jobs (about 10 s of sending at the sandbox rate).
 const WORKER_BATCH_SIZE = 5;
+// At most 10 conversions run at once, one video each (about 1-2 cents per
+// video either way). The cap limits how fast a flood of uploads can spend;
+// more wait in the queue.
+const TRANSCODE_MAX_CONCURRENCY = 10;
 
 export class BackendStack extends cdk.Stack {
   readonly table: dynamodb.TableV2;
   readonly videoBucket: s3.Bucket;
   readonly apiFunction: lambda.Function;
   readonly workerFunction: lambda.Function;
+  readonly transcodeFunction: lambda.Function;
   readonly jobsQueue: sqs.Queue;
   readonly httpApi: apigwv2.HttpApi;
 
@@ -49,6 +62,7 @@ export class BackendStack extends cdk.Stack {
     this.videoBucket = createVideoBucket(this, {
       allowedOrigins: props.allowedOrigins,
       expireAfter: cdk.Duration.days(60),
+      uploadsExpireAfter: cdk.Duration.days(2),
     });
     const video = createVideoDistribution(this, {
       bucket: this.videoBucket,
@@ -57,9 +71,12 @@ export class BackendStack extends cdk.Stack {
     const videoSigningKey = importSecureParameter(this, 'VideoSigningPrivateKey', VIDEO_SIGNING_KEY_PARAMETER);
     const backendDir = props.backendDir ?? path.join(__dirname, '..', '..', 'backend');
 
+    const alarmTopic = createAlarmTopic(this, props.alarmEmail);
     const jobs = createJobQueue(this, {
+      name: 'Jobs',
       visibilityTimeout: cdk.Duration.seconds(WORKER_TIMEOUT.toSeconds() * 6),
-      alarmEmail: props.alarmEmail,
+      alarmTopic,
+      alarmDescription: 'A background job failed 3 times and is in the dead-letter queue.',
     });
     this.jobsQueue = jobs.queue;
 
@@ -92,9 +109,12 @@ export class BackendStack extends cdk.Stack {
         SITE_URL: props.siteUrl,
         SEND_GAP_MS: String(SEND_GAP_MS),
         SES_CONFIGURATION_SET: emailEvents.configurationSet.configurationSetName,
+        // Some jobs queue a follow-up (video upload checks).
+        JOBS_QUEUE_URL: jobs.queue.queueUrl,
       },
     });
     this.table.grantReadWriteData(this.workerFunction);
+    jobs.queue.grantSendMessages(this.workerFunction);
     this.workerFunction.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['ses:SendEmail'],
@@ -121,6 +141,45 @@ export class BackendStack extends cdk.Stack {
       }),
     );
 
+    // Video conversion: S3 reports each new original under uploads/ to a queue,
+    // and the transcode Lambda converts it (backend/internal/transcode).
+    const videoUploads = createJobQueue(this, {
+      name: 'VideoUploads',
+      visibilityTimeout: cdk.Duration.seconds(TRANSCODE_TIMEOUT.toSeconds() * 6),
+      alarmTopic,
+      alarmDescription: 'A video upload failed to convert 3 times and is in the dead-letter queue.',
+    });
+    this.videoBucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3n.SqsDestination(videoUploads.queue),
+      { prefix: VIDEO_UPLOAD_PREFIX },
+    );
+
+    this.transcodeFunction = createTranscodeFunction(this, {
+      backendDir,
+      ffmpegLayer: createFfmpegLayer(this),
+      environment: {
+        TABLE_NAME: this.table.tableName,
+        VIDEO_BUCKET: this.videoBucket.bucketName,
+        // A failed conversion queues an email to the santa.
+        JOBS_QUEUE_URL: jobs.queue.queueUrl,
+      },
+    });
+    this.table.grantReadWriteData(this.transcodeFunction);
+    jobs.queue.grantSendMessages(this.transcodeFunction);
+    this.videoBucket.grantRead(this.transcodeFunction, `${VIDEO_UPLOAD_PREFIX}*`);
+    this.videoBucket.grantPut(this.transcodeFunction, `${VIDEO_OUTPUT_PREFIX}*`);
+    this.videoBucket.grantDelete(this.transcodeFunction, `${VIDEO_UPLOAD_PREFIX}*`);
+    this.videoBucket.grantDelete(this.transcodeFunction, `${VIDEO_OUTPUT_PREFIX}*`);
+    this.transcodeFunction.addEventSource(
+      new SqsEventSource(videoUploads.queue, {
+        // One video per run: each can take minutes and needs the whole /tmp.
+        batchSize: 1,
+        maxConcurrency: TRANSCODE_MAX_CONCURRENCY,
+        reportBatchItemFailures: true,
+      }),
+    );
+
     const { api, stage, domainName } = createHttpApi(this, {
       handler: this.apiFunction,
       allowedOrigins: props.allowedOrigins,
@@ -134,7 +193,10 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'WorkerFunctionName', { value: this.workerFunction.functionName });
     new cdk.CfnOutput(this, 'JobsQueueUrl', { value: jobs.queue.queueUrl });
     new cdk.CfnOutput(this, 'JobsDeadLetterQueueUrl', { value: jobs.deadLetterQueue.queueUrl });
-    new cdk.CfnOutput(this, 'AlarmTopicArn', { value: jobs.alarmTopic.topicArn });
+    new cdk.CfnOutput(this, 'AlarmTopicArn', { value: alarmTopic.topicArn });
+    new cdk.CfnOutput(this, 'TranscodeFunctionName', { value: this.transcodeFunction.functionName });
+    new cdk.CfnOutput(this, 'VideoUploadsQueueUrl', { value: videoUploads.queue.queueUrl });
+    new cdk.CfnOutput(this, 'VideoUploadsDeadLetterQueueUrl', { value: videoUploads.deadLetterQueue.queueUrl });
     new cdk.CfnOutput(this, 'EmailConfigurationSetName', { value: emailEvents.configurationSet.configurationSetName });
     new cdk.CfnOutput(this, 'EmailEventsTopicArn', { value: emailEvents.topic.topicArn });
     new cdk.CfnOutput(this, 'VideoBucketName', { value: this.videoBucket.bucketName });

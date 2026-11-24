@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/video"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/worker"
 )
 
@@ -71,7 +73,7 @@ func main() {
 	}
 	srv := &api.Server{
 		Store: st, Queue: inProcessQueue{w, log}, Google: auth.NewGoogleVerifier(*clientID),
-		SiteURL: *site, Now: time.Now, Log: log,
+		Videos: localVideos{}, SiteURL: *site, Now: time.Now, Log: log,
 	}
 
 	log.Info("API ready", "url", "http://"+*addr+"/v1/health", "email", *mode, "table", *table)
@@ -149,6 +151,27 @@ func (q inProcessQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
 		}
 	}()
 	return nil
+}
+
+// localVideos stands in for S3 and CloudFront: the upload form and playback
+// links it returns don't work, but the video routes and their checks do.
+type localVideos struct{}
+
+func (localVideos) PresignUpload(_ context.Context, key, contentType string) (video.Upload, error) {
+	return video.Upload{
+		URL:       "http://localhost/no-s3-locally",
+		Fields:    map[string]string{"key": key, "Content-Type": contentType},
+		MaxBytes:  video.MaxUploadBytes,
+		ExpiresAt: time.Now().UTC().Add(video.UploadExpiry).Format(time.RFC3339),
+	}, nil
+}
+
+func (localVideos) PlaybackURL(_ context.Context, key, downloadAs string, _ time.Time) (string, error) {
+	u := "http://localhost/no-cloudfront-locally/" + key
+	if downloadAs != "" {
+		u += "?" + url.Values{video.DispositionParam: {video.Attachment(downloadAs)}}.Encode()
+	}
+	return u, nil
 }
 
 type printSender struct{}

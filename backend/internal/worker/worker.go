@@ -24,11 +24,15 @@ type Store interface {
 	GetParticipant(ctx context.Context, eventID, participantID string) (models.Participant, error)
 	JobDone(ctx context.Context, jobID string) (bool, error)
 	MarkJobDone(ctx context.Context, jobID string, keep time.Duration) error
+	GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error)
+	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u store.VideoUpdate) error
 }
 
 type Worker struct {
-	Store   Store
-	Sender  email.Sender
+	Store  Store
+	Sender email.Sender
+	// Queue is the worker's own queue, for jobs that queue a follow-up.
+	Queue   jobs.Enqueuer
 	SiteURL string
 	Log     *slog.Logger
 	// MinGap spaces out sends from this instance to stay under the SES rate limit.
@@ -72,6 +76,13 @@ func (w *Worker) process(ctx context.Context, body string) error {
 	if done {
 		return fmt.Errorf("%w: job %s already sent", errSkip, job.ID)
 	}
+	if job.Type == jobs.VideoUploadCheck {
+		if err := w.checkUpload(ctx, job); err != nil {
+			return err
+		}
+		w.markDone(ctx, job)
+		return nil
+	}
 	msg, err := w.build(ctx, job)
 	if err != nil {
 		return err
@@ -83,11 +94,15 @@ func (w *Worker) process(ctx context.Context, body string) error {
 		return fmt.Errorf("send %s job %s: %w", job.Type, job.ID, err)
 	}
 	// The email is out. If this write fails, retrying would send it again, so just log.
-	if err := w.Store.MarkJobDone(ctx, job.ID, rememberDone); err != nil {
-		w.Log.ErrorContext(ctx, "sent but could not mark job done", "jobId", job.ID, "error", err)
-	}
+	w.markDone(ctx, job)
 	w.Log.InfoContext(ctx, "sent", "jobId", job.ID, "type", job.Type)
 	return nil
+}
+
+func (w *Worker) markDone(ctx context.Context, job jobs.Job) {
+	if err := w.Store.MarkJobDone(ctx, job.ID, rememberDone); err != nil {
+		w.Log.ErrorContext(ctx, "job done but could not mark it", "jobId", job.ID, "error", err)
+	}
 }
 
 func (w *Worker) throttle(ctx context.Context) error {
@@ -152,6 +167,25 @@ func (w *Worker) build(ctx context.Context, job jobs.Job) (email.Message, error)
 			return email.Message{}, gone(err, "santee")
 		}
 		d.SanteeName = santee.Name
+	case jobs.VideoFailed:
+		name = email.VideoFailed
+		_, v, err := w.santaVideo(ctx, job)
+		if err != nil {
+			return email.Message{}, err
+		}
+		if v.Status != models.VideoFailed {
+			return email.Message{}, fmt.Errorf("%w: upload %s is %s now", errSkip, job.UploadID, v.Status)
+		}
+		santee, err := w.Store.GetParticipant(ctx, job.EventID, p.SanteeID)
+		if err != nil {
+			return email.Message{}, gone(err, "santee")
+		}
+		d.SanteeName, d.Reason, d.KeptPrevious = santee.Name, v.Error, v.Playable()
+	case jobs.VideosUnlocked:
+		name = email.VideosUnlocked
+		if ev.VideosUnlockedAt == "" {
+			return email.Message{}, fmt.Errorf("%w: videos for %s are not unlocked", errSkip, ev.ID)
+		}
 	case jobs.MessageAlert:
 		name = email.MessageAlert
 		d.FromLabel = "giftee"

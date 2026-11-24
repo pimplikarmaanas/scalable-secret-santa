@@ -1,0 +1,15 @@
+{{define "subject"}}Your video for {{.SanteeName}} didn't upload{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+The video you're making for {{.SanteeName}} in "{{.EventName}}" didn't work.
+
+{{.Reason}}
+{{if .KeptPrevious}}
+Your earlier video is still saved and will be played.
+{{end}}
+Open your invite link to try again: {{.SiteURL}}
+
+Don't worry, {{.SanteeName}} hasn't been told anything.
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The video you're making for <strong>{{.SanteeName}}</strong> in <strong>{{.EventName}}</strong> didn't work.</p><p>{{.Reason}}</p>{{if .KeptPrevious}}<p>Your earlier video is still saved and will be played.</p>{{end}}<p>Open your invite link to try again. Don't worry, {{.SanteeName}} hasn't been told anything.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

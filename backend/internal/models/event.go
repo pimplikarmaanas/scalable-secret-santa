@@ -22,6 +22,16 @@ type Event struct {
 	CreatedAt        string `json:"createdAt" dynamodbav:"createdAt"`
 	AssignedAt       string `json:"assignedAt,omitempty" dynamodbav:"assignedAt,omitempty"`
 	ParticipantCount int    `json:"participantCount" dynamodbav:"participantCount"`
+	// RevealOrder is the santas in the order the host reveals their pairs at
+	// the party, fixed on the first reveal. Revealed is how many are shown.
+	RevealOrder []string `json:"-" dynamodbav:"revealOrder,omitempty"`
+	Revealed    int      `json:"revealed" dynamodbav:"revealed,omitempty"`
+	// VideosUnlockedAt is set when the host unlocks the videos. Only then can
+	// guests see every pair and video. Nothing unlocks on its own.
+	VideosUnlockedAt string `json:"videosUnlockedAt,omitempty" dynamodbav:"videosUnlockedAt,omitempty"`
+	// UnlockEmailsQueued is set once the unlock emails are on the queue. If
+	// queuing failed, pressing unlock again tries again.
+	UnlockEmailsQueued bool `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`
 	// Version goes up on every draw or redraw, so two at once can't both win.
 	Version int `json:"-" dynamodbav:"version"`
 }

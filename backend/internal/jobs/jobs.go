@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
@@ -25,6 +26,13 @@ const (
 	Draw         Type = "email.draw"          // EventID, ParticipantID
 	Redraw       Type = "email.redraw"        // EventID, ParticipantID
 	MessageAlert Type = "email.message_alert" // EventID, ParticipantID (recipient), From
+	// VideoFailed tells a santa their video upload didn't work.
+	VideoFailed Type = "email.video_failed" // EventID, ParticipantID (santa), UploadID
+	// VideoUploadCheck sends no email. It looks again, later, at an upload the
+	// page started, and fails it if the file never arrived.
+	VideoUploadCheck Type = "video.upload_check" // EventID, ParticipantID (santa), UploadID
+	// VideosUnlocked tells everyone the host has unlocked the event's videos.
+	VideosUnlocked Type = "email.videos_unlocked" // EventID, ParticipantID
 )
 
 // From values for MessageAlert: who wrote to the recipient.
@@ -45,7 +53,14 @@ type Job struct {
 	ParticipantID string `json:"participantId,omitempty"`
 	Link          string `json:"link,omitempty"`
 	From          string `json:"from,omitempty"`
+	UploadID      string `json:"uploadId,omitempty"`
+
+	// Delay holds the job back before the worker sees it (SQS allows up to 15 minutes).
+	Delay time.Duration `json:"-"`
 }
+
+// MaxDelay is the longest SQS can hold back a message.
+const MaxDelay = 15 * time.Minute
 
 // ErrInvalid marks a message the worker can never process. Retrying won't help.
 var ErrInvalid = errors.New("invalid job")
@@ -81,13 +96,15 @@ func (j Job) validate() error {
 		return need(j.Email, j.Link)
 	case Invite:
 		return need(j.EventID, j.ParticipantID, j.Link)
-	case Draw, Redraw:
+	case Draw, Redraw, VideosUnlocked:
 		return need(j.EventID, j.ParticipantID)
 	case MessageAlert:
 		if j.From != FromSanta && j.From != FromSantee {
 			return fmt.Errorf("%w: message alert from %q", ErrInvalid, j.From)
 		}
 		return need(j.EventID, j.ParticipantID)
+	case VideoFailed, VideoUploadCheck:
+		return need(j.EventID, j.ParticipantID, j.UploadID)
 	default:
 		return fmt.Errorf("%w: unknown type %q", ErrInvalid, j.Type)
 	}
@@ -108,6 +125,12 @@ type Queue struct {
 
 // Enqueue sends jobs in batches of 10 (the SQS limit).
 func (q Queue) Enqueue(ctx context.Context, js ...Job) error {
+	// Check them all first, so a bad one can't fail the call after earlier batches went out.
+	for _, j := range js {
+		if j.Delay < 0 || j.Delay > MaxDelay {
+			return fmt.Errorf("job %s: delay %s must be between 0 and %s", j.ID, j.Delay, MaxDelay)
+		}
+	}
 	for start := 0; start < len(js); start += 10 {
 		batch := js[start:min(start+10, len(js))]
 		entries := make([]types.SendMessageBatchRequestEntry, len(batch))
@@ -116,7 +139,10 @@ func (q Queue) Enqueue(ctx context.Context, js ...Job) error {
 			if err != nil {
 				return err
 			}
-			entries[i] = types.SendMessageBatchRequestEntry{Id: aws.String(strconv.Itoa(i)), MessageBody: aws.String(string(body))}
+			entries[i] = types.SendMessageBatchRequestEntry{
+				Id: aws.String(strconv.Itoa(i)), MessageBody: aws.String(string(body)),
+				DelaySeconds: int32(j.Delay / time.Second),
+			}
 		}
 		out, err := q.Client.SendMessageBatch(ctx, &sqs.SendMessageBatchInput{QueueUrl: aws.String(q.URL), Entries: entries})
 		if err != nil {

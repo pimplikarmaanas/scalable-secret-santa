@@ -66,17 +66,33 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 - **Alt A:** PA-API for product lookup/search, if an Associates account gets approved.
 - **Alt B:** Users link to their existing public Amazon wishlist URL (stored as a link only; no data pulled).
 
-### 3. Video upload
+### 3. Video upload ✅ Built (`backend/internal/video`, `backend/internal/transcode`)
 - ✅ **Decided: Primary.** Browser uploads directly to S3 via a **presigned POST** issued by the backend. Video bytes never pass through Lambda. POST (not PUT) because only a POST policy can enforce a max file size (`content-length-range`).
 - **Alt A:** S3 multipart upload with presigned part URLs for large files (>100 MB) or unreliable connections.
 - **Alt C (worst-case fallback; replaces Decisions 3 and 4):** Participants upload their video to YouTube as **Unlisted** and paste the link. The site stores only the URL and shows it in an embedded YouTube player. It costs $0, needs no S3 video bucket or signed URLs, and YouTube handles playback on every device. Trade-offs: anyone with the link can watch, participants need a YouTube account, and the surprise is less private.
 - **Constraint:** Enforce max file size and allowed content types (e.g., video/mp4, video/quicktime) when issuing the presigned URL.
+- **Built:**
+  - `POST /v1/me/video/upload` returns a presigned POST for `uploads/{eventId}/{santaId}/{santeeId}/{uploadId}`: mp4, mov or webm, up to 1 GB (2 minutes of iPhone 4K at 60 fps is about 900 MB). The page refuses clips over 2 minutes; the server cuts at 125 s.
+  - **Conversion:** S3 reports each new object under `uploads/` to the `VideoUploads` SQS queue. The transcode Lambda (Go + an ffmpeg 7.0.2 static arm64 layer, pinned by SHA-256 in `infra/lib/resources/ffmpeg.ts`) converts it to 720p (short side) H.264/AAC MP4 with `+faststart`, tone-maps iPhone HDR (HLG/PQ) to SDR, and writes `videos/{eventId}/{uploadId}.mp4`. 3008 MB memory (this account's Lambda cap; about 1.75 vCPUs), 15 min timeout, 2 GB `/tmp`, one video per run, at most 10 at once (caps how fast a burst of uploads can spend; the account allows 1000 concurrent Lambda runs). Unusable files are marked `failed` with a message and not retried; S3/DynamoDB errors are retried, then go to a dead-letter queue with an alarm.
+  - **Time limit:** ffmpeg is stopped 90 s before the Lambda's 15-minute deadline and the upload marked `failed` ("took too long to convert"), without a retry, which would only time out again. Otherwise a timed-out Lambda would leave the video at `processing` with nobody told. Each run logs how long download, conversion and upload took, plus the input's codec, size, frame rate and HDR. Measured: a 1:41 iPhone HDR clip (211.6 MB) converts in about 7 min (`veryfast`; `superfast` was no quicker and made a 2.5x bigger file).
+  - **Failure emails:** when an upload fails, the santa (never the santee) gets `email.video_failed` with the reason, and a note if their earlier video still plays. Uploads that never arrive (tab closed mid-upload) are caught by `video.upload_check` jobs: queued 15 min after the upload starts, re-queued every 15 min, and after 2 h the upload is marked `failed` and the email sent.
+  - **Re-uploads never lose a working video.** The item keeps the MP4 that plays now apart from the latest attempt. The old MP4 plays until the new one is ready, then is deleted; a failed or abandoned re-upload leaves it in place.
+  - Originals are deleted after conversion; a lifecycle rule removes any left in `uploads/` after 2 days.
+  - **Why convert at all:** iPhones record HEVC (often HDR), which Chrome and Firefox only play with hardware support. Every upload becomes one H.264 MP4 that plays everywhere. HLS and multiple resolutions weren't needed for short clips watched by a few people.
 
-### 4. Video playback
+### 4. Video playback ✅ Built
 - ✅ **Decided: Primary.** Serve MP4 through a separate video CloudFront distribution that only accepts **signed URLs**. Browsers handle range requests natively, so seeking and progressive loading work without extra infrastructure. Videos expire from the bucket after 60 days.
   - **Signing key:** the public key is in `infra/keys/video-signing-public.pem` (CDK uploads it as a CloudFront key group). The private key lives only in SSM Parameter Store as SecureString `/flockmas/video-signing-private-key` (us-east-2), created by hand. `*.pem` is gitignored except public keys. To rotate: generate a new pair, replace the public key file, update the parameter, deploy.
+- **Who can watch (videos are a surprise):**
+  - **Santa:** their own video, any time (`GET /v1/me/video`).
+  - **Host, before the party:** a status board of which santees have a video, with no links or santa names (`GET /v1/events/{eventId}/videos`). The host is usually a guest too, so they can't watch ahead either.
+  - **Host, at the party (reveal):** `POST …/reveal/next` reveals one pair at a time (santa → santee) with its video, in a random order fixed on the first call. The server hands out one pair per call, so nobody can look ahead. This covers the video made for the host as well.
+  - **Everyone, after the unlock:** the host presses unlock (`POST …/unlock`, immediate). Every guest can then see all pairs and watch or download every video (`GET /v1/me/pairs`), and everyone is emailed. **Only the host unlocks; nothing unlocks by date.** If the host never unlocks, guests never see the full list.
+  - **Santee:** nothing before the unlock, not even a hint that a video exists: `GET /v1/me/video/received` is a plain 404 until then. Before the unlock, no email about videos goes to the santee.
+  - **Downloads:** a signed link with `response-content-disposition`, which the video distribution's cache policy forwards to S3 (the only query string it forwards), so the file saves as `Secret Santa video from <santa> to <santee>.mp4`.
+  - Signed links last 6 hours. MP4 keys hold no participant IDs, so a link can't reveal who made it.
 - **Alt A:** Transcode to HLS with AWS Elemental MediaConvert (triggered on S3 upload) for adaptive streaming. Only needed if videos are long/large or playback quality is an issue on mobile.
-- **Alt B:** If iPhone .mov uploads cause playback problems, add a lightweight transcode-to-MP4 step (MediaConvert or a Lambda with ffmpeg).
+- **Alt B:** ~~Lightweight transcode-to-MP4 step~~: built as the primary (Lambda + ffmpeg), see Decision 3.
 - **Alt C:** Embedded YouTube player for Unlisted links (see Decision 3, Alt C).
 
 ### 5. Santa → Santee assignment ✅ Primary built (`backend/internal/draw`)
@@ -108,14 +124,15 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
 - **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/jobs`).
   - Jobs carry IDs, not names or addresses, so a retry uses current data.
   - Sign-in and invite links are the exception. Only their hash is stored, so the job carries the link, as the email body does. The queues are encrypted (SQS-managed).
-- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`.
+- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).
 - **Retries:** the worker reports only failed jobs (`ReportBatchItemFailures`), so if Bob's email fails, only Bob's job comes back. After `maxReceiveCount: 3` receives, the job moves to the dead-letter queue and stays 14 days. A CloudWatch alarm fires as soon as the DLQ isn't empty; deploy with `-c alarmEmail=…` to get it by email.
 - **Resending from the DLQ:** `aws sqs start-message-move-task --source-arn <DLQ arn>` moves the jobs back to the main queue.
 - **Duplicates:** SQS can deliver a message twice. The worker records `JOB#<id>` after sending and skips jobs it has already sent.
 - **Dropped, not retried:** jobs that can never work, such as bad JSON or a participant removed since the job was queued.
 - **SES rate:** the sandbox allows 1 email/s and 200/day. At most 2 worker copies run at once (the lowest SQS allows), 5 jobs each, 2 s apart. After production access, lower `SEND_GAP_MS` in `infra/lib/backend-stack.ts`.
 - **Timeouts:** the worker times out after 60 s and the queue's visibility timeout is 360 s (6x, per AWS guidance).
-- **Not yet:** video jobs (upload-done → mark ready, cleanup after a redraw) and throttling new-message alerts.
+- **Video uploads** use their own queue (`VideoUploads`) and the transcode Lambda, not this worker: they need minutes, 3 GB and `/tmp`. Its dead-letter alarm shares the same alarm topic.
+- **Not yet:** cleaning up old pairs' videos after a redraw, and throttling new-message alerts.
 
 ## Task Breakdown
 1. **UI**
@@ -130,9 +147,13 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - ✅ Namecheap DNS: `ALIAS @` and `CNAME www` → `d1zncbps00mmi4.cloudfront.net`. Leave the ACM validation CNAMEs in place for renewals.
    2. **Blob storage for videos + playback for creator and uploader** (owner: Maanas)
       - ✅ Infra: private video bucket (POST CORS, 60-day expiry), signed-URL CloudFront distribution, key group, Lambda grants
-      - Presigned POST upload endpoint (Decision 3)
-      - CloudFront signed-URL playback endpoint; HLS only if needed (Decision 4)
-      - Upload-done event → SQS → worker marks video ready (Decision 8)
+      - ✅ Presigned POST upload endpoint (Decision 3)
+      - ✅ CloudFront signed-URL playback endpoints for santa, host and santee (Decision 4)
+      - ✅ Upload-done event → SQS → transcode Lambda converts and marks the video ready (Decision 3)
+      - ✅ Test page `web/video.html?token=inv_…`: upload with progress, status, preview, received video after the unlock
+      - Clean up old pairs' videos after a redraw (they're hidden already; S3 expires them after 60 days)
+      - ✅ Party API: reveal pairs one by one with their videos, host-only unlock (emails everyone), all pairs with download links after the unlock
+      - Host party page and guest "all videos" page (frontend, once the main UI is ready)
    3. **Main logic** (split between both, depending on what's in progress and what's left). Endpoints: [API.md](API.md)
       - ✅ Host sign-in: Google or email link (Decision 7)
       - ✅ Event creation and details: location, date, budget, notes
