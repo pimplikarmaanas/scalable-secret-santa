@@ -2,8 +2,10 @@
 {{define "text"}}Hi {{.RecipientName}},
 
 You've been added to the Secret Santa "{{.EventName}}".
-{{if .EventDate}}Date: {{.EventDate}}
+{{if .EventDate}}Date: {{.EventDate}}{{if .EventTime}} at {{.EventTime}} ({{.TimeZone}}){{end}}
 {{end}}{{if .Location}}Where: {{.Location}}
+{{else if .Virtual}}Where: Online
+{{end}}{{if .CallURL}}Call link: {{.CallURL}}
 {{end}}{{if .Budget}}Budget: {{.Budget}}
 {{end}}
 Your personal link (keep it to yourself, it's how you sign in):

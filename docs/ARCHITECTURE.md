@@ -124,7 +124,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
 - **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/jobs`).
   - Jobs carry IDs, not names or addresses, so a retry uses current data.
   - Sign-in and invite links are the exception. Only their hash is stored, so the job carries the link, as the email body does. The queues are encrypted (SQS-managed).
-- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).
+- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, `email.event_updated`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).
 - **Retries:** the worker reports only failed jobs (`ReportBatchItemFailures`), so if Bob's email fails, only Bob's job comes back. After `maxReceiveCount: 3` receives, the job moves to the dead-letter queue and stays 14 days. A CloudWatch alarm fires as soon as the DLQ isn't empty; deploy with `-c alarmEmail=…` to get it by email.
 - **Resending from the DLQ:** `aws sqs start-message-move-task --source-arn <DLQ arn>` moves the jobs back to the main queue.
 - **Duplicates:** SQS can deliver a message twice. The worker records `JOB#<id>` after sending and skips jobs it has already sent.

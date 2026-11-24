@@ -85,6 +85,7 @@ var routes = []route{
 	{http.MethodGet, "/v1/events", host, listEvents},
 	{http.MethodPost, "/v1/events", host, createEvent},
 	{http.MethodGet, "/v1/events/{eventId}", host, getEvent},
+	{http.MethodPatch, "/v1/events/{eventId}", host, updateEvent},
 	{http.MethodPost, "/v1/events/{eventId}/participants", host, addParticipant},
 	{http.MethodDelete, "/v1/events/{eventId}/participants/{participantId}", host, removeParticipant},
 	{http.MethodPost, "/v1/events/{eventId}/invites", host, sendInvites},

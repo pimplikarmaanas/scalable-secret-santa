@@ -145,7 +145,8 @@ func (w *Worker) build(ctx context.Context, job jobs.Job) (email.Message, error)
 		return email.Message{}, gone(err, "participant")
 	}
 	d := email.Data{
-		RecipientName: p.Name, EventName: ev.Name, EventDate: ev.Date, Location: ev.Location,
+		RecipientName: p.Name, EventName: ev.Name, EventDate: ev.Date, EventTime: ev.Time, TimeZone: ev.TimeZone,
+		Location: ev.Location, Virtual: ev.Virtual, CallURL: ev.CallURL,
 		Budget: ev.Budget, Link: job.Link, SiteURL: w.SiteURL,
 	}
 
@@ -186,6 +187,8 @@ func (w *Worker) build(ctx context.Context, job jobs.Job) (email.Message, error)
 		if ev.VideosUnlockedAt == "" {
 			return email.Message{}, fmt.Errorf("%w: videos for %s are not unlocked", errSkip, ev.ID)
 		}
+	case jobs.EventUpdated:
+		name = email.EventUpdated
 	case jobs.MessageAlert:
 		name = email.MessageAlert
 		d.FromLabel = "giftee"

@@ -1,0 +1,16 @@
+{{define "subject"}}Details changed for {{.EventName}}{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+The host changed the details for the Secret Santa "{{.EventName}}". Here's the plan now:
+{{if .EventDate}}Date: {{.EventDate}}{{if .EventTime}} at {{.EventTime}} ({{.TimeZone}}){{end}}
+{{end}}{{if .Location}}Where: {{.Location}}
+{{else if .Virtual}}Where: Online
+{{end}}{{if .CallURL}}Call link: {{.CallURL}}
+{{end}}{{if .Budget}}Budget: {{.Budget}}
+{{end}}
+Anything in earlier emails that differs from this is out of date.
+
+Open your invite link for the rest: {{.SiteURL}}
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The host changed the details for the Secret Santa <strong>{{.EventName}}</strong>. Here's the plan now:</p>{{template "details" .}}<p>Anything in earlier emails that differs from this is out of date.</p><p>Open your invite link for the rest.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}
