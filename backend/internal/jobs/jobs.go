@@ -33,6 +33,8 @@ const (
 	VideoUploadCheck Type = "video.upload_check" // EventID, ParticipantID (santa), UploadID
 	// VideosUnlocked tells everyone the host has unlocked the event's videos.
 	VideosUnlocked Type = "email.videos_unlocked" // EventID, ParticipantID
+	// EventUpdated tells a guest the host changed when, where or the budget.
+	EventUpdated Type = "email.event_updated" // EventID, ParticipantID
 )
 
 // From values for MessageAlert: who wrote to the recipient.
@@ -96,7 +98,7 @@ func (j Job) validate() error {
 		return need(j.Email, j.Link)
 	case Invite:
 		return need(j.EventID, j.ParticipantID, j.Link)
-	case Draw, Redraw, VideosUnlocked:
+	case Draw, Redraw, VideosUnlocked, EventUpdated:
 		return need(j.EventID, j.ParticipantID)
 	case MessageAlert:
 		if j.From != FromSanta && j.From != FromSantee {

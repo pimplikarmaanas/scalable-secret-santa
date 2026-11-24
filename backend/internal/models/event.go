@@ -10,11 +10,18 @@ const (
 const MaxParticipants = 99
 
 type Event struct {
-	ID               string `json:"eventId" dynamodbav:"eventId"`
-	HostID           string `json:"-" dynamodbav:"hostId"`
-	Name             string `json:"name" dynamodbav:"name"`
-	Date             string `json:"date,omitempty" dynamodbav:"date,omitempty"`
-	Location         string `json:"location,omitempty" dynamodbav:"location,omitempty"`
+	ID     string `json:"eventId" dynamodbav:"eventId"`
+	HostID string `json:"-" dynamodbav:"hostId"`
+	Name   string `json:"name" dynamodbav:"name"`
+	Date   string `json:"date,omitempty" dynamodbav:"date,omitempty"`
+	// Time is the local start time, HH:MM (24-hour), in TimeZone (an IANA
+	// name like America/New_York). Both or neither are set, and only with Date.
+	Time     string `json:"time,omitempty" dynamodbav:"time,omitempty"`
+	TimeZone string `json:"timeZone,omitempty" dynamodbav:"timeZone,omitempty"`
+	Location string `json:"location,omitempty" dynamodbav:"location,omitempty"`
+	// Virtual events meet on a call. CallURL is the link (http or https).
+	Virtual          bool   `json:"virtual" dynamodbav:"virtual,omitempty"`
+	CallURL          string `json:"callUrl,omitempty" dynamodbav:"callUrl,omitempty"`
 	Budget           string `json:"budget,omitempty" dynamodbav:"budget,omitempty"`
 	Notes            string `json:"notes,omitempty" dynamodbav:"notes,omitempty"`
 	VideoRequired    bool   `json:"videoRequired" dynamodbav:"videoRequired"`

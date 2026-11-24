@@ -38,6 +38,10 @@
       .status.failed { background: #f8d7d7; color: var(--red-dark); }
       .status.uploading, .status.processing { background: #fbe9c8; color: var(--amber); }
       .error { color: var(--red-dark); font-weight: 600; }
+      dl.details { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+      dl.details dt { color: var(--muted); }
+      dl.details dd { margin: 0; overflow-wrap: anywhere; }
+      dl.details a { color: var(--red); font-weight: 600; }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -48,6 +52,11 @@
 
       <section class="card" id="problem" hidden>
         <p class="error" id="problem-text"></p>
+      </section>
+
+      <section class="card" id="details" hidden>
+        <h2>Event details</h2>
+        <dl class="details" id="details-list"></dl>
       </section>
 
       <section class="card" id="mine" hidden>
@@ -125,6 +134,56 @@
       function fmtDuration(sec) {
         const s = Math.round(sec);
         return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      }
+
+      // --- event details ---
+
+      // Dates and times are the event's own wall-clock values, so format them
+      // as UTC to keep the browser from shifting them into its own zone.
+      function fmtDate(ymd) {
+        const d = new Date(ymd + 'T00:00:00Z');
+        if (isNaN(d)) return ymd;
+        return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      }
+
+      function fmtTime(hhmm) {
+        const d = new Date('1970-01-01T' + hhmm + ':00Z');
+        if (isNaN(d)) return hhmm;
+        return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+      }
+
+      function safeLink(url) {
+        try {
+          const u = new URL(url);
+          return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+        } catch (e) { return ''; }
+      }
+
+      function renderDetails(event) {
+        const list = $('details-list');
+        list.replaceChildren();
+        const row = (label, value) => {
+          const dt = document.createElement('dt');
+          dt.textContent = label;
+          const dd = document.createElement('dd');
+          if (typeof value === 'string') dd.textContent = value; else dd.append(value);
+          list.append(dt, dd);
+        };
+        if (event.date) row('When', fmtDate(event.date));
+        if (event.time) row('Time', fmtTime(event.time) + (event.timeZone ? ' (' + event.timeZone.replace(/_/g, ' ') + ')' : ''));
+        if (event.location) row('Where', event.location);
+        else if (event.virtual) row('Where', 'Online');
+        const href = event.callUrl && safeLink(event.callUrl);
+        if (href) {
+          const a = document.createElement('a');
+          a.href = href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = 'Join the call';
+          row('Call', a);
+        }
+        if (event.budget) row('Budget', event.budget);
+        $('details').hidden = !list.children.length;
       }
 
       // --- my video ---
@@ -300,7 +359,8 @@
         }
         try {
           const { event, me } = await api('GET', '/v1/me');
-          $('who').textContent = 'Hi ' + me.name + ' · ' + event.name + (event.date ? ' · ' + event.date : '');
+          $('who').textContent = 'Hi ' + me.name + ' · ' + event.name;
+          renderDetails(event);
         } catch (e) {
           $('who').textContent = '';
           return showProblem(e.status === 401 ? 'This invite link has expired or been replaced. Use the newest one from your email.'

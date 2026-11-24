@@ -185,6 +185,55 @@ func (s *Store) GetEvent(ctx context.Context, eventID string) (models.Event, err
 	return ev, err
 }
 
+// UpdateEventDetails saves the named attributes of ev (its stored names, like
+// "date" or "callUrl"). An attribute that marshals to nothing, such as a
+// cleared optional string, is removed. Status, pairs and version are never
+// touched, so this can't race a draw. It returns the event as saved.
+func (s *Store) UpdateEventDetails(ctx context.Context, ev models.Event, attrs []string) (models.Event, error) {
+	m, err := attributevalue.MarshalMap(ev)
+	if err != nil {
+		return models.Event{}, err
+	}
+	names := map[string]string{"#host": "hostId"}
+	values := map[string]av{":host": str(ev.HostID)}
+	var sets, removes []string
+	for i, a := range attrs {
+		n := fmt.Sprintf("#a%d", i)
+		names[n] = a
+		if v, ok := m[a]; ok {
+			values[":a"+strconv.Itoa(i)] = v
+			sets = append(sets, n+" = :a"+strconv.Itoa(i))
+		} else {
+			removes = append(removes, n)
+		}
+	}
+	var update string
+	if len(sets) > 0 {
+		update = "SET " + strings.Join(sets, ", ")
+	}
+	if len(removes) > 0 {
+		update += " REMOVE " + strings.Join(removes, ", ")
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(ev.ID), SKMeta),
+		UpdateExpression:          aws.String(strings.TrimSpace(update)),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND #host = :host"),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		return models.Event{}, ErrNotFound
+	}
+	if err != nil {
+		return models.Event{}, err
+	}
+	var out models.Event
+	err = attributevalue.UnmarshalMap(res.Attributes, &out)
+	return out, err
+}
+
 // ListEvents returns the host's events, newest first.
 func (s *Store) ListEvents(ctx context.Context, hostID string) ([]models.Event, error) {
 	evs := []models.Event{}

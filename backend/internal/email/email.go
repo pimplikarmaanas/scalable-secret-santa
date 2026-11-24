@@ -23,6 +23,8 @@ const (
 	VideoFailed  = "video_failed"
 	// VideosUnlocked tells a guest the host has unlocked every pair's video.
 	VideosUnlocked = "videos_unlocked"
+	// EventUpdated shows a guest the event's details after the host changed them.
+	EventUpdated = "event_updated"
 )
 
 //go:embed templates/*.tmpl
@@ -38,7 +40,7 @@ var templates = map[string]template{}
 // Each file defines "subject" and "text" (plain text) and "html". The HTML
 // part shares layout.tmpl and is escaped by html/template.
 func init() {
-	for _, name := range []string{SignIn, Invite, Draw, Redraw, MessageAlert, VideoFailed, VideosUnlocked} {
+	for _, name := range []string{SignIn, Invite, Draw, Redraw, MessageAlert, VideoFailed, VideosUnlocked, EventUpdated} {
 		file := "templates/" + name + ".tmpl"
 		templates[name] = template{
 			text: texttemplate.Must(texttemplate.ParseFS(files, file)),
@@ -52,7 +54,11 @@ type Data struct {
 	RecipientName string
 	EventName     string
 	EventDate     string
+	EventTime     string // HH:MM, only with EventDate
+	TimeZone      string
 	Location      string
+	Virtual       bool
+	CallURL       string
 	Budget        string
 	SanteeName    string
 	FromLabel     string // "Secret Santa" or "giftee"

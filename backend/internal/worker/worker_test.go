@@ -238,3 +238,23 @@ func TestThrottleSpacesOutSends(t *testing.T) {
 		t.Errorf("slept %v, want two 2s waits", slept)
 	}
 }
+
+func TestEventUpdatedEmailShowsTheDetailsAsTheyAreNow(t *testing.T) {
+	w, st, sender := setup()
+	ev := st.events["evt_1"]
+	ev.Date, ev.Time, ev.TimeZone, ev.CallURL = "2026-12-19", "19:00", "Europe/London", "https://meet.example.com/new"
+	st.events["evt_1"] = ev // changed again after the job was queued
+	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m1", job(jobs.EventUpdated, "bob"))}})
+	if len(resp.BatchItemFailures) != 0 || len(sender.sent) != 1 {
+		t.Fatalf("failures %v, sent %d", failedIDs(resp), len(sender.sent))
+	}
+	m := sender.sent[0]
+	for _, want := range []string{"2026-12-19 at 19:00 (Europe/London)", "https://meet.example.com/new", "$25"} {
+		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("email is missing %q: %s", want, m.Text)
+		}
+	}
+	if m.To != "bob@example.com" || !strings.Contains(m.Subject, "Office Party") || strings.Contains(m.Text, "Carol") {
+		t.Errorf("unexpected email: %+v", m)
+	}
+}

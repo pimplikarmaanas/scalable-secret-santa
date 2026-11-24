@@ -16,7 +16,7 @@ One table holds everything (single-table design). The key builders in
 | Item | PK | SK | GSI1PK / GSI1SK | Main attributes |
 |---|---|---|---|---|
 | Host | `HOST#<hostId>` | `PROFILE` | | `email`, `name`, `provider` (`google` / `email`) |
-| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `location`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealOrder` (santa IDs, fixed on the first reveal), `revealed` (pairs shown so far), `videosUnlockedAt` |
+| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealOrder` (santa IDs, fixed on the first reveal), `revealed` (pairs shown so far), `videosUnlockedAt` |
 | Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
 | Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl` |
@@ -41,6 +41,7 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `POST /v1/auth/email/verify` | Delete `LOGIN#` if it exists (returns the email), put `HOST#`, put `SESSION#` |
 | Any host call with `ses_…` | Get `SESSION#<sha256(bearer)>`; missing or expired gives `401` |
 | `GET /v1/events` | Query `GSI1`: `GSI1PK = HOST#<hostId>`, newest first |
+| `PATCH /v1/events/{id}` | Update `META` on condition it exists and `hostId` matches: SET the fields given, REMOVE the ones cleared. Doesn't touch `status` or `version`, so it can't race a draw. |
 | `GET /v1/events/{id}` | Get `META` (another host's event is `404`) + Query `begins_with(SK, "PART#")`. `santeeId` / `santaId` / `tokenHash` never leave the API: the host never sees pairs. |
 | `POST /v1/events/{id}/participants` (draft) | Transaction: put `PART#`, put `EMAIL#` if not exists (else `DUPLICATE_EMAIL`), add 1 to `participantCount` if `status = draft` and under 99 |
 | `POST /v1/events/{id}/participants` (assigned) | Redraw: the new person goes between a random santa and their santee. One transaction: `META` (version check, +1 count), put `PART#` + `EMAIL#`, update the changed `PART#`s. Emails the one santa whose santee changed, and the new person. |

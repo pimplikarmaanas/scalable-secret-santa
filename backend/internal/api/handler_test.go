@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -605,5 +606,140 @@ func TestInvitingSomeoneJustRemovedIsNotFound(t *testing.T) {
 	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+p.ID, hostToken, nil), 200)
 	if err := st.RotateInvite(context.Background(), p, auth.NewToken(auth.InvitePrefix), time.Now().Add(time.Hour)); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("RotateInvite on a removed participant: %v, want ErrNotFound", err)
+	}
+}
+
+func TestUpdateEvent(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	path := "/v1/events/" + eventID
+
+	r := expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{
+		"time": "18:30", "timeZone": "America/New_York", "virtual": true,
+		"callUrl": "https://meet.example.com/abc", "budget": "",
+	}), 200)
+	ev := r.body["event"].(map[string]any)
+	if ev["name"] != "Office Party" || ev["date"] != "2026-12-18" {
+		t.Errorf("fields left out changed: %s", r.raw)
+	}
+	if ev["time"] != "18:30" || ev["timeZone"] != "America/New_York" || ev["virtual"] != true || ev["callUrl"] != "https://meet.example.com/abc" {
+		t.Errorf("new fields not saved: %s", r.raw)
+	}
+	if _, ok := ev["budget"]; ok {
+		t.Errorf(`budget "" should clear it: %s`, r.raw)
+	}
+
+	// It's saved, not just echoed.
+	r = expect(t, do(t, s, "GET", path, hostToken, nil), 200)
+	if field(t, r, "event", "callUrl") != "https://meet.example.com/abc" || field(t, r, "event", "status") != models.StatusDraft {
+		t.Errorf("GET after PATCH: %s", r.raw)
+	}
+
+	// Clearing the date alone would strand the time.
+	if r := do(t, s, "PATCH", path, hostToken, map[string]any{"date": ""}); r.status != 400 {
+		t.Errorf("clearing date under a time: status %d, want 400", r.status)
+	}
+	expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"date": "", "time": "", "timeZone": ""}), 200)
+
+	expect(t, do(t, s, "PATCH", path, "google.other.token", map[string]any{"name": "Mine now"}), 404)
+	expect(t, do(t, s, "PATCH", "/v1/events/evt_nope", hostToken, map[string]any{"name": "X"}), 404)
+}
+
+func TestUpdateEventAfterTheDrawKeepsPairs(t *testing.T) {
+	st := testStore(t)
+	s, _ := newServer(st)
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Ann", "Ben", "Cat")
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	before := requireOneCircle(t, st, eventID, 3)
+	evBefore, _ := st.GetEvent(context.Background(), eventID)
+
+	r := expect(t, do(t, s, "PATCH", "/v1/events/"+eventID, hostToken, map[string]any{"location": "Room 4"}), 200)
+	if field(t, r, "event", "status") != models.StatusAssigned {
+		t.Errorf("status changed: %s", r.raw)
+	}
+	after := requireOneCircle(t, st, eventID, 3)
+	for id, p := range before {
+		if after[id].SanteeID != p.SanteeID {
+			t.Fatal("editing the event changed the pairs")
+		}
+	}
+	ev, _ := st.GetEvent(context.Background(), eventID)
+	if ev.Version != evBefore.Version || ev.ParticipantCount != 3 {
+		t.Errorf("edit touched version or count: %+v", ev)
+	}
+}
+
+func TestEventDetailsValidate(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	for _, body := range []map[string]any{
+		{"name": "Party", "date": "2026-12-18", "time": "6:30pm", "timeZone": "UTC"},
+		{"name": "Party", "date": "2026-12-18", "time": "18:30"},
+		{"name": "Party", "time": "18:30", "timeZone": "UTC"},
+		{"name": "Party", "date": "2026-12-18", "timeZone": "UTC"},
+		{"name": "Party", "date": "2026-12-18", "time": "18:30", "timeZone": "Mars/Base"},
+		{"name": "Party", "date": "2026-12-18", "time": "18:30", "timeZone": "Local"},
+		{"name": "Party", "callUrl": "javascript:alert(1)"},
+		{"name": "Party", "callUrl": "meet.example.com/abc"},
+	} {
+		if r := do(t, s, "POST", "/v1/events", hostToken, body); r.status != 400 {
+			t.Errorf("%v: status %d, want 400", body, r.status)
+		}
+	}
+	eventID := newEvent(t, s)
+	if r := do(t, s, "PATCH", "/v1/events/"+eventID, hostToken, map[string]any{"name": "  "}); r.status != 400 {
+		t.Errorf("blank name: status %d, want 400", r.status)
+	}
+}
+
+func TestChangingDetailsEmailsInvitedGuests(t *testing.T) {
+	s, q := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	path := "/v1/events/" + eventID
+	ids := addPeople(t, s, eventID, "Ann", "Ben")
+	expect(t, do(t, s, "POST", path+"/invites", hostToken, map[string]any{"participantIds": []string{ids["Ann"], ids["Ben"]}}), 200)
+	addPeople(t, s, eventID, "Cat") // not invited yet: their invite will have the new details
+	q.take()
+
+	emailed := func(body map[string]any) []string {
+		t.Helper()
+		r := expect(t, do(t, s, "PATCH", path, hostToken, body), 200)
+		var got []string
+		for _, j := range q.take() {
+			if j.Type != jobs.EventUpdated || j.EventID != eventID {
+				t.Fatalf("unexpected job %+v", j)
+			}
+			got = append(got, j.ParticipantID)
+		}
+		if n := int(r.body["emailsQueued"].(float64)); n != len(got) {
+			t.Errorf("emailsQueued = %d, queued %d", n, len(got))
+		}
+		return got
+	}
+
+	for _, body := range []map[string]any{
+		{"date": "2026-12-19"},
+		{"time": "18:30", "timeZone": "America/New_York"},
+		{"location": "Room 4"},
+		{"virtual": true},
+		{"callUrl": "https://meet.example.com/abc"},
+		{"budget": "$30"},
+		{"budget": ""},
+	} {
+		got := emailed(body)
+		if len(got) != 2 || !slices.Contains(got, ids["Ann"]) || !slices.Contains(got, ids["Ben"]) {
+			t.Errorf("%v: emailed %v, want Ann and Ben only", body, got)
+		}
+	}
+	for _, body := range []map[string]any{
+		{"location": "Room 4"}, // same as now
+		{"name": "Holiday Party"},
+		{"notes": "Bring snacks"},
+		{"videoRequired": true},
+		{},
+	} {
+		if got := emailed(body); len(got) != 0 {
+			t.Errorf("%v: emailed %v, want nobody", body, got)
+		}
 	}
 }
