@@ -29,6 +29,7 @@ type Server struct {
 	Store   *store.Store
 	Queue   jobs.Enqueuer
 	Google  auth.GoogleVerifier
+	Videos  VideoService
 	SiteURL string // e.g. https://flockmas.xyz, used to build links in emails
 	Now     func() time.Time
 	Rand    func() *rand.Rand
@@ -88,11 +89,20 @@ var routes = []route{
 	{http.MethodDelete, "/v1/events/{eventId}/participants/{participantId}", host, removeParticipant},
 	{http.MethodPost, "/v1/events/{eventId}/invites", host, sendInvites},
 	{http.MethodPost, "/v1/events/{eventId}/assign", host, assign},
+	{http.MethodGet, "/v1/events/{eventId}/videos", host, listEventVideos},
+	{http.MethodPost, "/v1/events/{eventId}/reveal/next", host, revealNext},
+	{http.MethodGet, "/v1/events/{eventId}/reveal", host, getReveal},
+	{http.MethodPost, "/v1/events/{eventId}/unlock", host, unlockVideos},
+	{http.MethodGet, "/v1/events/{eventId}/pairs", host, listEventPairs},
 
 	{http.MethodGet, "/v1/me", guest, getMe},
 	{http.MethodGet, "/v1/me/santee", guest, getSantee},
 	{http.MethodGet, "/v1/me/messages", guest, listMessages},
 	{http.MethodPost, "/v1/me/messages", guest, sendMessage},
+	{http.MethodPost, "/v1/me/video/upload", guest, startVideoUpload},
+	{http.MethodGet, "/v1/me/video", guest, getMyVideo},
+	{http.MethodGet, "/v1/me/video/received", guest, getReceivedVideo},
+	{http.MethodGet, "/v1/me/pairs", guest, listMyEventPairs},
 }
 
 func match(pattern, path string) (map[string]string, bool) {

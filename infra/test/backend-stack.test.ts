@@ -100,7 +100,11 @@ test('video bucket is private, takes browser POST uploads, and expires videos', 
         CorsRules: [Match.objectLike({ AllowedMethods: ['POST'], AllowedOrigins: origins })],
       },
       LifecycleConfiguration: {
-        Rules: [Match.objectLike({ ExpirationInDays: 60, Status: 'Enabled' })],
+        Rules: [
+          Match.objectLike({ ExpirationInDays: 60, Status: 'Enabled' }),
+          // Originals are deleted after conversion; this catches leftovers.
+          Match.objectLike({ Id: 'ExpireOriginals', Prefix: 'uploads/', ExpirationInDays: 2, Status: 'Enabled' }),
+        ],
       },
     }),
   });
@@ -116,6 +120,19 @@ test('video CDN serves only signed URLs, through OAC', () => {
         TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp('VideoKeyGroup') }],
         ViewerProtocolPolicy: 'redirect-to-https',
         AllowedMethods: ['GET', 'HEAD'],
+        CachePolicyId: { Ref: Match.stringLikeRegexp('VideoCachePolicy') },
+      }),
+    }),
+  });
+});
+
+test('video CDN forwards only the download filename to S3', () => {
+  template.hasResourceProperties('AWS::CloudFront::CachePolicy', {
+    CachePolicyConfig: Match.objectLike({
+      ParametersInCacheKeyAndForwardedToOrigin: Match.objectLike({
+        QueryStringsConfig: { QueryStringBehavior: 'whitelist', QueryStrings: ['response-content-disposition'] },
+        HeadersConfig: { HeaderBehavior: 'none' },
+        CookiesConfig: { CookieBehavior: 'none' },
       }),
     }),
   });
@@ -183,7 +200,7 @@ test('custom domain maps to the default stage', () => {
 });
 
 test('jobs queue retries a job 3 receives, then keeps it 14 days in the dead-letter queue', () => {
-  template.resourceCountIs('AWS::SQS::Queue', 2);
+  template.resourceCountIs('AWS::SQS::Queue', 4); // jobs + video uploads, each with a dead-letter queue
   template.hasResourceProperties('AWS::SQS::Queue', {
     VisibilityTimeout: 360, // 6x the worker's 60 s timeout
     SqsManagedSseEnabled: true,
@@ -245,6 +262,26 @@ test('API can queue jobs and the worker can send email', () => {
   });
 });
 
+test('worker and transcode Lambdas can queue jobs (video failure emails and upload checks)', () => {
+  for (const fn of ['WorkerFunction', 'TranscodeFunction']) {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Role: { 'Fn::GetAtt': [Match.stringLikeRegexp(`^${fn}ServiceRole`), 'Arn'] },
+      Environment: { Variables: Match.objectLike({ JOBS_QUEUE_URL: { Ref: Match.stringLikeRegexp('^JobsQueue') } }) },
+    });
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      Roles: [{ Ref: Match.stringLikeRegexp(`^${fn}ServiceRole`) }],
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: Match.arrayWith(['sqs:SendMessage']),
+            Resource: { 'Fn::GetAtt': [Match.stringLikeRegexp('^JobsQueue'), 'Arn'] },
+          }),
+        ]),
+      },
+    });
+  }
+});
+
 test('bounces, complaints and rejects go from a configuration set to an SNS topic SES may publish to', () => {
   template.hasResourceProperties('AWS::SES::ConfigurationSet', {
     SuppressionOptions: { SuppressedReasons: ['BOUNCE', 'COMPLAINT'] },
@@ -280,4 +317,92 @@ test('worker may send through the configuration set', () => {
       ]),
     },
   });
+});
+
+// --- video conversion ---
+
+function logicalIds(type: string): string[] {
+  return Object.keys(template.findResources(type));
+}
+
+test('existing email-queue resources keep their logical IDs, so deploying does not replace them', () => {
+  for (const [type, prefix] of [
+    ['AWS::SQS::Queue', 'JobsQueue'],
+    ['AWS::SQS::Queue', 'JobsDeadLetterQueue'],
+    ['AWS::SNS::Topic', 'AlarmTopic'],
+    ['AWS::CloudWatch::Alarm', 'JobsDeadLetterAlarm'],
+  ]) {
+    expect(logicalIds(type).some((id) => id.startsWith(prefix) && id.length === prefix.length + 8)).toBe(true);
+  }
+  template.resourceCountIs('AWS::SNS::Topic', 2); // alarms + email events: one alarm topic shared by both queues
+});
+
+test('new uploads in uploads/ are reported to the video uploads queue', () => {
+  template.hasResourceProperties('Custom::S3BucketNotifications', {
+    NotificationConfiguration: {
+      QueueConfigurations: [
+        {
+          Events: ['s3:ObjectCreated:*'],
+          Filter: { Key: { FilterRules: [{ Name: 'prefix', Value: 'uploads/' }] } },
+          QueueArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsQueue'), 'Arn'] },
+        },
+      ],
+    },
+  });
+  template.hasResourceProperties('AWS::SQS::QueuePolicy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({ Principal: { Service: 's3.amazonaws.com' }, Action: Match.arrayWith(['sqs:SendMessage']) }),
+      ]),
+    },
+  });
+});
+
+test('video uploads queue waits 6x the transcode timeout and alarms on its dead-letter queue', () => {
+  template.hasResourceProperties('AWS::SQS::Queue', {
+    VisibilityTimeout: 5400, // 6x the 15-minute transcode timeout
+    RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
+  });
+  template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+    AlarmDescription: Match.stringLikeRegexp('video upload'),
+    AlarmActions: [{ Ref: Match.stringLikeRegexp('^AlarmTopic') }],
+  });
+});
+
+test('transcode Lambda has ffmpeg, room to work, and converts one video at a time, two at most', () => {
+  template.hasResourceProperties('AWS::Lambda::LayerVersion', {
+    CompatibleArchitectures: ['arm64'],
+    CompatibleRuntimes: ['provided.al2023'],
+    Description: Match.stringLikeRegexp('ffmpeg 7.0.2'),
+  });
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Runtime: 'provided.al2023',
+    Architectures: ['arm64'],
+    Timeout: 900,
+    MemorySize: 3008, // this account's Lambda memory cap
+    EphemeralStorage: { Size: 2048 },
+    Layers: [{ Ref: Match.stringLikeRegexp('^FfmpegLayer') }],
+    Environment: { Variables: { TABLE_NAME: Match.anyValue(), VIDEO_BUCKET: Match.anyValue() } },
+  });
+  template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+    EventSourceArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsQueue'), 'Arn'] },
+    BatchSize: 1,
+    FunctionResponseTypes: ['ReportBatchItemFailures'],
+    ScalingConfig: { MaximumConcurrency: 10 },
+  });
+});
+
+test('transcode Lambda reads originals and writes MP4s only under their own prefixes', () => {
+  const policies = Object.entries(template.findResources('AWS::IAM::Policy')).filter(([id]) => id.startsWith('TranscodeFunction'));
+  expect(policies).toHaveLength(1);
+  const statements = policies[0][1].Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[];
+  const s3Resources = (prefixAction: string) =>
+    JSON.stringify(statements.filter((s) => [s.Action].flat().some((a) => a.startsWith(prefixAction))).map((s) => s.Resource));
+  expect(s3Resources('s3:GetObject')).toContain('/uploads/*');
+  expect(s3Resources('s3:GetObject')).not.toContain('/videos/*');
+  expect(s3Resources('s3:PutObject')).toContain('/videos/*');
+  expect(s3Resources('s3:PutObject')).not.toContain('/uploads/*');
+  expect(s3Resources('s3:DeleteObject')).toContain('/uploads/*');
+  expect(s3Resources('s3:DeleteObject')).toContain('/videos/*');
 });

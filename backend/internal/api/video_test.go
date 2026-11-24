@@ -1,0 +1,275 @@
+package api
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/video"
+)
+
+type fakeVideos struct{}
+
+func (fakeVideos) PresignUpload(_ context.Context, key, contentType string) (video.Upload, error) {
+	return video.Upload{URL: "https://bucket.s3.test/", Fields: map[string]string{"key": key, "Content-Type": contentType}}, nil
+}
+
+func (fakeVideos) PlaybackURL(_ context.Context, key, downloadAs string, _ time.Time) (string, error) {
+	if downloadAs != "" {
+		return "https://cdn.test/" + key + "?download=" + url.QueryEscape(downloadAs) + "&Signature=x", nil
+	}
+	return "https://cdn.test/" + key + "?Signature=x", nil
+}
+
+func videoList(t *testing.T, r result) []map[string]any {
+	t.Helper()
+	raw, ok := r.body["videos"].([]any)
+	if !ok {
+		t.Fatalf("no videos in %s", r.raw)
+	}
+	out := make([]map[string]any, len(raw))
+	for i, v := range raw {
+		out[i] = v.(map[string]any)
+	}
+	return out
+}
+
+// markReady does what the transcoder will: finish the pair's current upload.
+func markReady(t *testing.T, st *store.Store, eventID, santaID, santeeID string) {
+	t.Helper()
+	v, err := st.GetVideo(context.Background(), eventID, santaID, santeeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateVideo(context.Background(), eventID, santaID, santeeID, v.UploadID, store.VideoUpdate{
+		Status: models.VideoReady, OutputKey: video.OutputKey(eventID, v.UploadID), DurationSec: 61,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVideoUploadNeedsTheDraw(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Videos = fakeVideos{}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+
+	r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[ids["Alice"]], map[string]any{"contentType": "video/mp4", "size": 1000}), 409)
+	if errCode(r) != "NOT_ASSIGNED" {
+		t.Errorf("code = %s", errCode(r))
+	}
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[ids["Alice"]], nil), 404)
+}
+
+func TestVideoSurpriseRules(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Videos = fakeVideos{}
+	eventID := newEvent(t, s) // dated 2026-12-18
+	// "Host" gets host@example.com: the host is also playing.
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Host")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	q.take()
+	people := requireOneCircle(t, st, eventID, 4)
+	name := map[string]string{}
+	for n, id := range ids {
+		name[id] = n
+	}
+
+	santaOfHost := people[ids["Host"]].SantaID
+	santa := santaOfHost
+	santee := ids["Host"]
+	// other is a pair that doesn't involve the host as santee.
+	other := people[santee].SanteeID
+	if other == santaOfHost {
+		t.Fatal("test needs 4 people in one circle")
+	}
+	otherSantee := people[other].SanteeID
+
+	// Validation.
+	for _, body := range []map[string]any{
+		{"contentType": "image/png", "size": 1000},
+		{"contentType": "video/mp4", "size": 0},
+		{"contentType": "video/mp4", "size": video.MaxUploadBytes + 1},
+	} {
+		expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], body), 400)
+	}
+
+	// Nothing uploaded yet.
+	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
+
+	for _, sa := range []string{santa, other} {
+		r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[sa], map[string]any{"contentType": "Video/QuickTime", "size": 50 << 20}), 201)
+		key := field(t, r, "upload", "fields", "key")
+		if !strings.HasPrefix(key, "uploads/"+eventID+"/"+sa+"/"+people[sa].SanteeID+"/vid_") {
+			t.Errorf("upload key = %s", key)
+		}
+		if field(t, r, "upload", "fields", "Content-Type") != "video/quicktime" || field(t, r, "video", "status") != models.VideoUploading {
+			t.Errorf("upload = %s", r.raw)
+		}
+	}
+	// Starting an upload queues only a later check on it, for the santa. Nothing goes to the santee.
+	for i, j := range q.take() {
+		sa := []string{santa, other}[i]
+		if j.Type != jobs.VideoUploadCheck || j.ParticipantID != sa || j.UploadID == "" || j.Delay != video.UploadCheckEvery {
+			t.Errorf("queued %+v, want an upload check for %s", j, name[sa])
+		}
+	}
+
+	// The santa sees their own upload's progress, with no link until it's ready.
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 200)
+	if field(t, r, "video", "status") != models.VideoUploading || strings.Contains(r.raw, "url") {
+		t.Errorf("my video while uploading = %s", r.raw)
+	}
+	markReady(t, st, eventID, santa, santee)
+	markReady(t, st, eventID, other, otherSantee)
+	r = expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 200)
+	if !strings.HasPrefix(field(t, r, "video", "url"), "https://cdn.test/videos/") {
+		t.Errorf("my ready video = %s", r.raw)
+	}
+
+	// Before the event, santees get a plain 404, even with a ready video waiting.
+	for _, se := range []string{santee, otherSantee} {
+		expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[se], nil), 404)
+	}
+
+	// The host's list is a status board: santee names only, no links, no santas.
+	r = expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200)
+	if strings.Contains(r.raw, santa) || strings.Contains(r.raw, other) || strings.Contains(r.raw, "https://") {
+		t.Errorf("host list gives something away: %s", r.raw)
+	}
+	vs := videoList(t, r)
+	if len(vs) != 2 {
+		t.Fatalf("host list = %s", r.raw)
+	}
+	allowed := map[string]bool{"santeeName": true, "status": true, "playable": true, "durationSec": true}
+	for _, v := range vs {
+		for k := range v {
+			if !allowed[k] {
+				t.Errorf("host list entry has %q: %v", k, v)
+			}
+		}
+		if v["playable"] != true || (v["santeeName"] != "Host" && v["santeeName"] != name[otherSantee]) {
+			t.Errorf("unexpected entry %v", v)
+		}
+	}
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", "google.other.token", nil), 404)
+
+	// The event date passing unlocks nothing: only the host's unlock does.
+	s.Now = func() time.Time { return time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC) }
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[otherSantee], nil), 404)
+	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[otherSantee], nil), 404)
+
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	r = expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[otherSantee], nil), 200)
+	if field(t, r, "video", "url") == "" {
+		t.Errorf("received = %s", r.raw)
+	}
+	// A santee whose santa made no video still gets a plain 404.
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[people[otherSantee].SanteeID], nil), 404)
+}
+
+func TestReceivedVideoNeedsAReadyVideo(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Videos = fakeVideos{}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 404) // still uploading
+	markReady(t, st, eventID, santa, santee)
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+}
+
+func TestRedrawHidesTheOldPairsVideo(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Videos = fakeVideos{}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dan")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 4)
+
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	markReady(t, st, eventID, santa, santee)
+	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 1 {
+		t.Fatalf("%d videos before the redraw, want 1", n)
+	}
+
+	// Removing the santee gives the santa someone new; the old video is for nobody here.
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+santee, hostToken, nil), 200)
+	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 0 {
+		t.Fatalf("%d videos after the redraw, want 0", n)
+	}
+	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
+}
+
+func TestReuploadKeepsTheOldVideoPlaying(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Videos = fakeVideos{}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	body := map[string]any{"contentType": "video/mp4", "size": 10}
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], body), 201)
+	markReady(t, st, eventID, santa, santee)
+	first := field(t, expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 200), "video", "url")
+
+	// Re-uploading: the status shows the new attempt, but the first video still plays.
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], body), 201)
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 200)
+	if field(t, r, "video", "status") != models.VideoUploading || field(t, r, "video", "url") != first {
+		t.Errorf("during re-upload = %s", r.raw)
+	}
+	vs := videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))
+	if len(vs) != 1 || vs[0]["playable"] != true || vs[0]["status"] != models.VideoUploading {
+		t.Errorf("host list during re-upload = %v", vs)
+	}
+
+	// The new upload fails: still the first video.
+	v, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	if err := st.UpdateVideo(context.Background(), eventID, santa, santee, v.UploadID, store.VideoUpdate{Status: models.VideoFailed, Error: "not a video"}); err != nil {
+		t.Fatal(err)
+	}
+	r = expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 200)
+	if field(t, r, "video", "status") != models.VideoFailed || field(t, r, "video", "error") != "not a video" || field(t, r, "video", "url") != first {
+		t.Errorf("after failed re-upload = %s", r.raw)
+	}
+}
