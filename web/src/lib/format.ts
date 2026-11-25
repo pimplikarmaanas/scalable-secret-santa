@@ -115,3 +115,13 @@ export function firstName(name: string): string {
 export function people(n: number): string {
   return n === 1 ? '1 person' : `${n} people`;
 }
+
+/** "Fri, Dec 18" (or "Dec 12, 2025" in another year): an event's day, in its own time zone. */
+export function eventDay(ev: { date?: string }): string | undefined {
+  return ev.date ? dayLabel(new Date(`${ev.date}T12:00:00Z`), 'UTC') : undefined;
+}
+
+/** Where an event is: the place, or "Online" for a virtual event with none. */
+export function eventPlace(ev: { location?: string; virtual?: boolean }): string | undefined {
+  return ev.location || (ev.virtual ? 'Online' : undefined);
+}
