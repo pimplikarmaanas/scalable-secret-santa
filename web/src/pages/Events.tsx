@@ -1,4 +1,6 @@
-import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import type { DeletedState } from '../events/DeleteEvent';
 import { api } from '../api/client';
 import type { Event } from '../api/types';
 import { useHost } from '../auth/host';
@@ -32,6 +34,11 @@ function stageOf(ev: Event): Stage {
 export default function Events() {
   const { state } = useHost();
   const name = state.status === 'in' ? state.host.name : undefined;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [deleted] = useState(() => (location.state as Partial<DeletedState> | null)?.deleted?.name);
+  // Show the notice once; a refresh shouldn't repeat it.
+  useEffect(() => { if (location.state) navigate(location.pathname, { replace: true, state: null }); }, [location.state, location.pathname, navigate]);
   const events = useAsync(() => api<{ events: Event[] }>('host', 'GET', '/v1/events').then((r) => r.events), []);
 
   return (
@@ -40,6 +47,8 @@ export default function Events() {
         <PageHeading eyebrow={name ? `hi ${firstName(name)}` : 'hi there'}>Your events</PageHeading>
         <ButtonLink to="/events/new" icon="plus">New event</ButtonLink>
       </div>
+
+      {deleted && <Notice tone="pine">Deleted {deleted}. Everyone's links have stopped working.</Notice>}
 
       {events.error !== undefined && !events.data ? (
         <div className="flex flex-col items-start gap-3">

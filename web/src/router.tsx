@@ -1,11 +1,15 @@
 import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router';
+import { RequireGuest } from './auth/guest';
 import { RequireHost } from './auth/host';
 import { Placeholder } from './pages/Placeholder';
 import CreateEvent from './pages/CreateEvent';
 import Dashboard from './pages/Dashboard';
 import EditEvent from './pages/EditEvent';
 import Events from './pages/Events';
+import GuestHome from './pages/GuestHome';
+import Join from './pages/Join';
+import Santee from './pages/Santee';
 import Landing from './pages/Landing';
 import SignIn from './pages/SignIn';
 import SignInName from './pages/SignInName';
@@ -39,12 +43,17 @@ export const router = createBrowserRouter([
   },
 
   // Guest (invite link)
-  { path: '/join', element: page('Joining…', 'States: expired link') },
-  { path: '/me', element: page('Home', 'Reveal, States: before the draw, Additions F') },
-  { path: '/me/santee', element: page('Santee', 'Santee') },
-  { path: '/me/video', element: page('Video', 'Video, VideoReceive, VideoStates') },
-  { path: '/me/notes', element: page('Notes', 'Messages') },
-  { path: '/me/videos', element: page('Who had whom', 'AllVideos') },
+  { path: '/join', element: <Join /> },
+  {
+    element: <RequireGuest />,
+    children: [
+      { path: '/me', element: <GuestHome /> },
+      { path: '/me/santee', element: <Santee /> },
+      { path: '/me/video', element: page('Video', 'Video, VideoReceive, VideoStates') },
+      { path: '/me/notes', element: page('Notes', 'Messages') },
+      { path: '/me/videos', element: page('Who had whom', 'AllVideos') },
+    ],
+  },
 
   ...(Kit ? [{ path: '/dev/kit', element: <Kit /> }] : []),
   { path: '*', element: page('Not found', '—') },

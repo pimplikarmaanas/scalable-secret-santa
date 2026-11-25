@@ -402,6 +402,40 @@ func listEvents(s *Server, ctx context.Context, c *call) (Response, error) {
 	return jsonResponse(http.StatusOK, map[string]any{"events": evs}), nil
 }
 
+// deleteEvent removes the event, everyone in it, their links, notes and
+// videos. Guests aren't emailed. Queued emails for it are dropped by the
+// worker, which skips jobs whose event is gone.
+func deleteEvent(s *Server, ctx context.Context, c *call) (Response, error) {
+	ev, err := ownedEvent(s, ctx, c)
+	if err != nil {
+		return Response{}, err
+	}
+	// Videos first: if that fails the event is still there to delete again.
+	// Anything the records don't name (an upload still arriving, say) is
+	// dropped by the transcoder and expires under the bucket's rules.
+	vs, err := s.Store.ListVideos(ctx, ev.ID)
+	if err != nil {
+		return Response{}, err
+	}
+	var keys []string
+	for _, v := range vs {
+		for _, k := range []string{v.SourceKey, v.OutputKey, v.PreviousKey} {
+			if k != "" {
+				keys = append(keys, k)
+			}
+		}
+	}
+	if len(keys) > 0 && s.Videos != nil {
+		if err := s.Videos.DeleteObjects(ctx, keys); err != nil {
+			return Response{}, err
+		}
+	}
+	if err := s.Store.DeleteEvent(ctx, ev.ID); err != nil {
+		return Response{}, err
+	}
+	return noContent(), nil
+}
+
 // ownedEvent loads the event in the path. Someone else's event is a 404, not a 403,
 // so event IDs can't be probed.
 func ownedEvent(s *Server, ctx context.Context, c *call) (models.Event, error) {

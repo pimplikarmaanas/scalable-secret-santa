@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { Icon, type IconName } from '../components/Icon';
 import { cn } from '../lib/cn';
@@ -45,15 +45,15 @@ export function GuestLayout({ name, showTabs = true, className, children }: {
         <nav aria-label="Sections" className="sticky bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto grid h-[72px] max-w-[560px]" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
             {tabs.map((t) => {
-              const extra = t.also?.some((p) => pathname.startsWith(p)) ?? false;
+              // Exact match, plus related pages (All videos counts as Video).
+              const active = pathname === t.to || (t.also?.some((p) => pathname.startsWith(p)) ?? false);
               return (
-                <NavLink key={t.to} to={t.to} end
-                  className={({ isActive }) => cn('flex flex-col items-center justify-center gap-[3px] text-[12px] no-underline',
-                    isActive || extra ? 'font-extrabold text-primary-text' : 'font-bold text-muted')}
-                  aria-current={extra ? 'page' : undefined}>
+                <Link key={t.to} to={t.to} aria-current={active ? 'page' : undefined}
+                  className={cn('flex flex-col items-center justify-center gap-[3px] text-[12px] no-underline',
+                    active ? 'font-extrabold text-primary-text' : 'font-bold text-muted')}>
                   <Icon name={t.icon} size={22} />
                   {t.label}
-                </NavLink>
+                </Link>
               );
             })}
           </div>
