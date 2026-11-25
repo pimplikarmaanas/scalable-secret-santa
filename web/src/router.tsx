@@ -2,6 +2,10 @@ import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { RequireHost } from './auth/host';
 import { Placeholder } from './pages/Placeholder';
+import CreateEvent from './pages/CreateEvent';
+import Dashboard from './pages/Dashboard';
+import EditEvent from './pages/EditEvent';
+import Events from './pages/Events';
 import Landing from './pages/Landing';
 import SignIn from './pages/SignIn';
 import SignInName from './pages/SignInName';
@@ -25,10 +29,10 @@ export const router = createBrowserRouter([
   {
     element: <RequireHost />,
     children: [
-      { path: '/events', element: page('Your events', 'Events') },
-      { path: '/events/new', element: page('Create event', 'CreateEvent, Additions B') },
-      { path: '/events/:eventId', element: page('Dashboard', 'Dashboard, Additions C–E') },
-      { path: '/events/:eventId/edit', element: page('Edit event', 'Additions C') },
+      { path: '/events', element: <Events /> },
+      { path: '/events/new', element: <CreateEvent /> },
+      { path: '/events/:eventId', element: <Dashboard /> },
+      { path: '/events/:eventId/edit', element: <EditEvent /> },
       { path: '/events/:eventId/party', element: page('Party reveal', 'Party, PartyStart, PartyUnlock') },
       { path: '/events/:eventId/videos', element: page('Every pair', 'Additions G') },
     ],

@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    proxy: { '/v1': 'http://127.0.0.1:8080' },
+    // FLOCKMAS_API points it at another local API, e.g. a second one on :8090.
+    proxy: { '/v1': process.env.FLOCKMAS_API ?? 'http://127.0.0.1:8080' },
   },
 });
