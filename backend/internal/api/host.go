@@ -117,6 +117,12 @@ func verifyEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error
 		return Response{}, err
 	}
 	h.Provider = models.ProviderEmail
+	return s.startSession(ctx, h)
+}
+
+// startSession gives a signed-in host a 30-day ses_ token. Email links and
+// Google sign-in both end here.
+func (s *Server) startSession(ctx context.Context, h models.Host) (Response, error) {
 	session := auth.NewToken(auth.SessionPrefix)
 	expires := s.now().Add(sessionLifetime)
 	if err := s.Store.PutSession(ctx, session, h, expires); err != nil {
@@ -127,6 +133,34 @@ func verifyEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error
 		"expiresAt":    expires.Format(time.RFC3339),
 		"host":         h,
 	}), nil
+}
+
+// googleSignIn trades a Google ID token for a session. Google's tokens last an
+// hour, so a page that kept sending them would sign the host out mid-task.
+func googleSignIn(s *Server, ctx context.Context, c *call) (Response, error) {
+	var in struct {
+		IDToken string `json:"idToken"`
+	}
+	if err := decode(c.req, &in); err != nil {
+		return Response{}, err
+	}
+	if !auth.IsJWT(in.IDToken) {
+		return Response{}, errHostSignIn
+	}
+	h, err := s.Google.Verify(ctx, in.IDToken)
+	if err != nil {
+		s.Log.WarnContext(ctx, "google token rejected", "error", err)
+		return Response{}, errHostSignIn
+	}
+	if err := s.Store.PutHost(ctx, h); err != nil {
+		return Response{}, err
+	}
+	// The saved profile has the name the host chose, if any.
+	if h, err = s.Store.GetHost(ctx, h.ID); err != nil {
+		return Response{}, err
+	}
+	h.Provider = models.ProviderGoogle
+	return s.startSession(ctx, h)
 }
 
 // authMe saves the profile on a Google sign-in and returns it as stored, with

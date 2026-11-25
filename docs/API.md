@@ -12,7 +12,7 @@ Send a token as `Authorization: Bearer <token>`.
 | Access | Token |
 |---|---|
 | Public | none |
-| Host | A Google ID token, or a `ses_…` session token from email sign-in |
+| Host | A `ses_…` session token from email or Google sign-in (a Google ID token also works directly, but only lasts an hour) |
 | Participant | The `inv_…` token from their invite link |
 
 A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404 NOT_FOUND`, so event IDs can't be probed.
@@ -37,13 +37,14 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | `GET /v1/health` | | `200 {"status":"ok"}` |
 | `POST /v1/auth/email/start` | `{"email"}` | `202 {"status":"sent"}` always, so it doesn't reveal anything. Emails a link to `https://flockmas.xyz/signin?token=lgn_…`, valid once for 15 minutes, at most once a minute per address. |
 | `POST /v1/auth/email/verify` | `{"token"}` (the `lgn_…` from the link) | `200 {"sessionToken","expiresAt","host"}`. The session lasts 30 days. `host.name` is left out if the host hasn't set one yet: ask for it, then `PATCH /v1/auth/me`. |
+| `POST /v1/auth/google` | `{"idToken"}` (the credential from Google's sign-in button) | `200 {"sessionToken","expiresAt","host"}`, like email sign-in: a 30-day session, so the page doesn't have to refresh Google's one-hour token. `401` if Google's check fails (bad signature, expired, another app's client ID, unverified email). |
 
 ## Host
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /v1/auth/me` | | `200 {"host":{"hostId","email","name"?,"provider"}}`. Call it after Google sign-in to save the profile. `name` is the one guests see; Google's name fills it in at first. If it's missing, ask the host for one. |
 | `PATCH /v1/auth/me` | `{"name"}` (up to 100 characters) | `200 {"host"}`. Sets the name guests see ("hosted by …"). A later Google sign-in doesn't replace it. |
-| `POST /v1/auth/signout` | | `204`. Ends an email session (Google tokens just expire). |
+| `POST /v1/auth/signout` | | `204`. Ends the session (a Google ID token sent directly just expires). |
 | `GET /v1/events` | | `200 {"events":[…]}`, newest first |
 | `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "time"?: "HH:MM", "timeZone"?, "location"?, "virtual"?, "callUrl"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}`. `time` is 24-hour local time in `timeZone`, an IANA name like `America/New_York`; it needs a `date` and a `timeZone`, and a `timeZone` needs a `time`. `callUrl` must be an `http(s)` link. Invite and draw emails show the time and call link, and say "Online" for a virtual event with no `location`. |
 | `GET /v1/events/{eventId}` | | `200 {"event","participants":[{"participantId","name","email","joined","invitedAt"}]}`. Never includes pairs. |

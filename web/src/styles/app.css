@@ -2,9 +2,11 @@
 
 /*
  * Flockmas design tokens (flockmas-design/HANDOFF.md) as Tailwind's theme.
- * Colors are CSS variables that flip with the device's dark setting, so one
- * class (bg-surface, text-ink…) is right in both themes. Tailwind's own palette
- * is switched off so nothing off-brand slips in.
+ * Colors are CSS variables that flip with <html data-theme="dark">, so one
+ * class (bg-surface, text-ink…) is right in both themes. data-theme is set
+ * before first paint by the script in index.html, from the visitor's choice
+ * (System / Light / Dark, see src/lib/theme.ts). Tailwind's own palette is
+ * switched off so nothing off-brand slips in.
  */
 :root {
   --fm-paper: #FBF5EA;
@@ -28,28 +30,27 @@
   --fm-shadow: #2A1E16;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fm-paper: #120C0A;
-    --fm-surface: #1E1612;
-    --fm-surface2: #2A1F19;
-    --fm-ink: #F5EADB;
-    --fm-muted: #CDBBA5;
-    --fm-line: #3D3028;
-    --fm-card-border: #CDBBA5;
-    --fm-primary: #B8323B;
-    --fm-primary-soft: #3D2220;
-    --fm-primary-text: #F08A8F;
-    --fm-gold-soft: #3A2E1C;
-    --fm-gold-text: #E0B252;
-    --fm-gold-ink: #F3DDB0;
-    --fm-pine: #8FBF94;
-    --fm-pine-soft: #23301F;
-    --fm-skeleton: #2E231C;
-    --fm-night: #1E3350;
-    --fm-night-border: #CDBBA5;
-    --fm-shadow: #CDBBA5;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fm-paper: #120C0A;
+  --fm-surface: #1E1612;
+  --fm-surface2: #2A1F19;
+  --fm-ink: #F5EADB;
+  --fm-muted: #CDBBA5;
+  --fm-line: #3D3028;
+  --fm-card-border: #CDBBA5;
+  --fm-primary: #B8323B;
+  --fm-primary-soft: #3D2220;
+  --fm-primary-text: #F08A8F;
+  --fm-gold-soft: #3A2E1C;
+  --fm-gold-text: #E0B252;
+  --fm-gold-ink: #F3DDB0;
+  --fm-pine: #8FBF94;
+  --fm-pine-soft: #23301F;
+  --fm-skeleton: #2E231C;
+  --fm-night: #1E3350;
+  --fm-night-border: #CDBBA5;
+  --fm-shadow: #CDBBA5;
 }
 
 @theme inline {
@@ -119,7 +120,7 @@
 }
 
 @layer base {
-  html { color-scheme: light dark; }
+  html { color-scheme: light; }
   body {
     @apply bg-paper text-ink font-body antialiased;
   }
@@ -134,7 +135,7 @@
 /* Paper texture: light theme only. */
 @utility paper {
   background-color: var(--fm-paper);
-  @media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) & {
     background-image:
       radial-gradient(rgba(110,80,45,.10) 0.8px, transparent 1.4px),
       radial-gradient(rgba(110,80,45,.07) 0.8px, transparent 1.4px),
