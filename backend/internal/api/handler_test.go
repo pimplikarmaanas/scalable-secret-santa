@@ -68,6 +68,7 @@ func googleHost(email string) models.Host {
 var google = fakeGoogle{
 	"google.host.token":  googleHost("host@example.com"),
 	"google.other.token": googleHost("other@example.com"),
+	"google.named.token": {ID: auth.HostID("named@example.com"), Email: "named@example.com", Name: "Google Name", Provider: models.ProviderGoogle},
 }
 
 func newServer(st *store.Store) (*Server, *fakeQueue) {
@@ -581,6 +582,57 @@ func TestEmailSignInKeepsTheGoogleName(t *testing.T) {
 	h, err := st.GetHost(ctx, auth.HostID("host@example.com"))
 	if err != nil || h.Name != "Host Person" || h.Provider != models.ProviderEmail {
 		t.Errorf("host = %+v, %v", h, err)
+	}
+}
+
+func TestHostChoosesTheNameGuestsSee(t *testing.T) {
+	s, q := newServer(testStore(t))
+
+	// An email sign-in has no name, so the page asks for one.
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "priya@example.com"}), 202)
+	r := expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, q.take()[0].Link)}), 200)
+	session := field(t, r, "sessionToken")
+	if _, ok := r.body["host"].(map[string]any)["name"]; ok {
+		t.Errorf("new email host has a name: %s", r.raw)
+	}
+	for _, body := range []map[string]any{{"name": "  "}, {"name": strings.Repeat("x", 101)}} {
+		expect(t, do(t, s, "PATCH", "/v1/auth/me", session, body), 400)
+	}
+	r = expect(t, do(t, s, "PATCH", "/v1/auth/me", session, map[string]string{"name": " Priya Shah "}), 200)
+	if field(t, r, "host", "name") != "Priya Shah" || field(t, r, "host", "provider") != "email" {
+		t.Errorf("after setting the name = %s", r.raw)
+	}
+	// The session was made before the name; the name still shows.
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 200); field(t, r, "host", "name") != "Priya Shah" {
+		t.Errorf("auth/me = %s", r.raw)
+	}
+
+	// Google's name fills in at first, and a name the host picks then sticks.
+	const named = "google.named.token"
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", named, nil), 200); field(t, r, "host", "name") != "Google Name" {
+		t.Errorf("google auth/me = %s", r.raw)
+	}
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", named, map[string]string{"name": "Gee"}), 200)
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", named, nil), 200); field(t, r, "host", "name") != "Gee" {
+		t.Errorf("google name replaced the chosen one: %s", r.raw)
+	}
+}
+
+func TestGuestsSeeTheHostsName(t *testing.T) {
+	s, q := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+
+	// No name set yet: the guest page shows none.
+	r := expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Alice"]], nil), 200)
+	if h, ok := r.body["host"].(map[string]any); !ok || len(h) != 0 {
+		t.Errorf("host before a name = %s", r.raw)
+	}
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Shah"}), 200)
+	r = expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Alice"]], nil), 200)
+	if field(t, r, "host", "name") != "Priya Shah" || strings.Contains(r.raw, "host@example.com") {
+		t.Errorf("guest sees host = %s", r.raw)
 	}
 }
 

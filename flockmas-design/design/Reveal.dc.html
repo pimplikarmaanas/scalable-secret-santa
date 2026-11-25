@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Participant home and reveal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+.fm-lid{transform-box:fill-box;transform-origin:center;transition:transform .75s cubic-bezier(.3,1.3,.5,1),opacity .75s ease}
+.fm-lid.open{transform:translate(34px,-96px) rotate(26deg);opacity:0}
+.fm-wiggle{transform-origin:50% 90%;animation:fmw 2.6s ease-in-out infinite}
+@keyframes fmw{0%,78%,100%{transform:rotate(0)}84%{transform:rotate(-4deg)}90%{transform:rotate(4deg)}96%{transform:rotate(-2deg)}}
+.fm-pop{animation:fmpop .6s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes fmpop{from{transform:scale(.88) translateY(18px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.fm-wiggle,.fm-pop{animation:none}.fm-lid{transition:none}}
+</style>
+</helmet>
+<div class="{{t.paper}}" style="width: 390px; height: 844px; display: flex; flex-direction: column; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif; overflow: hidden">
+
+<header style="height: 60px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Flockmas</span>
+</div>
+<span aria-label="You are Maya Chen" style="width: 40px; height: 40px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; font: 600 16px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">MC</span>
+</header>
+
+<main style="position: relative; flex: 1; overflow-y: auto; padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 16px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 318px; top: 14px; transform: rotate(-10deg); opacity: .55; pointer-events: none"><path d="M12 4l1.8 5.4 5.7.1-4.6 3.4 1.7 5.5L12 15l-4.6 3.4 1.7-5.5-4.6-3.4 5.7-.1z"></path></svg><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 346px; top: 44px; transform: rotate(12deg); opacity: .55; pointer-events: none"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M10 4.5l2 2 2-2M10 19.5l2-2 2 2"></path></svg>
+
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">Hi Maya!</h1>
+<p style="margin: 0; font-size: 16px; color: {{t.muted}}">Studio Flockmas 2026 · hosted by Priya</p>
+</div>
+
+<section aria-label="Event details" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13px; font-weight: 700; color: {{t.muted}}">When</span><span style="font-size: 15px; font-weight: 800">Fri, Dec 18 · 6:30 PM</span></div>
+</div>
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13px; font-weight: 700; color: {{t.muted}}">Where</span><span style="font-size: 15px; font-weight: 800">In person · Room 4B</span></div>
+</div>
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13px; font-weight: 700; color: {{t.muted}}">Budget</span><span style="font-size: 15px; font-weight: 800">Up to $25</span></div>
+</div>
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 13px; font-weight: 700; color: {{t.muted}}">Countdown</span><span style="font-size: 15px; font-weight: 800">{{days}} days · {{hours}} hrs</span></div>
+</div>
+</section>
+
+<sc-if value="{{notRevealed}}" hint-placeholder-val="{{ true }}">
+<section aria-label="Your Secret Santee" style="position: relative; background: {{t.night}}; border: 2px solid {{t.nightBorder}}; color: #F1F4FA; border-radius: 28px; padding: 24px 20px 22px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: 12%; top: 12%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .7"></div>
+<div aria-hidden="true" style="position: absolute; left: 84%; top: 9%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .7"></div>
+<div aria-hidden="true" style="position: absolute; left: 72%; top: 30%; width: 4px; height: 4px; border-radius: 50%; background: #FFFFFF; opacity: .5"></div>
+<div aria-hidden="true" style="position: absolute; left: 20%; top: 36%; width: 4px; height: 4px; border-radius: 50%; background: #FFFFFF; opacity: .5"></div>
+<svg class="fm-wiggle" width="170" height="160" viewBox="0 0 160 150" aria-hidden="true">
+<ellipse cx="80" cy="142" rx="56" ry="6" fill="rgba(0,0,0,.3)"></ellipse>
+<rect x="22" y="62" width="116" height="78" rx="8" fill="#A3202A"></rect>
+<rect x="72" y="62" width="16" height="78" fill="#D69A2D"></rect>
+<rect x="22" y="62" width="116" height="8" fill="rgba(0,0,0,.18)"></rect>
+<g class="fm-lid {{lidClass}}">
+<rect x="14" y="44" width="132" height="24" rx="6" fill="#D23A44"></rect>
+<rect x="72" y="44" width="16" height="24" fill="#D69A2D"></rect>
+<path d="M80 44 C60 18 44 34 66 44 Z" fill="#D69A2D" stroke="#A87418" stroke-width="2" stroke-linejoin="round"></path>
+<path d="M80 44 C100 18 116 34 94 44 Z" fill="#D69A2D" stroke="#A87418" stroke-width="2" stroke-linejoin="round"></path>
+</g>
+</svg>
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px">Your Secret Santee is inside</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.45; color: #C9D1E3; max-width: 30ch">Names were drawn on Nov 10. Unwrap it somewhere nobody's peeking over your shoulder.</p>
+<button type="button" onClick="{{unwrap}}" disabled="{{opening}}" style="width: 100%; min-height: 56px; font: 600 19px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">{{unwrapLabel}}</button>
+<p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: #C9D1E3">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+Only you will see this name
+</p>
+</section>
+</sc-if>
+
+<sc-if value="{{revealed}}" hint-placeholder-val="{{ false }}">
+<div class="fm-pop" style="display: flex; flex-direction: column; gap: 16px">
+<section aria-label="Your Secret Santee" style="position: relative; background: {{t.night}}; border: 2px solid {{t.nightBorder}}; color: #F1F4FA; border-radius: 28px; padding: 22px 20px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: -10px"><span style="font-family: Caveat, cursive; font-weight: 700; font-size: 30px; line-height: 1; color: #F8E8C6">You're buying for</span><svg width="92" height="75" viewBox="0 0 88 72" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon holding a gift tag in its beak"><g transform="translate(2 8)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g><path d="M62 35 Q66 41 69 45"></path><path d="M64 45 L80 45 L85 51.5 L80 58 L64 58 Z" fill="#FFFDF8"></path><circle cx="80" cy="51.5" r="1.3"></circle><text x="66" y="54" font-family="Caveat, cursive" font-size="7" font-weight="700" fill="#A3202A" stroke="none">To: you</text></svg></div>
+<div style="display: flex; align-items: center; gap: 14px">
+<span aria-hidden="true" style="width: 60px; height: 60px; flex-shrink: 0; border-radius: 50%; background: #D69A2D; color: #2A1E16; font: 600 24px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">JL</span>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 36px; line-height: 1.05">Jordan Lee</span>
+</div>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.08); font-size: 14px; line-height: 1.45; color: #DCE2EE">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+<span>Only you can see this. Jordan sees you as <strong style="color: #FFFFFF">“Your Secret Santa”</strong>. Nobody else sees who has whom until the party reveal.</span>
+</p>
+</section>
+
+<section aria-label="Jordan's wishlist" style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Jordan's wishlist</h2>
+<button type="button" style="min-height: 44px; padding: 0 4px; font: 800 15px Nunito, sans-serif; color: {{t.primaryText}}; background: none; border: none; cursor: pointer">See all 3</button>
+</div>
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}">
+<div style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 14px; background: {{t.pineSoft}}; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{t.pine}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15a7 7 0 0 1 14 0z"></path><path d="M4 15h16v3H4z"></path><circle cx="12" cy="6" r="1.5"></circle></svg></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 800; font-size: 15px">Wool beanie, forest green</span><span style="font-size: 14px; color: {{t.muted}}">rei.com · $24.00</span></div>
+</div>
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}">
+<div style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 14px; background: {{t.goldSoft}}; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M4 19V5"></path></svg></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 800; font-size: 15px">Pocket notebook, 3-pack</span><span style="font-size: 14px; color: {{t.muted}}">target.com · $12.99</span></div>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button type="button" style="min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 16px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Send a note</button>
+<button type="button" style="min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 16px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg>Record video</button>
+</div>
+<button type="button" onClick="{{rewrap}}" style="align-self: center; min-height: 44px; padding: 0 12px; font: 700 14px Nunito, sans-serif; color: {{t.muted}}; background: none; border: none; text-decoration: underline; cursor: pointer">Hide name again</button>
+</div>
+</sc-if>
+</main>
+
+<nav aria-label="Sections" style="height: 72px; flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid {{t.line}}; background: {{t.surface}}">
+<a href="Reveal.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.primaryText}}; font-size: 12px; font-weight: 800"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a href="Wishlist.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>My list</a>
+<a href="Santee.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg>Santee</a>
+<a href="Video.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg>Video</a>
+<a href="Messages.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Notes</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"startRevealed":{"editor":"boolean","default":false,"section":"State"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+componentWillUnmount() {
+if (this._timer) clearTimeout(this._timer);
+}
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const st = this.state || {};
+const phase = st.phase || ((this.props.startRevealed ?? false) ? 'revealed' : 'wrapped');
+const target = new Date('2026-12-18T18:30:00');
+const diff = Math.max(0, target.getTime() - Date.now());
+const days = Math.floor(diff / 86400000);
+const hours = Math.floor((diff % 86400000) / 3600000);
+return {
+t: (this.props.dark ?? false) ? D : L,
+days: days,
+hours: hours,
+revealed: phase === 'revealed',
+notRevealed: phase !== 'revealed',
+opening: phase === 'opening',
+lidClass: phase === 'opening' ? 'open' : '',
+unwrapLabel: phase === 'opening' ? 'Unwrapping…' : 'Unwrap your Secret Santee',
+unwrap: () => {
+if (phase !== 'wrapped') return;
+this.setState({ phase: 'opening' });
+this._timer = setTimeout(() => this.setState({ phase: 'revealed' }), 800);
+},
+rewrap: () => this.setState({ phase: 'wrapped' })
+};
+}
+}
+</script>
+</body>
+</html>

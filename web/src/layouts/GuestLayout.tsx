@@ -1,0 +1,60 @@
+import type { ReactNode } from 'react';
+import { NavLink, useLocation } from 'react-router';
+import { Avatar } from '../components/Avatar';
+import { Icon, type IconName } from '../components/Icon';
+import { cn } from '../lib/cn';
+import { Brand } from './Brand';
+
+// The wishlist ("My list") is later work, so its tab is left out for now.
+const tabs: Array<{ to: string; label: string; icon: IconName; also?: string[] }> = [
+  { to: '/me', label: 'Home', icon: 'home' },
+  { to: '/me/santee', label: 'Santee', icon: 'gift' },
+  { to: '/me/video', label: 'Video', icon: 'video', also: ['/me/videos'] },
+  { to: '/me/notes', label: 'Notes', icon: 'chat' },
+];
+
+/**
+ * Guest pages (phone first): header with the guest's initials, the page, and
+ * the section tabs pinned to the bottom. `tabs={false}` hides them, for
+ * screens shown before the guest is in (expired link).
+ */
+export function GuestLayout({ name, showTabs = true, className, children }: {
+  /** The guest's name, for the avatar. */
+  name?: string;
+  showTabs?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { pathname } = useLocation();
+  return (
+    <div className="paper flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface">
+        <div className="mx-auto flex h-[60px] max-w-[560px] items-center justify-between px-4">
+          <Brand to={null} small />
+          {name && <Avatar name={name} label={`You are ${name}`} />}
+        </div>
+      </header>
+      <main className={cn('relative mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 px-4 pt-5 pb-6', className)}>
+        {children}
+      </main>
+      {showTabs && (
+        <nav aria-label="Sections" className="sticky bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto grid h-[72px] max-w-[560px]" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+            {tabs.map((t) => {
+              const extra = t.also?.some((p) => pathname.startsWith(p)) ?? false;
+              return (
+                <NavLink key={t.to} to={t.to} end
+                  className={({ isActive }) => cn('flex flex-col items-center justify-center gap-[3px] text-[12px] no-underline',
+                    isActive || extra ? 'font-extrabold text-primary-text' : 'font-bold text-muted')}
+                  aria-current={extra ? 'page' : undefined}>
+                  <Icon name={t.icon} size={22} />
+                  {t.label}
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}

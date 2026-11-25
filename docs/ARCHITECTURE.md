@@ -141,7 +141,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - API layer setup and connection (see Decision 1)
 2. **Backend**
    1. **Static asset hosting** (owner: James). ✅ **Done.** Live at https://flockmas.xyz (CloudFront `d1zncbps00mmi4.cloudfront.net`, stack `SecretSantaStaticSite` in us-east-2).
-      - ✅ Generate and upload HTML to S3 (`BucketDeployment` uploads `web/` on each deploy)
+      - ✅ Generate and upload HTML to S3 (`BucketDeployment` uploads the Vite build in `web/dist/` on each deploy)
       - ✅ Private bucket + CloudFront (OAC, HTTPS redirect, fallback to `index.html` for unknown paths). The static bucket needs no CORS. CORS matters for the API and the video upload bucket.
       - ✅ Custom domain `flockmas.xyz` + `www`: ACM certificate issued in us-east-1 and attached in CDK. DNS stays at Namecheap instead of Route 53.
       - ✅ Namecheap DNS: `ALIAS @` and `CNAME www` → `d1zncbps00mmi4.cloudfront.net`. Leave the ACM validation CNAMEs in place for renewals.
@@ -150,7 +150,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - ✅ Presigned POST upload endpoint (Decision 3)
       - ✅ CloudFront signed-URL playback endpoints for santa, host and santee (Decision 4)
       - ✅ Upload-done event → SQS → transcode Lambda converts and marks the video ready (Decision 3)
-      - ✅ Test page `web/video.html?token=inv_…`: upload with progress, status, preview, received video after the unlock
+      - ✅ Test page `web/public/video.html`, served at `/video.html?token=inv_…`: upload with progress, status, preview, received video after the unlock
       - Clean up old pairs' videos after a redraw (they're hidden already; S3 expires them after 60 days)
       - ✅ Party API: reveal pairs one by one with their videos, host-only unlock (emails everyone), all pairs with download links after the unlock
       - Host party page and guest "all videos" page (frontend, once the main UI is ready)

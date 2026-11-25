@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flockmas states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+.fm-shimmer{animation:fmsh 1.4s ease-in-out infinite}
+@keyframes fmsh{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion: reduce){.fm-shimmer{animation:none}}
+</style>
+</helmet>
+<div style="width: 1924px; height: 780px; box-sizing: border-box; padding: 48px; background: {{t.canvas}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px">
+
+<!-- 1 · Expired link -->
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Link expired or invalid</p>
+<div class="{{t.paper}}" style="height: 640px; border-radius: 36px; border: 1px solid {{t.line}}; background-color: {{t.bg}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 56px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: {{t.surface}}; border-bottom: 1px solid {{t.line}}">
+<svg width="30" height="30" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 18px">Flockmas</span>
+</div>
+<div style="position: relative; flex: 1; padding: 28px 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 8%; top: 8%; transform: rotate(10deg); opacity: .55; pointer-events: none"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M10 4.5l2 2 2-2M10 19.5l2-2 2 2"></path></svg><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 84%; top: 12%; transform: rotate(-14deg); opacity: .55; pointer-events: none"><path d="M12 4l1.8 5.4 5.7.1-4.6 3.4 1.7 5.5L12 15l-4.6 3.4 1.7-5.5-4.6-3.4 5.7-.1z"></path></svg><svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 70%; top: 90%; transform: rotate(0deg); opacity: .55; pointer-events: none"><path d="M2 14c3-6 5 2 8-3s5 3 8-2 3 1 4 0"></path></svg>
+<svg width="170" height="155" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon napping on a wrapped gift"><rect x="14" y="50" width="56" height="26" rx="3" fill="#A3202A"></rect><rect x="38" y="50" width="8" height="26" fill="#D69A2D"></rect><rect x="10" y="43" width="64" height="9" rx="2" fill="#C23A44"></rect><rect x="38" y="43" width="8" height="9" fill="#D69A2D"></rect><path d="M23 34 L14 30 L16 39 Z" fill="#FFFFFF"></path><ellipse cx="40" cy="35" rx="18" ry="9" fill="#FFFFFF"></ellipse><path d="M28 33 Q38 27 48 34 Q38 39 28 33 Z" fill="#DCE7F2"></path><circle cx="55" cy="29" r="8.5" fill="#FFFFFF"></circle><path d="M62.5 29 L68 31 L62.5 33 Z" fill="#D69A2D"></path><path d="M54 29 Q56.5 31 59 29"></path><g transform="translate(55 29) scale(0.85) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M47 34 Q55 38 62 33 L62 36 Q55 41 47 37 Z" fill="#A3202A"></path><text x="72" y="18" font-family="Caveat, cursive" font-size="12" font-weight="700" fill="#6B5A4A" stroke="none">z</text><text x="80" y="10" font-family="Caveat, cursive" font-size="9" font-weight="700" fill="#6B5A4A" stroke="none">z</text></svg>
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px">This link has expired</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: {{t.muted}}">Personal links stop working when the host sends a fresh one. Ask your host for a new link.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: {{t.muted}}">Got a newer email from Flockmas? Open the link in that one.</p>
+<a href="Landing.dc.html" style="min-height: 48px; display: inline-flex; align-items: center; padding: 0 22px; font: 600 16px Fredoka, sans-serif; color: {{t.ink}}; text-decoration: none; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; background: {{t.surface}}">What is Flockmas?</a>
+</div>
+</div>
+</div>
+
+<!-- 2 · Before the draw -->
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Before the draw</p>
+<div class="{{t.paper}}" style="height: 640px; border-radius: 36px; border: 1px solid {{t.line}}; background-color: {{t.bg}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 56px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: {{t.surface}}; border-bottom: 1px solid {{t.line}}">
+<svg width="30" height="30" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 18px">Flockmas</span>
+</div>
+<div style="flex: 1; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px">Hi Sam!</h2>
+<p style="margin: 0; font-size: 15px; color: {{t.muted}}">Lee Family Flockmas · hosted by Priya</p>
+</div>
+<div style="background: {{t.night}}; border: 2px solid {{t.nightBorder}}; color: #F1F4FA; border-radius: 26px; padding: 22px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<svg width="140" height="127" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon waving from the top of a mailbox"><rect x="42" y="68" width="8" height="12" fill="#6B5A4A"></rect><path d="M28 68 V52 Q28 40 46 40 Q64 40 64 52 V68 Z" fill="#2F5D3A"></path><path d="M36 57 H56" stroke="#FFFDF8"></path><rect x="64" y="46" width="2" height="14" fill="#2A1E16"></rect><rect x="66" y="46" width="9" height="5" fill="#A3202A"></rect><g transform="translate(30 4.6) scale(0.6)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><path d="M24 36 Q19 20 29 13 Q32 25 35 34 Z" fill="#DCE7F2"></path><path d="M17 14 l-4 -2 M16 20 l-5 0"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g></svg>
+<h3 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Names haven't been drawn yet</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #C9D1E3">Check back soon. Priya draws names once everyone's in, and we'll email you when it's time.</p>
+
+</div>
+<button type="button" style="min-height: 54px; font: 600 18px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">Start your wishlist</button>
+<p style="margin: 0; text-align: center; font-size: 14px; color: {{t.muted}}">Fri, Dec 18 · Grandma's house · up to $25</p>
+</div>
+</div>
+</div>
+
+<!-- 3 · My wishlist empty -->
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">My wishlist · empty</p>
+<div class="{{t.paper}}" style="height: 640px; border-radius: 36px; border: 1px solid {{t.line}}; background-color: {{t.bg}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 56px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: {{t.surface}}; border-bottom: 1px solid {{t.line}}">
+<svg width="30" height="30" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 18px">Flockmas</span>
+</div>
+<div style="flex: 1; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px">My wishlist</h2>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="s3-link" style="font-size: 15px; font-weight: 800">Paste a product link from any store</label>
+<div style="display: flex; gap: 8px">
+<input id="s3-link" type="url" placeholder="https://…" style="flex: 1; min-width: 0; min-height: 50px; padding: 0 14px; font: 600 15px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box">
+<button type="button" style="min-height: 50px; padding: 0 18px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; cursor: pointer">Add</button>
+</div>
+</div>
+<div style="position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px 16px; text-align: center; border: 2px dashed {{t.muted}}; border-radius: 24px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 8%; top: 6%; transform: rotate(-6deg); opacity: .55; pointer-events: none"><path d="M12 13c-3-1-5-4-4-7 1 1 3 1 4 0 0 2 1 4 0 7zM12 13c3-1 5-4 4-7-1 1-3 1-4 0"></path><circle cx="11" cy="15.5" r="1.4"></circle><circle cx="13.6" cy="16" r="1.4"></circle></svg><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 84%; top: 8%; transform: rotate(12deg); opacity: .55; pointer-events: none"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M10 4.5l2 2 2-2M10 19.5l2-2 2 2"></path></svg>
+<svg width="150" height="122" viewBox="0 0 88 72" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon holding a gift tag in its beak"><g transform="translate(2 8)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g><path d="M62 35 Q66 41 69 45"></path><path d="M64 45 L80 45 L85 51.5 L80 58 L64 58 Z" fill="#FFFDF8"></path><circle cx="80" cy="51.5" r="1.3"></circle><text x="66" y="54" font-family="Caveat, cursive" font-size="7" font-weight="700" fill="#A3202A" stroke="none">To: you</text></svg>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Nothing here yet</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">Paste a link and we'll grab the photo, title and price. Three to five ideas gives your Secret Santa room to surprise you.</span>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 4 · Santee's list empty -->
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Santee's wishlist · empty</p>
+<div class="{{t.paper}}" style="height: 640px; border-radius: 36px; border: 1px solid {{t.line}}; background-color: {{t.bg}}; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 56px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: {{t.surface}}; border-bottom: 1px solid {{t.line}}">
+<svg width="30" height="30" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 18px">Flockmas</span>
+</div>
+<div style="flex: 1; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 26px; line-height: 1; color: {{t.primaryText}}">You're buying for</span>
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px">Jordan's wishlist</h2>
+</div>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+<span>Read-only. Jordan can't tell who's looking.</span>
+</p>
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px 16px; text-align: center; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}">
+<svg width="120" height="120" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon flying with an envelope"><path d="M14 35 L5 31 L7 40 Z" fill="#FFFFFF"></path><ellipse cx="30" cy="36" rx="17" ry="9" fill="#FFFFFF"></ellipse><path d="M22 32 Q19 12 36 7 Q34 22 34 33 Z" fill="#DCE7F2"></path><circle cx="46" cy="29" r="9" fill="#FFFFFF"></circle><path d="M54 28 L61 30 L54 32 Z" fill="#D69A2D"></path><circle cx="49" cy="28" r="1.5" fill="#2A1E16" stroke="none"></circle><g transform="translate(46 29) scale(0.9) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M38 35 Q45 39 52 34 L52 37 Q45 42 38 38 Z" fill="#A3202A"></path><path d="M28 44 L27 47 M34 44 L35 47"></path><rect x="21" y="47" width="20" height="13" rx="1" fill="#FFFDF8"></rect><path d="M21 47 L31 54 L41 47"></path><path d="M4 20 h6 M2 26 h5"></path></svg>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Jordan hasn't added anything yet</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">Send an anonymous note to ask what they'd like. It arrives signed “Your Secret Santa”.</span>
+<button type="button" style="min-height: 50px; padding: 0 22px; display: inline-flex; align-items: center; gap: 8px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Send a note</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 5 · Loading & errors -->
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Loading &amp; errors</p>
+<div class="{{t.paper}}" style="height: 640px; border-radius: 36px; border: 1px solid {{t.line}}; background-color: {{t.bg}}; overflow: hidden; padding: 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 800">Link preview · loading</h2>
+<div role="status" style="display: flex; gap: 12px; align-items: center; padding: 12px; background: {{t.surface}}; border: 2px dashed {{t.muted}}; border-radius: 18px">
+<div class="fm-shimmer" style="width: 60px; height: 60px; flex-shrink: 0; border-radius: 14px; background: {{t.skeleton}}"></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+<div class="fm-shimmer" style="height: 14px; width: 85%; border-radius: 7px; background: {{t.skeleton}}"></div>
+<span style="font-size: 13px; color: {{t.muted}}">Getting details from rei.com…</span>
+</div>
+</div>
+<h2 style="margin: 4px 0 0; font-size: 15px; font-weight: 800">Link preview · failed</h2>
+<div role="alert" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: {{t.goldSoft}}; color: {{t.goldInk}}">
+<div style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><span style="font-size: 14px; line-height: 1.45"><strong>We couldn't load a preview.</strong> Fill in the details yourself.</span></div>
+<button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 16px; font: 600 15px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; cursor: pointer">Fill in by hand</button>
+</div>
+<h2 style="margin: 4px 0 0; font-size: 15px; font-weight: 800">Video upload · in progress</h2>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}">
+<div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 700"><span>hello-jordan.mp4</span><span>64%</span></div>
+<div role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" style="height: 10px; border-radius: 5px; background: {{t.skeleton}}; overflow: hidden"><div style="width: 64%; height: 100%; background: {{t.pine}}; border-radius: 5px"></div></div>
+<span style="font-size: 13px; color: {{t.muted}}">18.2 of 28.4 MB · keep this page open</span>
+</div>
+<h2 style="margin: 4px 0 0; font-size: 15px; font-weight: 800">Video upload · failed</h2>
+<div role="alert" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: {{t.primarySoft}}">
+<div style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><span style="font-size: 14px; line-height: 1.45"><strong>Upload stopped at 64%.</strong> Check your connection and try again. Nothing was sent.</span></div>
+<div style="display: flex; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 16px; font: 600 15px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; cursor: pointer">Retry upload</button>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"$preview":{"width":1924,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+return { t: (this.props.dark ?? false) ? D : L };
+}
+}
+</script>
+</body>
+</html>

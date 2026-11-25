@@ -140,11 +140,36 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	}
 
 	// Every guest, and the host, now sees every pair, with download links.
-	for _, tok := range []string{tokens[ids["Alice"]], tokens[ids["Host"]]} {
-		r = expect(t, do(t, s, "GET", "/v1/me/pairs", tok, nil), 200)
+	for _, who := range []string{"Alice", "Host"} {
+		me := ids[who]
+		r = expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[me], nil), 200)
 		checkAllPairs(t, r, people, name, withVideo)
+		// Exactly one pair is theirs as santa and one as santee, marked by ID.
+		mine, forMe := 0, 0
+		for _, p := range pairList(t, r) {
+			if p["mine"] == true {
+				mine++
+				if p["santaName"] != who {
+					t.Errorf("%s: mine on %v", who, p)
+				}
+			}
+			if p["forMe"] == true {
+				forMe++
+				if p["santeeName"] != who {
+					t.Errorf("%s: forMe on %v", who, p)
+				}
+			}
+		}
+		if mine != 1 || forMe != 1 {
+			t.Errorf("%s: mine %d, forMe %d in %s", who, mine, forMe, r.raw)
+		}
 	}
-	checkAllPairs(t, expect(t, do(t, s, "GET", base+"/pairs", hostToken, nil), 200), people, name, withVideo)
+	// The host's list has no flags: the host may not be in the draw.
+	r = expect(t, do(t, s, "GET", base+"/pairs", hostToken, nil), 200)
+	checkAllPairs(t, r, people, name, withVideo)
+	if strings.Contains(r.raw, `"mine"`) || strings.Contains(r.raw, `"forMe"`) {
+		t.Errorf("host pairs have guest flags: %s", r.raw)
+	}
 }
 
 func checkAllPairs(t *testing.T, r result, people map[string]models.Participant, name map[string]string, withVideo map[string]bool) {

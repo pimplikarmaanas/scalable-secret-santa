@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flockmas dark mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2020px; height: 2280px; box-sizing: border-box; padding: 48px; background: #0A0706; color: #F5EADB; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 48px">
+<div style="display: flex; gap: 40px; align-items: flex-start">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #CDBBA5">Home · before the reveal</p>
+<dc-import name="Reveal" dark="{{ true }}" hint-size="390px,844px"></dc-import>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #CDBBA5">Home · after the reveal</p>
+<dc-import name="Reveal" dark="{{ true }}" start-revealed="{{ true }}" hint-size="390px,844px"></dc-import>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #CDBBA5">My wishlist</p>
+<dc-import name="Wishlist" dark="{{ true }}" hint-size="390px,1240px"></dc-import>
+</div>
+<div style="max-width: 420px; display: flex; flex-direction: column; gap: 12px; padding-top: 32px">
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 40px; line-height: 1.1">Dark mode</h1>
+<p style="margin: 0; font-family: Caveat, cursive; font-weight: 700; font-size: 28px; color: #F08A8F">cocoa, cream &amp; candlelight</p>
+<p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CDBBA5">The paper turns to warm cocoa (#120C0A), ink outlines flip to cream, cranberry brightens to berry (#B8323B) so white button text stays readable, and the reveal sky deepens to #1E3350.</p>
+<p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CDBBA5">These are live copies of the real screens with Dark switched on, so any edit to a screen shows up here too. The reveal in the middle starts unwrapped.</p>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #CDBBA5">States</p>
+<dc-import name="States" dark="{{ true }}" hint-size="1924px,780px"></dc-import>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2020,"height":2280}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

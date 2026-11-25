@@ -198,7 +198,11 @@ func TestReceivedVideoNeedsAReadyVideo(t *testing.T) {
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
 	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 404) // still uploading
 	markReady(t, st, eventID, santa, santee)
-	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+	r := expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+	want := "download=" + url.QueryEscape("Secret Santa video from "+people[santa].Name+" to "+people[santee].Name+".mp4")
+	if field(t, r, "video", "url") == "" || !strings.Contains(field(t, r, "video", "downloadUrl"), want) {
+		t.Errorf("received = %s", r.raw)
+	}
 }
 
 func TestRedrawHidesTheOldPairsVideo(t *testing.T) {

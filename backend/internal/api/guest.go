@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
 )
 
 // Sorts as text and has a fixed width, unlike RFC3339Nano.
@@ -21,7 +23,16 @@ func getMe(s *Server, ctx context.Context, c *call) (Response, error) {
 		}
 		c.me.Joined = true
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"event": c.event, "me": c.me}), nil
+	// The host's name for "hosted by …". Hosts who haven't set one show none.
+	hostInfo := map[string]string{}
+	h, err := s.Store.GetHost(ctx, c.event.HostID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return Response{}, err
+	}
+	if h.Name != "" {
+		hostInfo["name"] = h.Name
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"event": c.event, "me": c.me, "host": hostInfo}), nil
 }
 
 func getSantee(s *Server, ctx context.Context, c *call) (Response, error) {

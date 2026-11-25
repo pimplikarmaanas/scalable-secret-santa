@@ -80,6 +80,7 @@ var routes = []route{
 	{http.MethodPost, "/v1/auth/email/start", public, startEmailSignIn},
 	{http.MethodPost, "/v1/auth/email/verify", public, verifyEmailSignIn},
 	{http.MethodGet, "/v1/auth/me", host, authMe},
+	{http.MethodPatch, "/v1/auth/me", host, updateAuthMe},
 	{http.MethodPost, "/v1/auth/signout", host, signOut},
 
 	{http.MethodGet, "/v1/events", host, listEvents},

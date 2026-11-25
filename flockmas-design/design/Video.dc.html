@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Video message</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+
+</style>
+</helmet>
+<div class="{{t.paper}}" style="width: 390px; height: 1060px; display: flex; flex-direction: column; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif; overflow: hidden">
+<header style="height: 60px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Flockmas</span>
+</div>
+<span aria-label="You are Maya Chen" style="width: 40px; height: 40px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; font: 600 16px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">MC</span>
+</header>
+<main style="position: relative; flex: 1; overflow-y: auto; padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 16px">
+<div role="tablist" aria-label="Which video" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: {{t.surface2}}">
+<button type="button" role="tab" aria-selected="{{isSend}}" onClick="{{toSend}}" style="min-height: 44px; border-radius: 999px; border: {{segA.border}}; background: {{segA.bg}}; color: {{t.ink}}; font: 800 15px Nunito, sans-serif; cursor: pointer">For Jordan</button>
+<button type="button" role="tab" aria-selected="{{isReceive}}" onClick="{{toReceive}}" style="min-height: 44px; border-radius: 999px; border: {{segB.border}}; background: {{segB.bg}}; color: {{t.ink}}; font: 800 15px Nunito, sans-serif; cursor: pointer">From my Santa</button>
+</div>
+<sc-if value="{{isSend}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">Video for Jordan</h1>
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 24px; color: {{t.primaryText}}">say hi, sing badly, drop a hint…</span>
+</div>
+<p style="margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>Your name isn't attached: Jordan sees it from <strong>Your Secret Santa</strong>. Your face and voice can still give you away, so keep it mysterious.</span></p>
+<sc-if value="{{mChoose}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<button type="button" onClick="{{startUpload}}" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; min-height: 150px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: {{t.ink}}; cursor: pointer"><span style="width: 56px; height: 56px; border-radius: 50%; background: {{t.primarySoft}}; color: {{t.primaryText}}; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.5" r="3.5"></circle></svg></span><span style="font: 600 18px Fredoka, sans-serif">Record now</span><span style="font-size: 13px; color: {{t.muted}}">Use your camera</span></button>
+<button type="button" onClick="{{startUpload}}" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; min-height: 150px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: {{t.ink}}; cursor: pointer"><span style="width: 56px; height: 56px; border-radius: 50%; background: {{t.pineSoft}}; color: {{t.pine}}; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg></span><span style="font: 600 18px Fredoka, sans-serif">Upload</span><span style="font-size: 13px; color: {{t.muted}}">Pick from your phone</span></button>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: {{t.muted}}; text-align: center">Up to 2 minutes · mp4, mov or webm · up to 1 GB</p>
+</sc-if>
+<sc-if value="{{mUploading}}" hint-placeholder-val="{{ false }}">
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 48px; height: 48px; flex-shrink: 0; border-radius: 12px 4px 12px 4px; background: {{t.night}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 800; font-size: 15px">hello-jordan.mp4</span><span style="font-size: 13px; color: {{t.muted}}">{{mbDone}} of 28.4 MB</span></div>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">{{progress}}%</span>
+</div>
+<div role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progress}}" style="height: 14px; border-radius: 7px; background: {{t.skeleton}}; border: 2px solid {{t.cardBorder}}; overflow: hidden"><div style="width: {{progressPct}}; height: 100%; background: {{t.pine}}; transition: width .2s"></div></div>
+<p style="margin: 0; font-size: 14px; color: {{t.muted}}">Keep this page open until the upload finishes. After that you can close it.</p>
+<button type="button" onClick="{{cancelUpload}}" style="align-self: flex-start; min-height: 44px; padding: 0 18px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Cancel</button>
+</div>
+</sc-if>
+<sc-if value="{{mProcessing}}" hint-placeholder-val="{{ false }}">
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 20px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<span style="width: 64px; height: 64px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; border: 2px solid {{t.cardBorder}}; display: flex; align-items: center; justify-content: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path></svg></span>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Uploaded! Getting it ready…</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">We're converting hello-jordan.mp4 so it plays on every phone and browser. A 2-minute clip can take up to 10 minutes.</span>
+<p style="margin: 0; padding: 10px 12px; border-radius: 14px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45; text-align: left">You can close this page. If anything goes wrong, we'll email you (never Jordan).</p>
+</div>
+</sc-if>
+<sc-if value="{{mFailed}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: {{t.primarySoft}}; border: 2px solid {{t.cardBorder}}">
+<div style="display: flex; gap: 10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 19px">We couldn't use that video</strong><span style="font-size: 15px; line-height: 1.45">hello-jordan.mov took too long to convert. Try a shorter clip, or trim it on your phone first.</span></div></div>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: {{t.surface}}; font-size: 14px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.pine}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><path d="M5 12l5 5 9-10"></path></svg><span><strong>Your earlier video still plays.</strong> Jordan will get that one unless a new one works.</span></p>
+<button type="button" onClick="{{toChoose}}" style="min-height: 52px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">Pick another video</button>
+</div>
+</sc-if>
+<sc-if value="{{mPreview}}" hint-placeholder-val="{{ true }}">
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Preview before uploading</h2>
+<div role="group" aria-label="Preview of your video" style="position: relative; width: 100%; height: 420px; border-radius: 20px 8px 22px 10px / 10px 22px 8px 20px; border: 2px solid {{t.cardBorder}}; background: {{t.night}}; overflow: hidden; display: flex; align-items: center; justify-content: center">
+<div aria-hidden="true" style="position: absolute; left: 14%; top: 14%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 80%; top: 22%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: #DCE7F2; opacity: .9; border-radius: 50% 50% 0 0 / 24px 24px 0 0"></div>
+<div style="position: relative; opacity: .9"><svg width="110" height="110" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Video thumbnail: the pigeon waving"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg></div>
+
+<button type="button" aria-label="Play video" style="position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(255,253,248,.95); border: 2px solid #2A1E16; color: #2A1E16; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg></button>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 10px; color: #2A1E16; font-size: 13px; font-weight: 800">
+<div style="flex: 1; height: 6px; border-radius: 3px; background: rgba(42,30,22,.25)"><div style="width: 0%; height: 100%; background: #A3202A; border-radius: 3px"></div></div><span>0:00 / 0:42</span>
+</div>
+</div>
+<button type="button" onClick="{{sendIt}}" style="min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg>Send to Jordan</button>
+<button type="button" onClick="{{toChoose}}" style="min-height: 50px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Re-record or pick another</button>
+</sc-if>
+<sc-if value="{{mSent}}" hint-placeholder-val="{{ false }}">
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 24px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<svg width="120" height="120" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon flying off with your video"><path d="M14 35 L5 31 L7 40 Z" fill="#FFFFFF"></path><ellipse cx="30" cy="36" rx="17" ry="9" fill="#FFFFFF"></ellipse><path d="M22 32 Q19 12 36 7 Q34 22 34 33 Z" fill="#DCE7F2"></path><circle cx="46" cy="29" r="9" fill="#FFFFFF"></circle><path d="M54 28 L61 30 L54 32 Z" fill="#D69A2D"></path><circle cx="49" cy="28" r="1.5" fill="#2A1E16" stroke="none"></circle><g transform="translate(46 29) scale(0.9) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M38 35 Q45 39 52 34 L52 37 Q45 42 38 38 Z" fill="#A3202A"></path><path d="M28 44 L27 47 M34 44 L35 47"></path><rect x="21" y="47" width="20" height="13" rx="1" fill="#FFFDF8"></rect><path d="M21 47 L31 54 L41 47"></path><path d="M4 20 h6 M2 26 h5"></path></svg>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Ready for the party!</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">Jordan won't see it, or know it exists, until your host unlocks the videos at the party. You can replace it any time; this one keeps playing until the new one is ready.</span>
+<button type="button" onClick="{{toChoose}}" style="min-height: 48px; padding: 0 20px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Replace video</button>
+<span style="font-size: 13px; line-height: 1.45; color: {{t.muted}}">Videos are kept for 60 days after upload, so download any you want to keep.</span>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{isReceive}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 24px; line-height: 1; color: {{t.primaryText}}">a little something from</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">Your Secret Santa</h1>
+</div>
+<p style="margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>Videos stay hidden until your host unlocks them at the party. Before that, nobody can tell whether a video was made for them.</span></p>
+<sc-if value="{{rLocked}}" hint-placeholder-val="{{ true }}">
+<div style="background: {{t.night}}; color: #F5EADB; border: 2px solid {{t.nightBorder}}; border-radius: {{t.cardR}}; padding: 26px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; position: relative; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: 14%; top: 14%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 82%; top: 24%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<span style="width: 64px; height: 64px; border-radius: 50%; background: #F5EADB; color: #2A1E16; border: 2px solid #2A1E16; display: flex; align-items: center; justify-content: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></span>
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 26px; line-height: 1; color: #F8E8C6">no peeking</span>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Videos open at the party</strong>
+<span style="font-size: 15px; line-height: 1.5; color: #DCE2EE">When Priya unlocks them, everyone can watch every video here, and we'll email the whole flock.</span>
+</div>
+</sc-if>
+<sc-if value="{{rUpload}}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Video from your Secret Santa" style="position: relative; width: 100%; height: 420px; border-radius: 20px 8px 22px 10px / 10px 22px 8px 20px; border: 2px solid {{t.cardBorder}}; background: {{t.night}}; overflow: hidden; display: flex; align-items: center; justify-content: center">
+<div aria-hidden="true" style="position: absolute; left: 14%; top: 14%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 80%; top: 22%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: #DCE7F2; opacity: .9; border-radius: 50% 50% 0 0 / 24px 24px 0 0"></div>
+<div style="position: relative; opacity: .9"><svg width="110" height="110" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Video thumbnail: the pigeon waving"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg></div>
+
+<button type="button" aria-label="Play video" style="position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(255,253,248,.95); border: 2px solid #2A1E16; color: #2A1E16; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg></button>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 10px; color: #2A1E16; font-size: 13px; font-weight: 800">
+<div style="flex: 1; height: 6px; border-radius: 3px; background: rgba(42,30,22,.25)"><div style="width: 0%; height: 100%; background: #A3202A; border-radius: 3px"></div></div><span>0:00 / 0:42</span>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; color: {{t.muted}}">42 seconds · unlocked at the party, Dec 18</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<a href="AllVideos.dc.html" style="min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font: 600 16px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}">All videos</a>
+<button type="button" style="min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 16px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"></path></svg>Download</button>
+</div>
+<p style="margin: 0; font-size: 13px; color: {{t.muted}}">Kept for 60 days after it was uploaded. Download it to keep it.</p>
+</sc-if>
+<sc-if value="{{rNone}}" hint-placeholder-val="{{ false }}">
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 24px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<svg width="140" height="127" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon waiting by the mailbox"><rect x="42" y="68" width="8" height="12" fill="#6B5A4A"></rect><path d="M28 68 V52 Q28 40 46 40 Q64 40 64 52 V68 Z" fill="#2F5D3A"></path><path d="M36 57 H56" stroke="#FFFDF8"></path><rect x="64" y="46" width="2" height="14" fill="#2A1E16"></rect><rect x="66" y="46" width="9" height="5" fill="#A3202A"></rect><g transform="translate(30 4.6) scale(0.6)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><path d="M24 36 Q19 20 29 13 Q32 25 35 34 Z" fill="#DCE7F2"></path><path d="M17 14 l-4 -2 M16 20 l-5 0"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g></svg>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">No video for you this time</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">The videos are unlocked, but your Secret Santa didn't send one. You can still watch everyone else's.</span>
+<a href="AllVideos.dc.html" style="min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; text-decoration: none; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}">Watch all videos</a>
+</div>
+</sc-if>
+<sc-if value="{{rUpload}}" hint-placeholder-val="{{ false }}"><a href="Messages.dc.html" style="min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Send a thank-you note</a></sc-if>
+</div>
+</sc-if>
+</main>
+<nav aria-label="Sections" style="height: 72px; flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid {{t.line}}; background: {{t.surface}}">
+<a href="Reveal.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a href="Wishlist.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>My list</a>
+<a href="Santee.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg>Santee</a>
+<a href="Video.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.primaryText}}; font-size: 12px; font-weight: 800"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg>Video</a>
+<a href="Messages.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Notes</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"view":{"editor":"enum","options":["send","receive"],"default":"send","section":"State"},"mode":{"editor":"enum","options":["choose","preview","uploading","processing","failed","sent"],"default":"preview","section":"State"},"received":{"editor":"enum","options":["locked","upload","none"],"default":"locked","section":"State"},"$preview":{"width":390,"height":1060}}'>
+class Component extends DCLogic {
+componentWillUnmount() { if (this._stop) this._stop(); if (this._to) clearTimeout(this._to); }
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const st = this.state || {};
+const view = st.view || this.props.view || 'send';
+const mode = st.mode || this.props.mode || 'preview';
+const rec = this.props.received || 'locked';
+const progress = st.progress ?? 64;
+const on = { border: '2px solid ' + t.ink, bg: t.surface };
+const off = { border: '2px solid transparent', bg: 'transparent' };
+const stop = () => { if (this._iv) { clearInterval(this._iv); this._iv = null; } };
+this._stop = stop;
+return { t: t, isSend: view === 'send', isReceive: view === 'receive', segA: view === 'send' ? on : off, segB: view === 'receive' ? on : off,
+toSend: () => this.setState({ view: 'send' }), toReceive: () => this.setState({ view: 'receive' }),
+mChoose: mode === 'choose', mUploading: mode === 'uploading', mProcessing: mode === 'processing', mFailed: mode === 'failed', mPreview: mode === 'preview', mSent: mode === 'sent',
+progress: progress, progressPct: progress + '%', mbDone: (28.4 * progress / 100).toFixed(1),
+startUpload: () => { stop(); this.setState({ mode: 'preview' }); },
+cancelUpload: () => { stop(); this.setState({ mode: 'choose' }); },
+sendIt: () => { stop(); this.setState({ mode: 'uploading', progress: 0 }); this._iv = setInterval(() => { const p = Math.min(100, ((this.state && this.state.progress) || 0) + 7); if (p >= 100) { stop(); this.setState({ mode: 'processing', progress: 100 }); this._to = setTimeout(() => this.setState({ mode: 'sent' }), 2600); } else { this.setState({ progress: p }); } }, 220); },
+toChoose: () => { stop(); if (this._to) clearTimeout(this._to); this.setState({ mode: 'choose' }); },
+rLocked: rec === 'locked', rUpload: rec === 'upload', rNone: rec === 'none'  };
+}
+}
+</script>
+</body>
+</html>

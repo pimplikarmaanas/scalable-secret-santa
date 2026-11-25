@@ -36,12 +36,13 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 |---|---|---|
 | `GET /v1/health` | | `200 {"status":"ok"}` |
 | `POST /v1/auth/email/start` | `{"email"}` | `202 {"status":"sent"}` always, so it doesn't reveal anything. Emails a link to `https://flockmas.xyz/signin?token=lgn_…`, valid once for 15 minutes, at most once a minute per address. |
-| `POST /v1/auth/email/verify` | `{"token"}` (the `lgn_…` from the link) | `200 {"sessionToken","expiresAt","host"}`. The session lasts 30 days. |
+| `POST /v1/auth/email/verify` | `{"token"}` (the `lgn_…` from the link) | `200 {"sessionToken","expiresAt","host"}`. The session lasts 30 days. `host.name` is left out if the host hasn't set one yet: ask for it, then `PATCH /v1/auth/me`. |
 
 ## Host
 | Endpoint | Body | Response |
 |---|---|---|
-| `GET /v1/auth/me` | | `200 {"host":{"hostId","email","name","provider"}}`. Call it after Google sign-in to save the profile. |
+| `GET /v1/auth/me` | | `200 {"host":{"hostId","email","name"?,"provider"}}`. Call it after Google sign-in to save the profile. `name` is the one guests see; Google's name fills it in at first. If it's missing, ask the host for one. |
+| `PATCH /v1/auth/me` | `{"name"}` (up to 100 characters) | `200 {"host"}`. Sets the name guests see ("hosted by …"). A later Google sign-in doesn't replace it. |
 | `POST /v1/auth/signout` | | `204`. Ends an email session (Google tokens just expire). |
 | `GET /v1/events` | | `200 {"events":[…]}`, newest first |
 | `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "time"?: "HH:MM", "timeZone"?, "location"?, "virtual"?, "callUrl"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}`. `time` is 24-hour local time in `timeZone`, an IANA name like `America/New_York`; it needs a `date` and a `timeZone`, and a `timeZone` needs a `time`. `callUrl` must be an `http(s)` link. Invite and draw emails show the time and call link, and say "Online" for a virtual event with no `location`. |
@@ -68,14 +69,14 @@ Reveal and unlock need the names drawn (`409 NOT_ASSIGNED`). Links are signed fo
 ## Participant
 | Endpoint | Body | Response |
 |---|---|---|
-| `GET /v1/me` | | `200 {"event","me"}`. Marks them as joined. |
+| `GET /v1/me` | | `200 {"event","me","host":{"name"?}}`. Marks them as joined. `host` has only the host's name (never their email), and is `{}` if they haven't set one. |
 | `GET /v1/me/santee` | | `200 {"santee":{"name"},"wishlist":[…]}` |
 | `GET /v1/me/messages?with=santee\|santa` | | `200 {"messages":[{"messageId","from":"me"\|"them","body","sentAt"}]}`, oldest first. The santa is never named. |
 | `POST /v1/me/messages` | `{"with":"santee"\|"santa","body"}` (up to 2000 characters) | `201 {"message"}`. Emails the other person an alert without the message text. |
 | `POST /v1/me/video/upload` | `{"contentType": "video/mp4"\|"video/quicktime"\|"video/webm", "size"}` (bytes, up to 1 GB) | `201 {"upload":{"url","fields","maxBytes","expiresAt"},"video"}`. POST `fields` then the file (last) as `multipart/form-data` to `url` within 15 minutes. Replaces the santa's video for their santee once converted. |
 | `GET /v1/me/video` | | `200 {"video":{"status","error"?,"durationSec"?,"url"?,"updatedAt"}}`: the santa's own video. `status` is the latest upload's (`uploading`, `processing`, `ready`, `failed`); `url` is the MP4 that plays now, which may be an earlier upload's. `404` if none. |
-| `GET /v1/me/video/received` | | `200 {"video":{"url","durationSec"}}` once the host has unlocked the videos. Before that, or with no video, `404 NOT_FOUND`. |
-| `GET /v1/me/pairs` | | Once the host has unlocked the videos, the same as the host's `GET …/pairs`: every pair, with play and download links. `404 NOT_FOUND` before. |
+| `GET /v1/me/video/received` | | `200 {"video":{"url","downloadUrl","durationSec"}}` once the host has unlocked the videos. Before that, or with no video, `404 NOT_FOUND`. |
+| `GET /v1/me/pairs` | | Once the host has unlocked the videos, the same as the host's `GET …/pairs`: every pair, with play and download links. Each pair also has `"mine"` (this guest is the santa) and `"forMe"` (this guest is the santee), matched by ID, so guests with the same name aren't mixed up. `404 NOT_FOUND` before. |
 
 Videos are a surprise: before the unlock, a guest sees only the video they made and gets no hint of one made for them. The only video email before the unlock goes to the santa, when their upload fails. See ARCHITECTURE.md, Decision 4.
 

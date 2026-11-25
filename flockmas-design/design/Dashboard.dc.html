@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Host dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-stats>*{flex:1 1 170px}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+</style>
+</helmet>
+<div class="{{t.paper}}" style="position: relative; min-height: 100vh; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif">
+<header style="border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<a href="Landing.dc.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: {{t.ink}}"><svg width="38" height="38" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas home"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Flockmas</span></a>
+<div style="display: flex; align-items: center; gap: 16px"><a href="Events.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 800; color: {{t.ink}}">My events</a><span aria-label="Signed in as Priya Shah" style="width: 40px; height: 40px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; font: 600 16px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">PS</span></div>
+</div>
+</header>
+<div style="position: relative; max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; display: flex; flex-direction: column; gap: 24px">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: calc(100% - 70px); top: 30px; transform: rotate(-8deg); opacity: .55; pointer-events: none"><path d="M12 4l1.8 5.4 5.7.1-4.6 3.4 1.7 5.5L12 15l-4.6 3.4 1.7-5.5-4.6-3.4 5.7-.1z"></path></svg>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 28px; line-height: 1; color: {{t.primaryText}}">you're hosting</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: clamp(32px, 5vw, 44px); line-height: 1.05">Studio Flockmas 2026</h1>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: {{t.surface2}}; font-size: 14px; font-weight: 800"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>Fri, Dec 18 · 6:30 PM</span><span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: {{t.surface2}}; font-size: 14px; font-weight: 800"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>In person · Room 4B</span><span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: {{t.surface2}}; font-size: 14px; font-weight: 800"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle></svg>Up to $25</span></div>
+</div>
+<sc-if value="{{notDrawn}}" hint-placeholder-val="{{ true }}"><a href="CreateEvent.dc.html" style="min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>Edit event</a></sc-if>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><span style="min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; background: {{t.pineSoft}}; color: {{t.pine}}; font-weight: 800"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>Names drawn Nov 13</span></sc-if>
+</div>
+<sc-if value="{{hasNotice}}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-radius: 16px; background: {{t.pineSoft}}; color: {{t.pine}}; font-size: 15px; font-weight: 800"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4z"></path><path d="M4 7l8 6 8-6"></path></svg>{{notice}}</p></sc-if>
+<div class="fm-stats" style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">{{stats.total}}</span><span style="font-size: 14px; font-weight: 700; color: {{t.muted}}">in the flock</span></div>
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">{{stats.opened}}</span><span style="font-size: 14px; font-weight: 700; color: {{t.muted}}">opened their link</span></div>
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">{{stats.waiting}}</span><span style="font-size: 14px; font-weight: 700; color: {{t.muted}}">haven't opened yet</span></div>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">{{stats.videosLabel}}</span><span style="font-size: 14px; font-weight: 700; color: {{t.muted}}">santees have a video</span></div></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="ppl" style="flex: 999 1 560px; min-width: 0; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<h2 id="ppl" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px">The flock · {{stats.total}}</h2>
+<button type="button" onClick="{{openAdd}}" style="min-height: 44px; padding: 0 4px; display: inline-flex; align-items: center; gap: 6px; font: 800 16px Nunito, sans-serif; color: {{t.primaryText}}; background: none; border: none; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add person</button>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: {{t.muted}}">Resending an invite emails a fresh link. Their old link stops working.</p>
+<ol aria-label="Participants" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{people}}" as="p" hint-placeholder-count="6">
+<li style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px dashed {{t.line}}">
+<span aria-hidden="true" style="width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; background: {{p.avBg}}; color: {{p.avFg}}; font: 600 15px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">{{p.initials}}</span>
+<div style="flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 800; font-size: 16px">{{p.name}}<sc-if value="{{p.isYou}}" hint-placeholder-val="{{ false }}"><span style="font-weight: 700; color: {{t.muted}}"> (you)</span></sc-if></span>
+<span style="font-size: 14px; color: {{t.muted}}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{p.email}}</span>
+</div>
+<span style="min-width: 108px; padding: 5px 10px; border-radius: 999px; background: {{p.chipBg}}; color: {{p.chipFg}}; font-size: 13px; font-weight: 800; text-align: center">{{p.status}}</span>
+<button type="button" onClick="{{p.resend}}" aria-label="Resend {{p.name}}'s invite" style="min-height: 44px; min-width: 120px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 800 14px Nunito, sans-serif; color: {{t.ink}}; background: {{p.resendBg}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.btnR2}}; cursor: pointer">{{p.resendLabel}}</button>
+<button type="button" onClick="{{p.remove}}" aria-label="Remove {{p.name}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: {{t.muted}}; background: none; border: none; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button>
+</li>
+</sc-for>
+</ol>
+</section>
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{notDrawn}}" hint-placeholder-val="{{ true }}"><div style="background: {{t.night}}; color: #F5EADB; border: 2px solid {{t.nightBorder}}; border-radius: {{t.cardR}}; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; position: relative; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: 12%; top: 10%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .7"></div>
+<div aria-hidden="true" style="position: absolute; left: 84%; top: 16%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .7"></div>
+<svg width="150" height="136" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon napping on a gift, waiting for the draw"><rect x="14" y="50" width="56" height="26" rx="3" fill="#A3202A"></rect><rect x="38" y="50" width="8" height="26" fill="#D69A2D"></rect><rect x="10" y="43" width="64" height="9" rx="2" fill="#C23A44"></rect><rect x="38" y="43" width="8" height="9" fill="#D69A2D"></rect><path d="M23 34 L14 30 L16 39 Z" fill="#FFFFFF"></path><ellipse cx="40" cy="35" rx="18" ry="9" fill="#FFFFFF"></ellipse><path d="M28 33 Q38 27 48 34 Q38 39 28 33 Z" fill="#DCE7F2"></path><circle cx="55" cy="29" r="8.5" fill="#FFFFFF"></circle><path d="M62.5 29 L68 31 L62.5 33 Z" fill="#D69A2D"></path><path d="M54 29 Q56.5 31 59 29"></path><g transform="translate(55 29) scale(0.85) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M47 34 Q55 38 62 33 L62 36 Q55 41 47 37 Z" fill="#A3202A"></path><text x="72" y="18" font-family="Caveat, cursive" font-size="12" font-weight="700" fill="#6B5A4A" stroke="none">z</text><text x="80" y="10" font-family="Caveat, cursive" font-size="9" font-weight="700" fill="#6B5A4A" stroke="none">z</text></svg>
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px">Ready to draw names?</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #DCE2EE">{{stats.opened}} of {{stats.total}} have opened their link. You can draw any time, and still add or remove people after.</p>
+<button type="button" onClick="{{openDraw}}" style="width: 100%; min-height: 58px; font: 600 20px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">Draw names</button>
+<p style="margin: 0; font-size: 14px; color: #DCE2EE">Needs at least 3 people.</p>
+</div></sc-if>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><div style="background: {{t.night}}; color: #F5EADB; border: 2px solid {{t.nightBorder}}; border-radius: {{t.cardR}}; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 28px; line-height: 1; color: #F8E8C6">party time, Dec 18</span>
+<h2 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px">Pairs stay hidden until the reveal</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #DCE2EE">Even from you. At the party, reveal who had whom one pair at a time, each with its video. Then unlock the videos for everyone.</p>
+<a href="Party.dc.html" style="width: 100%; box-sizing: border-box; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font: 600 19px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg>Start the party reveal</a>
+<a href="PartyUnlock.dc.html" style="width: 100%; box-sizing: border-box; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font: 600 17px Fredoka, sans-serif; color: #2A1E16; background: #FFFDF8; border: 2px solid #2A1E16; border-radius: {{t.btnR2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 7.7-1.5"></path></svg>Skip to unlocking videos</a>
+</div></sc-if>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><section aria-labelledby="vids" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+<h2 id="vids" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Videos by santee</h2>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: {{t.muted}}">Who has a video waiting for them. No santa names or links, so you can't watch ahead.</p>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{videos}}" as="v" hint-placeholder-count="5">
+<li style="display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px dashed {{t.line}}; font-size: 15px"><span style="font-weight: 700">{{v.santee}}</span><span style="padding: 3px 10px; border-radius: 999px; background: {{v.bg}}; color: {{v.fg}}; font-size: 13px; font-weight: 800">{{v.label}}</span></li>
+</sc-for>
+</ul>
+</section></sc-if>
+</aside>
+</div>
+</div>
+
+<sc-if value="{{dDraw}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(18,12,10,.6); display: flex; justify-content: center; align-items: flex-start; padding: 120px 16px 16px; z-index: 10">
+<div role="dialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-d" style="width: 100%; max-width: 480px; background: {{t.bg}}; color: {{t.ink}}; border: 2px solid {{t.ink}}; border-radius: {{t.cardR}}; box-shadow: 6px 6px 0 {{t.ink}}; padding: 26px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<svg width="96" height="78" viewBox="0 0 88 72" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon holding a gift tag"><g transform="translate(2 8)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g><path d="M62 35 Q66 41 69 45"></path><path d="M64 45 L80 45 L85 51.5 L80 58 L64 58 Z" fill="#FFFDF8"></path><circle cx="80" cy="51.5" r="1.3"></circle><text x="66" y="54" font-family="Caveat, cursive" font-size="7" font-weight="700" fill="#A3202A" stroke="none">To: you</text></svg>
+<h2 id="dlg-t" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px; line-height: 1.15">Draw names for Studio Flockmas?</h2>
+</div>
+<ul id="dlg-d" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.45">
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.pine}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg><span>Each of the {{stats.total}} people gets one Secret Santee, and everyone is emailed theirs.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16 14a5 5 0 0 1 6 5"></path></svg><span>You can still add or remove people. Only the pairs next to them change.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>You won't see who got whom until you reveal the pairs at the party.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><span><strong>You can't redo the whole draw.</strong> Names are drawn once.</span></li>
+</ul>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end">
+<button type="button" onClick="{{closeDialog}}" style="min-height: 52px; padding: 0 22px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Not yet</button>
+<button type="button" onClick="{{confirmDraw}}" disabled="{{busy}}" style="min-height: 52px; padding: 0 24px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">{{drawLabel}}</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{dAdd}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(18,12,10,.6); display: flex; justify-content: center; align-items: flex-start; padding: 120px 16px 16px; z-index: 10">
+<div role="dialog" aria-modal="true" aria-labelledby="add-t" style="width: 100%; max-width: 480px; background: {{t.bg}}; color: {{t.ink}}; border: 2px solid {{t.ink}}; border-radius: {{t.cardR}}; box-shadow: 6px 6px 0 {{t.ink}}; padding: 26px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="add-t" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px; line-height: 1.15">Add someone to the flock</h2>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="add-n" style="font-size: 15px; font-weight: 800">Name</label><input id="add-n" type="text" value="Hana Ito" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="add-e" style="font-size: 15px; font-weight: 800">Email</label><input id="add-e" type="email" value="hana@example.com" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: {{t.goldSoft}}; color: {{t.goldInk}}; font-size: 15px; line-height: 1.45"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><path d="M7 7h12l-3-3M17 17H5l3 3"></path></svg><span><strong>Names are already drawn.</strong> Hana slots in between one random Secret Santa and their santee. That Santa now shops for Hana, and Hana gets their old santee. Both are emailed, and Hana gets her link right away.</span></p></sc-if>
+<sc-if value="{{notDrawn}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 15px; line-height: 1.45; color: {{t.muted}}">Hana gets her invite link by email. Up to 99 people per event.</p></sc-if>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end">
+<button type="button" onClick="{{closeDialog}}" style="min-height: 52px; padding: 0 22px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Cancel</button>
+<button type="button" onClick="{{confirmAdd}}" disabled="{{busy}}" style="min-height: 52px; padding: 0 24px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">{{addLabel}}</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{dRemove}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(18,12,10,.6); display: flex; justify-content: center; align-items: flex-start; padding: 120px 16px 16px; z-index: 10">
+<div role="alertdialog" aria-modal="true" aria-labelledby="rm-t" aria-describedby="rm-d" style="width: 100%; max-width: 480px; background: {{t.bg}}; color: {{t.ink}}; border: 2px solid {{t.ink}}; border-radius: {{t.cardR}}; box-shadow: 6px 6px 0 {{t.ink}}; padding: 26px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="rm-t" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 26px; line-height: 1.15">Remove {{rmName}}?</h2>
+<sc-if value="{{drawn}}" hint-placeholder-val="{{ false }}"><ul id="rm-d" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.45">
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M7 7h12l-3-3M17 17H5l3 3"></path></svg><span>{{rmName}}'s Secret Santa takes over {{rmName}}'s santee, and gets an email saying so.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg><span>That new pair starts with no notes and no video.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{rmName}}'s link stops working.</span></li>
+</ul></sc-if>
+<sc-if value="{{notDrawn}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 16px; line-height: 1.45">{{rmName}} leaves the event and their link stops working.</p></sc-if>
+<p style="margin: 0; font-size: 14px; color: {{t.muted}}">An event needs at least 3 people.</p>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end">
+<button type="button" onClick="{{closeDialog}}" style="min-height: 52px; padding: 0 22px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Keep {{rmName}}</button>
+<button type="button" onClick="{{confirmRemove}}" disabled="{{busy}}" style="min-height: 52px; padding: 0 24px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">{{removeLabel}}</button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"drawn":{"editor":"boolean","default":false,"section":"State"},"dialog":{"editor":"enum","options":["none","draw","add","remove"],"default":"none","section":"State"},"dialogOpen":{"editor":null,"default":false},"$preview":{"width":1280,"height":1500}}'>
+class Component extends DCLogic {
+componentWillUnmount() { if (this._to) clearTimeout(this._to); }
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const st = this.state || {};
+const drawn = st.drawn ?? (this.props.drawn ?? false);
+const dialog = st.dialog || ((this.props.dialogOpen ?? false) ? 'draw' : (this.props.dialog || 'none'));
+const busy = st.busy ?? false;
+const gone = st.gone || [];
+const added = st.added ?? false;
+const raw = [
+['Priya Shah','priya@example.com',true,true],['Maya Chen','maya@example.com',true],['Jordan Lee','jordan@example.com',true],['Sam Rivera','sam@example.com',true],
+['Alex Kim','alex@example.com',false],['Chris Park','chris@example.com',true],['Dana Wu','dana@example.com',false],['Eli Brooks','eli@example.com',true],
+['Fatima Noor','fatima@example.com',true],['Gabe Ortiz','gabe@example.com',false]].concat(added ? [['Hana Ito','hana@example.com',false]] : []).filter((r) => gone.indexOf(r[0]) < 0);
+const avs = [[t.goldSoft, t.goldText], [t.pineSoft, t.pine], [t.primarySoft, t.primaryText]];
+const sent = st.sent;
+const rmName = (st.rm || 'Dana Wu').split(' ')[0];
+const people = raw.map((r, i) => ({
+name: r[0], email: r[1], isYou: !!r[3],
+initials: r[0].split(' ').map((w) => w[0]).join(''),
+avBg: avs[i % 3][0], avFg: avs[i % 3][1],
+status: r[2] ? 'Opened link' : 'Invited', chipBg: r[2] ? t.pineSoft : t.surface2, chipFg: r[2] ? t.pine : t.muted,
+resendLabel: sent === r[0] ? 'Sent!' : 'Resend invite', resendBg: sent === r[0] ? t.pineSoft : t.surface,
+resend: () => this.setState({ sent: r[0], notice: 'New link emailed to ' + r[0].split(' ')[0] + '. Their old link no longer works.' }),
+remove: () => this.setState({ dialog: 'remove', rm: r[0] })
+}));
+const vs = [['Priya Shah','ready','1:12'],['Maya Chen','processing'],['Jordan Lee','ready','0:42'],['Sam Rivera','none'],['Alex Kim','ready','1:58'],['Chris Park','none'],['Dana Wu','ready','0:51'],['Eli Brooks','none'],['Fatima Noor','ready','1:30'],['Gabe Ortiz','none']].filter((v) => gone.indexOf(v[0]) < 0);
+const videos = vs.map((v) => ({ santee: v[0],
+label: v[1] === 'ready' ? 'Ready · ' + v[2] : (v[1] === 'processing' ? 'Converting…' : 'No video yet'),
+bg: v[1] === 'ready' ? t.pineSoft : (v[1] === 'processing' ? t.goldSoft : t.surface2),
+fg: v[1] === 'ready' ? t.pine : (v[1] === 'processing' ? t.goldText : t.muted) }));
+const ready = vs.filter((v) => v[1] === 'ready').length;
+const opened = raw.filter((r) => r[2]).length;
+const stats = { total: raw.length, opened: opened, waiting: raw.length - opened, videosLabel: ready + ' of ' + vs.length };
+const finish = (patch) => { this.setState({ busy: true }); this._to = setTimeout(() => this.setState(Object.assign({ busy: false, dialog: 'none' }, patch)), 800); };
+return { t: t, people: people, videos: videos, stats: stats, drawn: drawn, notDrawn: !drawn,
+dDraw: dialog === 'draw', dAdd: dialog === 'add', dRemove: dialog === 'remove', busy: busy, rmName: rmName,
+notice: st.notice || '', hasNotice: !!st.notice,
+drawLabel: busy ? 'Drawing…' : 'Yes, draw names', addLabel: busy ? 'Adding…' : (drawn ? 'Add and email 2 people' : 'Add and invite'), removeLabel: busy ? 'Removing…' : 'Remove ' + rmName,
+openDraw: () => this.setState({ dialog: 'draw' }),
+openAdd: () => this.setState({ dialog: 'add' }),
+closeDialog: () => this.setState({ dialog: 'none' }),
+confirmDraw: () => finish({ drawn: true, notice: 'Names drawn. Everyone has been emailed their santee.' }),
+confirmAdd: () => finish({ added: true, notice: drawn ? 'Hana is in. Her new Secret Santa and Hana herself have been emailed.' : 'Hana is in. Her invite is on its way.' }),
+confirmRemove: () => finish({ gone: gone.concat([st.rm || 'Dana Wu']), notice: drawn ? rmName + ' was removed. Their Secret Santa has been emailed a new santee.' : rmName + ' was removed.' }) };
+}
+}
+</script>
+</body>
+</html>

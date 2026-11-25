@@ -30,6 +30,8 @@ type pairVideo struct {
 }
 
 type pair struct {
+	santaID, santeeID string
+
 	SantaName  string `json:"santaName"`
 	SanteeName string `json:"santeeName"`
 	// Video is null when the santa has no video that plays.
@@ -64,15 +66,14 @@ func (s *Server) pairs(ctx context.Context, eventID string, santas []string, wit
 		if !ok || !ok2 {
 			continue
 		}
-		pr := pair{SantaName: santa.Name, SanteeName: santee.Name}
+		pr := pair{santaID: santa.ID, santeeID: santee.ID, SantaName: santa.Name, SanteeName: santee.Name}
 		if v, ok := videos[[2]string{santa.ID, santee.ID}]; ok && v.Playable() {
 			pv := &pairVideo{DurationSec: v.DurationSec}
 			if pv.URL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
 				return nil, err
 			}
 			if withDownload {
-				name := "Secret Santa video from " + santa.Name + " to " + santee.Name + ".mp4"
-				if pv.DownloadURL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, name, expires); err != nil {
+				if pv.DownloadURL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, downloadName(santa.Name, santee.Name), expires); err != nil {
 					return nil, err
 				}
 			}
@@ -81,6 +82,11 @@ func (s *Server) pairs(ctx context.Context, eventID string, santas []string, wit
 		out = append(out, pr)
 	}
 	return out, nil
+}
+
+// downloadName is the filename a downloaded video saves as.
+func downloadName(santa, santee string) string {
+	return "Secret Santa video from " + santa + " to " + santee + ".mp4"
 }
 
 // drawnEvent loads the host's event and checks the names have been drawn.
@@ -220,29 +226,41 @@ func unlockJob(eventID, participantID string) jobs.Job {
 }
 
 // allPairs is every pair with its video, sorted by santa, once unlocked.
-func (s *Server) allPairs(ctx context.Context, ev models.Event) (Response, error) {
+func (s *Server) allPairs(ctx context.Context, ev models.Event) ([]pair, error) {
 	if !unlocked(ev) {
-		return Response{}, errNotUnlocked
+		return nil, errNotUnlocked
 	}
 	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {
-		return Response{}, err
+		return nil, err
 	}
 	sort.Slice(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
 	santas := make([]string, len(ps))
 	for i, p := range ps {
 		santas[i] = p.ID
 	}
-	out, err := s.pairs(ctx, ev.ID, santas, true)
-	if err != nil {
-		return Response{}, err
-	}
-	return jsonResponse(http.StatusOK, map[string]any{"pairs": out, "videosUnlockedAt": ev.VideosUnlockedAt}), nil
+	return s.pairs(ctx, ev.ID, santas, true)
+}
+
+// guestPair marks the guest's own pairs by ID, so two guests with the same
+// name can't be mixed up.
+type guestPair struct {
+	pair
+	Mine  bool `json:"mine"`  // the guest is the santa
+	ForMe bool `json:"forMe"` // the guest is the santee
 }
 
 // listMyEventPairs is for guests: a plain 404 until the host unlocks the videos.
 func listMyEventPairs(s *Server, ctx context.Context, c *call) (Response, error) {
-	return s.allPairs(ctx, c.event)
+	ps, err := s.allPairs(ctx, c.event)
+	if err != nil {
+		return Response{}, err
+	}
+	out := make([]guestPair, len(ps))
+	for i, p := range ps {
+		out[i] = guestPair{pair: p, Mine: p.santaID == c.me.ID, ForMe: p.santeeID == c.me.ID}
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"pairs": out, "videosUnlockedAt": c.event.VideosUnlockedAt}), nil
 }
 
 // listEventPairs is the host's view of the same list, for a host who isn't a guest.
@@ -251,5 +269,9 @@ func listEventPairs(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	return s.allPairs(ctx, ev)
+	ps, err := s.allPairs(ctx, ev)
+	if err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"pairs": ps, "videosUnlockedAt": ev.VideosUnlockedAt}), nil
 }
