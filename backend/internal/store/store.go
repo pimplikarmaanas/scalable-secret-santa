@@ -648,6 +648,45 @@ func (s *Store) StartVideoUpload(ctx context.Context, eventID string, v models.V
 	return err
 }
 
+// CancelVideoUpload forgets the upload in progress for this pair, so the
+// upload check and the transcoder both skip it (they match on the upload ID).
+// With an earlier MP4 the video goes back to ready, still playing that one;
+// without, the record is removed. Returns the cancelled upload's source key so
+// any part of it already in S3 can be deleted. ErrStaleVideo if the file has
+// already arrived (or there's no upload in progress); ErrNotFound with no video.
+func (s *Store) CancelVideoUpload(ctx context.Context, eventID, santaID, santeeID string) (sourceKey string, err error) {
+	v, err := s.GetVideo(ctx, eventID, santaID, santeeID)
+	if err != nil {
+		return "", err
+	}
+	if v.Status != models.VideoUploading {
+		return "", ErrStaleVideo
+	}
+	k := key(EventPK(eventID), VideoSK(santaID, santeeID))
+	cond := aws.String("uploadId = :id AND #status = :up")
+	names := map[string]string{"#status": "status"}
+	values := map[string]av{":id": str(v.UploadID), ":up": str(models.VideoUploading)}
+	if v.OutputKey == "" {
+		_, err = s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: s.table, Key: k, ConditionExpression: cond,
+			ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+		})
+	} else {
+		values[":ready"] = str(models.VideoReady)
+		values[":at"] = str(s.Now().UTC().Format(time.RFC3339))
+		names["#error"] = "error"
+		_, err = s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+			TableName: s.table, Key: k, ConditionExpression: cond,
+			UpdateExpression:         aws.String("SET #status = :ready, updatedAt = :at REMOVE uploadId, sourceKey, #error"),
+			ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+		})
+	}
+	if conditionFailed(err) {
+		return "", ErrStaleVideo // it arrived (or was replaced) just now
+	}
+	return v.SourceKey, err
+}
+
 func (s *Store) GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
 	var v models.Video
 	err := s.get(ctx, EventPK(eventID), VideoSK(santaID, santeeID), &v)

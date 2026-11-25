@@ -19,7 +19,7 @@ import { cn } from '../lib/cn';
 import { duration, eventDay, firstName, people, shortDate, whenLabel } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import type { CreatedState } from './CreateEvent';
-import { BackLink, DeleteEvent } from '../events/DeleteEvent';
+import { BackLink } from '../events/DeleteEvent';
 
 // Dashboard.dc.html (+ Confirm, Drawn, Add, Remove) and Additions C–E.
 
@@ -212,8 +212,6 @@ export default function Dashboard() {
           {drawn && <VideosBoard videos={videos.data} loading={videos.loading && !videos.data} />}
         </aside>
       </div>
-
-      <DeleteEvent event={event} look="link" />
 
       <DrawDialog open={dialog.kind === 'draw'} event={event} total={total} notInvited={notInvited}
         onClose={() => setDialog({ kind: 'none' })}

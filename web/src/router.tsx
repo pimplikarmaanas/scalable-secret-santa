@@ -3,13 +3,17 @@ import { createBrowserRouter } from 'react-router';
 import { RequireGuest } from './auth/guest';
 import { RequireHost } from './auth/host';
 import { Placeholder } from './pages/Placeholder';
+import { GuestAllVideos, HostAllVideos } from './pages/AllVideos';
 import CreateEvent from './pages/CreateEvent';
 import Dashboard from './pages/Dashboard';
 import EditEvent from './pages/EditEvent';
 import Events from './pages/Events';
 import GuestHome from './pages/GuestHome';
 import Join from './pages/Join';
+import Notes from './pages/Notes';
+import Party from './pages/Party';
 import Santee from './pages/Santee';
+import Video from './pages/Video';
 import Landing from './pages/Landing';
 import SignIn from './pages/SignIn';
 import SignInName from './pages/SignInName';
@@ -37,8 +41,8 @@ export const router = createBrowserRouter([
       { path: '/events/new', element: <CreateEvent /> },
       { path: '/events/:eventId', element: <Dashboard /> },
       { path: '/events/:eventId/edit', element: <EditEvent /> },
-      { path: '/events/:eventId/party', element: page('Party reveal', 'Party, PartyStart, PartyUnlock') },
-      { path: '/events/:eventId/videos', element: page('Every pair', 'Additions G') },
+      { path: '/events/:eventId/party', element: <Party /> },
+      { path: '/events/:eventId/videos', element: <HostAllVideos /> },
     ],
   },
 
@@ -49,9 +53,9 @@ export const router = createBrowserRouter([
     children: [
       { path: '/me', element: <GuestHome /> },
       { path: '/me/santee', element: <Santee /> },
-      { path: '/me/video', element: page('Video', 'Video, VideoReceive, VideoStates') },
-      { path: '/me/notes', element: page('Notes', 'Messages') },
-      { path: '/me/videos', element: page('Who had whom', 'AllVideos') },
+      { path: '/me/video', element: <Video /> },
+      { path: '/me/notes', element: <Notes /> },
+      { path: '/me/videos', element: <GuestAllVideos /> },
     ],
   },
 

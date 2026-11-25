@@ -105,7 +105,7 @@ export default function EditEvent() {
           </p>
         )}
       </form>
-      <DeleteEvent event={event} look="section" />
+      <DeleteEvent event={event} />
     </HostLayout>
   );
 }

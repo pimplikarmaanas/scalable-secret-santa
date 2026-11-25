@@ -19,10 +19,12 @@ const tabs: Array<{ to: string; label: string; icon: IconName; also?: string[] }
  * the section tabs pinned to the bottom. `tabs={false}` hides them, for
  * screens shown before the guest is in (expired link).
  */
-export function GuestLayout({ name, showTabs = true, className, children }: {
+export function GuestLayout({ name, showTabs = true, footer, className, children }: {
   /** The guest's name, for the avatar. */
   name?: string;
   showTabs?: boolean;
+  /** Pinned above the tabs, like the message box on Notes. */
+  footer?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -41,8 +43,11 @@ export function GuestLayout({ name, showTabs = true, className, children }: {
       <main className={cn('relative mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 px-4 pt-5 pb-6', className)}>
         {children}
       </main>
-      {showTabs && (
-        <nav aria-label="Sections" className="sticky bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+      {(showTabs || footer) && (
+        <div className="sticky bottom-0 z-10">
+          {footer && <div className="border-t border-line bg-surface">{footer}</div>}
+          {showTabs && (
+        <nav aria-label="Sections" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto grid h-[72px] max-w-[560px]" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
             {tabs.map((t) => {
               // Exact match, plus related pages (All videos counts as Video).
@@ -58,6 +63,8 @@ export function GuestLayout({ name, showTabs = true, className, children }: {
             })}
           </div>
         </nav>
+          )}
+        </div>
       )}
     </div>
   );

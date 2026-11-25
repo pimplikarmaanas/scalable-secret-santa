@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -101,6 +102,30 @@ func getMyVideo(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"video": v}), nil
+}
+
+// cancelVideoUpload is the page's Cancel during an upload. Without it the
+// server would wait 2 hours for the file and then email the santa that their
+// upload didn't finish.
+func cancelVideoUpload(s *Server, ctx context.Context, c *call) (Response, error) {
+	if c.me.SanteeID == "" {
+		return Response{}, errNotAssigned
+	}
+	source, err := s.Store.CancelVideoUpload(ctx, c.event.ID, c.me.ID, c.me.SanteeID)
+	if errors.Is(err, store.ErrStaleVideo) {
+		return Response{}, apiErr(http.StatusConflict, "CONFLICT", "the upload already arrived, so it can't be cancelled")
+	}
+	if err != nil {
+		return Response{}, err
+	}
+	// Whatever part of the file reached S3. The transcoder would also drop it
+	// if it arrives later, so a failure here is only logged.
+	if source != "" && s.Videos != nil {
+		if err := s.Videos.DeleteObjects(ctx, []string{source}); err != nil {
+			s.Log.WarnContext(ctx, "could not delete a cancelled upload", "key", source, "error", err)
+		}
+	}
+	return noContent(), nil
 }
 
 // getReceivedVideo is the video from the santee's santa. Until the host

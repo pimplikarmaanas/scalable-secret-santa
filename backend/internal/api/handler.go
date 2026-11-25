@@ -104,6 +104,7 @@ var routes = []route{
 	{http.MethodGet, "/v1/me/messages", guest, listMessages},
 	{http.MethodPost, "/v1/me/messages", guest, sendMessage},
 	{http.MethodPost, "/v1/me/video/upload", guest, startVideoUpload},
+	{http.MethodDelete, "/v1/me/video/upload", guest, cancelVideoUpload},
 	{http.MethodGet, "/v1/me/video", guest, getMyVideo},
 	{http.MethodGet, "/v1/me/video/received", guest, getReceivedVideo},
 	{http.MethodGet, "/v1/me/pairs", guest, listMyEventPairs},
