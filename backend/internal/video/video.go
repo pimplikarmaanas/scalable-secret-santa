@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/cloudfront/sign"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 )
 
@@ -91,7 +92,13 @@ type SSMClient interface {
 	GetParameter(context.Context, *ssm.GetParameterInput, ...func(*ssm.Options)) (*ssm.GetParameterOutput, error)
 }
 
+// S3Deleter is the one S3 call the API makes directly: deleting an event's videos.
+type S3Deleter interface {
+	DeleteObjects(context.Context, *s3.DeleteObjectsInput, ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error)
+}
+
 type Service struct {
+	S3        S3Deleter
 	Presign   *s3.PresignClient
 	Bucket    string
 	CDNDomain string // e.g. d123.cloudfront.net
@@ -128,6 +135,30 @@ func (s *Service) PresignUpload(ctx context.Context, key, contentType string) (U
 		URL: req.URL, Fields: fields, MaxBytes: MaxUploadBytes,
 		ExpiresAt: s.Now().UTC().Add(UploadExpiry).Format(time.RFC3339),
 	}, nil
+}
+
+// DeleteObjects deletes these keys from the video bucket (1,000 per request,
+// S3's limit). Keys that don't exist count as deleted.
+func (s *Service) DeleteObjects(ctx context.Context, keys []string) error {
+	for start := 0; start < len(keys); start += 1000 {
+		batch := keys[start:min(start+1000, len(keys))]
+		ids := make([]types.ObjectIdentifier, len(batch))
+		for i, k := range batch {
+			ids[i] = types.ObjectIdentifier{Key: aws.String(k)}
+		}
+		out, err := s.S3.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+			Bucket: aws.String(s.Bucket),
+			Delete: &types.Delete{Objects: ids, Quiet: aws.Bool(true)},
+		})
+		if err != nil {
+			return err
+		}
+		if len(out.Errors) > 0 {
+			e := out.Errors[0]
+			return fmt.Errorf("delete %s: %s %s (%d failed)", aws.ToString(e.Key), aws.ToString(e.Code), aws.ToString(e.Message), len(out.Errors))
+		}
+	}
+	return nil
 }
 
 // PlaybackURL signs a CloudFront link to key that works until expires. With a

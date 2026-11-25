@@ -33,6 +33,7 @@ type Client interface {
 	DeleteItem(context.Context, *dynamodb.DeleteItemInput, ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error)
 	Query(context.Context, *dynamodb.QueryInput, ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
 	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+	BatchWriteItem(context.Context, *dynamodb.BatchWriteItemInput, ...func(*dynamodb.Options)) (*dynamodb.BatchWriteItemOutput, error)
 }
 
 type Store struct {
@@ -269,6 +270,84 @@ func (s *Store) ListEvents(ctx context.Context, hostID string) ([]models.Event, 
 		ScanIndexForward:          aws.Bool(false),
 	}, &evs)
 	return evs, err
+}
+
+// DeleteEvent removes an event and everything filed under it: participants,
+// their emails, messages, wishes and video records, plus each guest's invite
+// link. The links go first, so guests are locked out at once, and the event
+// itself goes last, so a failure part way leaves it listed for the host to
+// delete again. Video files in S3 are the caller's to delete.
+func (s *Store) DeleteEvent(ctx context.Context, eventID string) error {
+	var items []struct {
+		PK        string `dynamodbav:"PK"`
+		SK        string `dynamodbav:"SK"`
+		TokenHash string `dynamodbav:"tokenHash"`
+	}
+	err := s.queryAll(ctx, &dynamodb.QueryInput{
+		TableName:                 s.table,
+		KeyConditionExpression:    aws.String("PK = :pk"),
+		ExpressionAttributeValues: map[string]av{":pk": str(EventPK(eventID))},
+		ProjectionExpression:      aws.String("PK, SK, tokenHash"),
+		ConsistentRead:            aws.Bool(true),
+	}, &items)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return ErrNotFound
+	}
+	var links, rest []map[string]av
+	var meta map[string]av
+	for _, it := range items {
+		if strings.HasPrefix(it.SK, PrefixParticipant) && it.TokenHash != "" {
+			links = append(links, key(TokenPKForHash(it.TokenHash), SKToken))
+		}
+		if it.SK == SKMeta {
+			meta = key(it.PK, it.SK)
+		} else {
+			rest = append(rest, key(it.PK, it.SK))
+		}
+	}
+	for _, keys := range [][]map[string]av{links, rest} {
+		if err := s.deleteKeys(ctx, keys); err != nil {
+			return err
+		}
+	}
+	if meta == nil {
+		return nil
+	}
+	return s.deleteKeys(ctx, []map[string]av{meta})
+}
+
+// deleteKeys deletes items 25 at a time (BatchWriteItem's limit), retrying
+// any that DynamoDB hands back unprocessed.
+func (s *Store) deleteKeys(ctx context.Context, keys []map[string]av) error {
+	for start := 0; start < len(keys); start += 25 {
+		batch := keys[start:min(start+25, len(keys))]
+		reqs := make([]types.WriteRequest, len(batch))
+		for i, k := range batch {
+			reqs[i] = types.WriteRequest{DeleteRequest: &types.DeleteRequest{Key: k}}
+		}
+		pending := map[string][]types.WriteRequest{aws.ToString(s.table): reqs}
+		for attempt := 0; len(pending) > 0; attempt++ {
+			if attempt == 8 {
+				return errors.New("delete event: DynamoDB kept items unprocessed")
+			}
+			if attempt > 0 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Duration(50<<attempt) * time.Millisecond):
+				}
+			}
+			res, err := s.db.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{RequestItems: pending})
+			if err != nil {
+				return err
+			}
+			pending = res.UnprocessedItems
+		}
+	}
+	return nil
 }
 
 // --- participants ---

@@ -19,6 +19,7 @@ import { cn } from '../lib/cn';
 import { duration, eventDay, firstName, people, shortDate, whenLabel } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import type { CreatedState } from './CreateEvent';
+import { BackLink, DeleteEvent } from '../events/DeleteEvent';
 
 // Dashboard.dc.html (+ Confirm, Drawn, Add, Remove) and Additions C–E.
 
@@ -111,6 +112,7 @@ export default function Dashboard() {
   return (
     <HostLayout right={<HostNav />}>
       <Doodle name="star" size={28} rotate={-8} at={{ left: 'calc(100% - 70px)', top: 30 }} />
+      <BackLink to="/events">My events</BackLink>
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
@@ -210,6 +212,8 @@ export default function Dashboard() {
           {drawn && <VideosBoard videos={videos.data} loading={videos.loading && !videos.data} />}
         </aside>
       </div>
+
+      <DeleteEvent event={event} look="link" />
 
       <DrawDialog open={dialog.kind === 'draw'} event={event} total={total} notInvited={notInvited}
         onClose={() => setDialog({ kind: 'none' })}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,7 +14,15 @@ import (
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/video"
 )
 
-type fakeVideos struct{}
+// fakeVideos stands in for S3 and CloudFront. If deleted is set, it records deleted keys.
+type fakeVideos struct{ deleted *[]string }
+
+func (f fakeVideos) DeleteObjects(_ context.Context, keys []string) error {
+	if f.deleted != nil {
+		*f.deleted = append(*f.deleted, keys...)
+	}
+	return nil
+}
 
 func (fakeVideos) PresignUpload(_ context.Context, key, contentType string) (video.Upload, error) {
 	return video.Upload{URL: "https://bucket.s3.test/", Fields: map[string]string{"key": key, "Content-Type": contentType}}, nil
@@ -233,6 +242,59 @@ func TestRedrawHidesTheOldPairsVideo(t *testing.T) {
 		t.Fatalf("%d videos after the redraw, want 0", n)
 	}
 	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
+}
+
+func TestDeleteEventRemovesEverything(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	keep := newEvent(t, s) // another event of the same host, untouched
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	expect(t, do(t, s, "POST", "/v1/me/messages", tokens[santa], map[string]string{"with": "santee", "body": "hi"}), 201)
+	r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	source := field(t, r, "upload", "fields", "key")
+	markReady(t, st, eventID, santa, people[santa].SanteeID)
+	q.take()
+
+	// Not someone else's to delete.
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, "google.other.token", nil), 404)
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, hostToken, nil), 204)
+
+	// The video's files are deleted: the upload and the MP4.
+	v := strings.Join(deleted, " ")
+	if !strings.Contains(v, source) || !strings.Contains(v, "videos/"+eventID+"/") {
+		t.Errorf("deleted files %v, want the upload %s and its MP4", deleted, source)
+	}
+	// The event is gone for the host, and every guest link stops working.
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, hostToken, nil), 404)
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, hostToken, nil), 404)
+	r = expect(t, do(t, s, "GET", "/v1/events", hostToken, nil), 200)
+	if strings.Contains(r.raw, eventID) || !strings.Contains(r.raw, keep) {
+		t.Errorf("events after delete = %s", r.raw)
+	}
+	for _, tok := range tokens {
+		expect(t, do(t, s, "GET", "/v1/me", tok, nil), 401)
+	}
+	// Nothing is left under the event, and guests aren't emailed.
+	if _, err := st.GetParticipant(context.Background(), eventID, santa); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("participant after delete: %v", err)
+	}
+	if vs, err := st.ListVideos(context.Background(), eventID); err != nil || len(vs) != 0 {
+		t.Errorf("videos after delete = %v, %v", vs, err)
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("deleting queued %+v", js)
+	}
 }
 
 func TestReuploadKeepsTheOldVideoPlaying(t *testing.T) {

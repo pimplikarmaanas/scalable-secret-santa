@@ -89,3 +89,11 @@ export interface Upload {
   maxBytes: number;
   expiresAt: string;
 }
+
+/** GET /v1/me: the guest's own view of the event. */
+export interface GuestMe {
+  event: Event;
+  me: Participant;
+  /** Only the host's name, if they've set one. */
+  host: { name?: string };
+}

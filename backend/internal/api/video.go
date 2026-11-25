@@ -26,6 +26,8 @@ type VideoService interface {
 	PresignUpload(ctx context.Context, key, contentType string) (video.Upload, error)
 	// PlaybackURL signs a link to key. A downloadAs filename makes it a download.
 	PlaybackURL(ctx context.Context, key, downloadAs string, expires time.Time) (string, error)
+	// DeleteObjects deletes video files, for a deleted event.
+	DeleteObjects(ctx context.Context, keys []string) error
 }
 
 // unlocked is true once the host has unlocked the videos. Nothing unlocks by date.

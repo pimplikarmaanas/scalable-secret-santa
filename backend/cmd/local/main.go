@@ -166,6 +166,8 @@ func (localVideos) PresignUpload(_ context.Context, key, contentType string) (vi
 	}, nil
 }
 
+func (localVideos) DeleteObjects(context.Context, []string) error { return nil }
+
 func (localVideos) PlaybackURL(_ context.Context, key, downloadAs string, _ time.Time) (string, error) {
 	u := "http://localhost/no-cloudfront-locally/" + key
 	if downloadAs != "" {

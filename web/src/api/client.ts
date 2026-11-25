@@ -34,6 +34,8 @@ export type Who = 'host' | 'guest' | 'public';
 
 /** Fired when a host request comes back 401 and the saved session is dropped. */
 export const HOST_SIGNED_OUT = 'flockmas:host-signed-out';
+/** Fired when a guest request comes back 401: their link was replaced or the guest removed. */
+export const GUEST_SIGNED_OUT = 'flockmas:guest-signed-out';
 
 export const tokens = {
   host: () => localStorage.getItem(HOST_KEY),
@@ -67,6 +69,10 @@ export async function api<T>(
       // the sign-in state send the host back to sign in.
       tokens.setHost(null);
       window.dispatchEvent(new Event(HOST_SIGNED_OUT));
+    }
+    if (res.status === 401 && who === 'guest' && token) {
+      tokens.setGuest(null);
+      window.dispatchEvent(new Event(GUEST_SIGNED_OUT));
     }
     const e = data?.error;
     throw new ApiError(res.status, e?.code ?? 'INTERNAL', e?.message ?? `Request failed (${res.status})`);

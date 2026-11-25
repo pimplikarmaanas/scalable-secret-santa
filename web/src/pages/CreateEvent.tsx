@@ -14,6 +14,7 @@ import { errorText, useToast } from '../components/Toast';
 import { checkDraft, draftToInput, emptyDraft, EventFields, type DraftErrors, type EventDraft } from '../events/EventFields';
 import { HostLayout } from '../layouts/HostLayout';
 import { HostNav } from '../layouts/HostNav';
+import { BackLink } from '../events/DeleteEvent';
 import { cn } from '../lib/cn';
 import { eventDay, firstName, people as peopleLabel, whenLabel } from '../lib/format';
 
@@ -153,6 +154,7 @@ export default function CreateEvent() {
     <HostLayout right={<HostNav />}>
       <Doodle name="holly" size={34} rotate={8} at={{ left: 'calc(100% - 80px)', top: 28 }} />
       <Doodle name="snowflake" size={20} rotate={-10} at={{ left: 'calc(100% - 130px)', top: 70 }} />
+      <BackLink to="/events">My events</BackLink>
       <PageHeading eyebrow="let's gather the flock">Create your event</PageHeading>
 
       <div className="flex flex-wrap items-start gap-7">

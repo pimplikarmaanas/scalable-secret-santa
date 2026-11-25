@@ -13,6 +13,7 @@ import { HostLayout } from '../layouts/HostLayout';
 import { HostNav } from '../layouts/HostNav';
 import { useAsync } from '../lib/useAsync';
 import type { SavedState } from './Dashboard';
+import { BackLink, DeleteEvent } from '../events/DeleteEvent';
 
 // Additions C: the event details, before or after the draw. People are
 // managed on the dashboard. Save sends the whole form as one PATCH, so each
@@ -84,6 +85,7 @@ export default function EditEvent() {
 
   return (
     <HostLayout right={<HostNav />} width="narrow">
+      <BackLink to={back}>{`Back to ${event.name}`}</BackLink>
       <PageHeading eyebrow="tweak the details">Edit {event.name}</PageHeading>
       {drawn && (
         <Notice tone="gold"><strong>Names are already drawn.</strong> Editing the details never changes who has whom, notes or videos.</Notice>
@@ -103,6 +105,7 @@ export default function EditEvent() {
           </p>
         )}
       </form>
+      <DeleteEvent event={event} look="section" />
     </HostLayout>
   );
 }
