@@ -214,36 +214,6 @@ func TestReceivedVideoNeedsAReadyVideo(t *testing.T) {
 	}
 }
 
-func TestRedrawHidesTheOldPairsVideo(t *testing.T) {
-	st := testStore(t)
-	s, q := newServer(st)
-	s.Videos = fakeVideos{}
-	eventID := newEvent(t, s)
-	addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dan")
-	tokens := inviteAll(t, s, q, eventID)
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	people := requireOneCircle(t, st, eventID, 4)
-
-	var santa string
-	for id := range people {
-		santa = id
-		break
-	}
-	santee := people[santa].SanteeID
-	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
-	markReady(t, st, eventID, santa, santee)
-	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 1 {
-		t.Fatalf("%d videos before the redraw, want 1", n)
-	}
-
-	// Removing the santee gives the santa someone new; the old video is for nobody here.
-	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+santee, hostToken, nil), 200)
-	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 0 {
-		t.Fatalf("%d videos after the redraw, want 0", n)
-	}
-	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
-}
-
 func TestCancellingAnUploadForgetsIt(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)

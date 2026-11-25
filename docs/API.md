@@ -25,7 +25,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | 404 | `NOT_FOUND` | No such route, event or participant |
 | 409 | `DUPLICATE_EMAIL` | That email is already in the event |
 | 409 | `EVENT_FULL` | The event has 99 participants |
-| 409 | `EVENT_LOCKED` | Names have already been drawn |
+| 409 | `EVENT_LOCKED` | Names have already been drawn (a second draw, or adding or removing someone after it) |
 | 409 | `NOT_ASSIGNED` | Names haven't been drawn yet |
 | 409 | `REVEAL_DONE` | Every pair has already been revealed |
 | 409 | `CONFLICT` | Someone else changed the event at the same moment. Try again. |
@@ -43,15 +43,15 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /v1/auth/me` | | `200 {"host":{"hostId","email","name"?,"provider"}}`. Call it after Google sign-in to save the profile. `name` is the one guests see; Google's name fills it in at first. If it's missing, ask the host for one. |
-| `PATCH /v1/auth/me` | `{"name"}` (up to 100 characters) | `200 {"host"}`. Sets the name guests see ("hosted by …"). A later Google sign-in doesn't replace it. |
+| `PATCH /v1/auth/me` | `{"name"}` (up to 100 characters) | `200 {"host"}`. Sets the name guests see ("hosted by …"). A later Google sign-in doesn't replace it. Also renames the host's own entry in each of their events (matched by email) where it still has the old name; a name chosen for one event stays. |
 | `POST /v1/auth/signout` | | `204`. Ends the session (a Google ID token sent directly just expires). |
 | `GET /v1/events` | | `200 {"events":[…]}`, newest first |
 | `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "time"?: "HH:MM", "timeZone"?, "location"?, "virtual"?, "callUrl"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}`. `time` is 24-hour local time in `timeZone`, an IANA name like `America/New_York`; it needs a `date` and a `timeZone`, and a `timeZone` needs a `time`. `callUrl` must be an `http(s)` link. Invite and draw emails show the time and call link, and say "Online" for a virtual event with no `location`. |
 | `GET /v1/events/{eventId}` | | `200 {"event","participants":[{"participantId","name","email","joined","invitedAt"}]}`. Never includes pairs. |
 | `PATCH /v1/events/{eventId}` | Any of the `POST /v1/events` fields | `200 {"event","emailsQueued"}`. Fields left out stay as they are; `""` clears one (except `name`). The result is checked as a whole, so clearing `date` under a `time` is `400`; clear all three together. Works before and after the draw and never changes pairs. If `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl` or `budget` actually changed, every participant already sent an invite gets `email.event_updated`. One PATCH sends at most one email per guest, so the host page should send the whole form in a single PATCH when the host presses Save, never a PATCH per field or as they type. Unchanged fields in that PATCH are fine: only real changes trigger the email. If the emails can't be queued the edit is still saved but it returns `500`. Invite links already sent keep their expiry. |
 | `DELETE /v1/events/{eventId}` | | `204`. Deletes the event for good: everyone in it, their links (which stop working at once), notes, pairs and video files. Guests aren't emailed. Emails already queued for it are dropped. Works before and after the draw. |
-| `POST /v1/events/{eventId}/participants` | `{"name","email"}` | `201 {"participant"}`. After the draw this is a redraw: one santa gets a new santee, and both they and the new person are emailed (`emailsQueued`). The new person also gets their invite link right away. |
-| `DELETE /v1/events/{eventId}/participants/{participantId}` | | `200 {"emailsQueued"}`. After the draw, the removed person's santa takes over their santee and is emailed. Can't go below 3. |
+| `POST /v1/events/{eventId}/participants` | `{"name","email"}` | `201 {"participant"}`. Doesn't email them; send their invite with `POST …/invites`. Before the draw only: after it, `409 EVENT_LOCKED` (the flock is fixed once names are drawn). |
+| `DELETE /v1/events/{eventId}/participants/{participantId}` | | `200 {"emailsQueued":0}`. Their link stops working. Before the draw only: after it, `409 EVENT_LOCKED`. |
 | `POST /v1/events/{eventId}/invites` | `{"participantIds"?: [...]}`, everyone if left out | `200 {"invited"}`. Each gets a new link to `https://flockmas.xyz/join?token=inv_…`, and their old link stops working. |
 | `POST /v1/events/{eventId}/assign` | | `200 {"event","emailsQueued"}`. Draws names once and emails everyone their santee. |
 | `GET /v1/events/{eventId}/videos` | | `200 {"videos":[{"santeeName","status","playable","durationSec"?}]}`: a status board of which santees have a video. No links and no santa names, so the host (often a guest too) can't watch ahead or work out pairs. `playable` is true when an MP4 is ready, even while a newer upload is in progress. |
@@ -90,8 +90,7 @@ The API never sends email itself. It queues jobs, and the worker Lambda sends th
 |---|---|---|
 | `email.signin` | the host | `POST /v1/auth/email/start` |
 | `email.invite` | each invited participant | `POST …/invites` |
-| `email.draw` | everyone; later, each person added after the draw | `POST …/assign`, add after the draw |
-| `email.redraw` | each santa whose santee changed | add or remove after the draw |
+| `email.draw` | everyone | `POST …/assign` |
 | `email.message_alert` | the other person in the thread | `POST /v1/me/messages` |
 | `email.video_failed` | the santa, never the santee | the file isn't a video, won't convert, takes too long to convert, or never finishes uploading |
 | `email.videos_unlocked` | every participant | `POST …/unlock`, the first time. Doesn't name any pairs. |

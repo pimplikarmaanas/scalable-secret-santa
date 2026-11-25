@@ -1,48 +1,45 @@
-import { lazy } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { RequireGuest } from './auth/guest';
 import { RequireHost } from './auth/host';
-import { Placeholder } from './pages/Placeholder';
-import { GuestAllVideos, HostAllVideos } from './pages/AllVideos';
-import CreateEvent from './pages/CreateEvent';
-import Dashboard from './pages/Dashboard';
-import EditEvent from './pages/EditEvent';
-import Events from './pages/Events';
-import GuestHome from './pages/GuestHome';
+import { Loading } from './components/Feedback';
 import Join from './pages/Join';
-import Notes from './pages/Notes';
-import Party from './pages/Party';
-import Santee from './pages/Santee';
-import Video from './pages/Video';
 import Landing from './pages/Landing';
-import SignIn from './pages/SignIn';
-import SignInName from './pages/SignInName';
+import RouteError from './pages/RouteError';
 
-// Dev only: every shared component on one page. Not in the production build.
-const Kit = import.meta.env.DEV ? lazy(() => import('./pages/Kit')) : null;
+// The landing page and /join (the invite link) load with the app; every other
+// page is its own file, fetched when first visited, so a guest's phone never
+// downloads the host's pages and the other way round.
+function page(load: () => Promise<{ default: ComponentType }>) {
+  const Page = lazy(load);
+  return (
+    <Suspense fallback={<Loading className="paper min-h-screen" />}>
+      <Page />
+    </Suspense>
+  );
+}
 
-// Every screen from flockmas-design/HANDOFF.md and design/Additions.html.
-// Placeholders are replaced as each screen is built.
-const page = (title: string, design: string) => <Placeholder title={title} design={design} />;
-
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{
+  // Any page that fails to load or render shows RouteError instead of the router's raw error.
+  errorElement: <RouteError />,
+  children: [
   { path: '/', element: <Landing /> },
 
   // Host
-  { path: '/signin', element: <SignIn /> },
+  { path: '/signin', element: page(() => import('./pages/SignIn')) },
   {
     element: <RequireHost allowNoName />,
-    children: [{ path: '/signin/name', element: <SignInName /> }],
+    children: [{ path: '/signin/name', element: page(() => import('./pages/SignInName')) }],
   },
   {
     element: <RequireHost />,
     children: [
-      { path: '/events', element: <Events /> },
-      { path: '/events/new', element: <CreateEvent /> },
-      { path: '/events/:eventId', element: <Dashboard /> },
-      { path: '/events/:eventId/edit', element: <EditEvent /> },
-      { path: '/events/:eventId/party', element: <Party /> },
-      { path: '/events/:eventId/videos', element: <HostAllVideos /> },
+      { path: '/events', element: page(() => import('./pages/Events')) },
+      { path: '/events/new', element: page(() => import('./pages/CreateEvent')) },
+      { path: '/events/:eventId', element: page(() => import('./pages/Dashboard')) },
+      { path: '/events/:eventId/edit', element: page(() => import('./pages/EditEvent')) },
+      { path: '/events/:eventId/party', element: page(() => import('./pages/Party')) },
+      { path: '/events/:eventId/videos', element: page(() => import('./pages/AllVideos').then((m) => ({ default: m.HostAllVideos }))) },
     ],
   },
 
@@ -51,14 +48,16 @@ export const router = createBrowserRouter([
   {
     element: <RequireGuest />,
     children: [
-      { path: '/me', element: <GuestHome /> },
-      { path: '/me/santee', element: <Santee /> },
-      { path: '/me/video', element: <Video /> },
-      { path: '/me/notes', element: <Notes /> },
-      { path: '/me/videos', element: <GuestAllVideos /> },
+      { path: '/me', element: page(() => import('./pages/GuestHome')) },
+      { path: '/me/santee', element: page(() => import('./pages/Santee')) },
+      { path: '/me/video', element: page(() => import('./pages/Video')) },
+      { path: '/me/notes', element: page(() => import('./pages/Notes')) },
+      { path: '/me/videos', element: page(() => import('./pages/AllVideos').then((m) => ({ default: m.GuestAllVideos }))) },
     ],
   },
 
-  ...(Kit ? [{ path: '/dev/kit', element: <Kit /> }] : []),
-  { path: '*', element: page('Not found', '—') },
-]);
+  // Dev only: every shared component on one page. Not in the production build.
+  ...(import.meta.env.DEV ? [{ path: '/dev/kit', element: page(() => import('./pages/Kit')) }] : []),
+  { path: '*', element: page(() => import('./pages/NotFound')) },
+  ],
+}]);

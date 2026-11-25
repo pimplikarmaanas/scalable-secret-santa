@@ -192,7 +192,7 @@ func listEventVideos(s *Server, ctx context.Context, c *call) (Response, error) 
 	for _, v := range vs {
 		santa, ok := byID[v.SantaID]
 		if !ok || santa.SanteeID != v.SanteeID {
-			continue // a redraw changed this pair; the video is no longer for anyone here
+			continue // not a current pair (pairs are fixed after the draw, so this is only a guard)
 		}
 		out = append(out, hostVideo{
 			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(), DurationSec: v.DurationSec,

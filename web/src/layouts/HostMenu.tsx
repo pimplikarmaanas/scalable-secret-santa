@@ -44,10 +44,10 @@ export function HostMenu() {
   return (
     <>
       <button type="button" onClick={() => { setName(host.name ?? ''); setError(''); setOpen(true); }}
-        aria-label={`Change your name, ${shown}`}
         className="flex min-h-11 items-center gap-2 rounded-full pr-1 text-ink">
         <Avatar name={shown} />
-        <span className="hidden text-[15px] font-extrabold sm:inline">{shown}</span>
+        <span className="sr-only sm:not-sr-only sm:text-[15px] sm:font-extrabold">{shown}</span>
+        <span className="sr-only">, change your name</span>
         <Icon name="pencil" size={16} className="text-muted" />
       </button>
       <Button variant="link" className="px-1" onClick={() => { navigate('/'); void signOut(); }}>Sign out</Button>

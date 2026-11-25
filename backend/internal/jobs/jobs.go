@@ -24,7 +24,6 @@ const (
 	SignIn       Type = "email.signin"        // Email, Link
 	Invite       Type = "email.invite"        // EventID, ParticipantID, Link
 	Draw         Type = "email.draw"          // EventID, ParticipantID
-	Redraw       Type = "email.redraw"        // EventID, ParticipantID
 	MessageAlert Type = "email.message_alert" // EventID, ParticipantID (recipient), From
 	// VideoFailed tells a santa their video upload didn't work.
 	VideoFailed Type = "email.video_failed" // EventID, ParticipantID (santa), UploadID
@@ -98,7 +97,7 @@ func (j Job) validate() error {
 		return need(j.Email, j.Link)
 	case Invite:
 		return need(j.EventID, j.ParticipantID, j.Link)
-	case Draw, Redraw, VideosUnlocked, EventUpdated:
+	case Draw, VideosUnlocked, EventUpdated:
 		return need(j.EventID, j.ParticipantID)
 	case MessageAlert:
 		if j.From != FromSanta && j.From != FromSantee {

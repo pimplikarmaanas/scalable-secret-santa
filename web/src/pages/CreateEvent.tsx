@@ -213,7 +213,7 @@ export default function CreateEvent() {
               onClick={() => void submit('draft')}>
               {progress?.mode === 'draft' ? progress.label : 'Save draft'}
             </Button>
-            <span className="text-[14px] text-muted">You can add or remove people any time, even after the draw.</span>
+            <span className="text-[14px] text-muted">You can add or remove people until names are drawn.</span>
           </div>
         </form>
 

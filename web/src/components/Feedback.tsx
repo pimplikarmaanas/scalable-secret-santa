@@ -82,9 +82,11 @@ export function Loading({ label = 'Loading…', className }: { label?: string; c
 }
 
 /** The dashed "nothing here yet" box, with optional art and an action. */
-export function EmptyState({ art, title, children, action, className }: {
+export function EmptyState({ art, title, children, action, className, level }: {
   art?: ReactNode;
   title: string;
+  /** When it's the whole page, its title is the page's heading. */
+  level?: 1 | 2;
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
@@ -92,9 +94,12 @@ export function EmptyState({ art, title, children, action, className }: {
   return (
     <div className={cn('flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-line px-3 py-5 text-center', className)}>
       {art}
-      <strong className="font-head text-[18px] font-semibold">{title}</strong>
+      {level === 1 ? <h1 className="m-0 font-head text-[22px] font-semibold">{title}</h1>
+        : level === 2 ? <h2 className="m-0 font-head text-[18px] font-semibold">{title}</h2>
+          : <strong className="font-head text-[18px] font-semibold">{title}</strong>}
       {children && <span className="max-w-[340px] text-[14px] leading-[1.45] text-muted">{children}</span>}
       {action}
     </div>
   );
 }
+

@@ -138,7 +138,7 @@ type Phase = 'wrapped' | 'opening' | 'revealed';
 
 /**
  * The wrapped gift, then the name. Unwrapping is remembered on this device
- * for this santee, so a redraw that changes the santee wraps it up again.
+ * for this santee.
  */
 function Santee({ name, event, participantId, hostFirst }: { name: string; event: Event; participantId: string; hostFirst?: string }) {
   const [phase, setPhase] = useState<Phase>(() => (isUnwrapped(event.eventId, participantId, name) ? 'revealed' : 'wrapped'));

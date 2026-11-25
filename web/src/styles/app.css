@@ -128,6 +128,9 @@
   a:hover { opacity: .85; }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   button:disabled { opacity: .4; cursor: default; }
+  /* A clear focus ring for keyboard users (not on mouse clicks), in the theme's red. */
+  :focus-visible { outline: 3px solid var(--fm-primary-text); outline-offset: 2px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
   /* The native <dialog> backdrop, matching the design's overlay. */
   dialog::backdrop { background: rgba(18, 12, 10, .6); }
 }
@@ -155,8 +158,13 @@
 }
 .fm-lid.open { transform: translate(34px, -96px) rotate(26deg); opacity: 0; }
 
-/* Doodles: muted ink, about half opacity, never in the way. */
-.fm-doodle { position: absolute; opacity: .55; pointer-events: none; }
+/* Doodles: muted ink, about half opacity, never in the way. They float and
+   sway gently (each on its own rhythm, set inline). */
+.fm-doodle { position: absolute; opacity: .55; pointer-events: none; animation: fm-float ease-in-out infinite; }
+@keyframes fm-float {
+  0%, 100% { transform: translateY(0) rotate(calc(var(--fm-rot, 0deg) - 12deg)) scale(.94); }
+  50% { transform: translateY(-4px) rotate(calc(var(--fm-rot, 0deg) + 12deg)) scale(1.06); }
+}
 
 /* The party's night sky (src/components/NightSky.tsx). */
 .fm-snow { animation: fm-fall linear infinite; will-change: transform; }
@@ -186,5 +194,6 @@
   .fm-snow { animation: none; transform: translateY(calc(var(--fm-still, 40) * 1vh)); }
   .fm-twinkle { animation: none; opacity: .5; }
   .fm-sparkle { animation: none; opacity: .75; }
+  .fm-doodle { animation: none; }
   .fm-lid { transition: none; }
 }

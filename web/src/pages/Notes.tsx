@@ -123,6 +123,7 @@ function Threads({ which, setWhich, santeeName, meName }: {
 
   return (
     <GuestLayout name={meName} footer={footer} className="gap-3.5 pt-4 pb-4">
+      <h1 className="sr-only">Notes</h1>
       <Tabs label="Which conversation" idPrefix="notes" value={which} onChange={setWhich}
         options={[{ value: 'santee', label: toLabel }, { value: 'santa', label: 'From my Santa' }]} />
 

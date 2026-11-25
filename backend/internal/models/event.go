@@ -39,7 +39,7 @@ type Event struct {
 	// UnlockEmailsQueued is set once the unlock emails are on the queue. If
 	// queuing failed, pressing unlock again tries again.
 	UnlockEmailsQueued bool `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`
-	// Version goes up on every draw or redraw, so two at once can't both win.
+	// Version goes up on the draw, so two draws at once can't both win.
 	Version int `json:"-" dynamodbav:"version"`
 }
 

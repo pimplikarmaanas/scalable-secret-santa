@@ -454,30 +454,22 @@ func (s *Store) RemoveParticipant(ctx context.Context, p models.Participant) err
 
 type Pair struct{ SanteeID, SantaID string }
 
-// DrawCommit saves a draw or redraw in one transaction. Event is the event
-// as it was read; the save fails with ErrConflict if its version changed since.
+// DrawCommit saves the draw in one transaction. Event is the event as it was
+// read; the save fails with ErrConflict if it changed since (someone joined or
+// left, or another draw got there first). Names are drawn once: after that
+// nobody can be added or removed, so the pairs never change.
 type DrawCommit struct {
 	Event      models.Event
-	Changed    map[string]Pair // existing participants whose santee or santa changed
-	Add        *models.Participant
-	Remove     *models.Participant
-	AssignedAt string // set on the first draw only
+	Pairs      map[string]Pair // every participant's santee and santa
+	AssignedAt string
 }
 
 func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 	ev := c.Event
-	set := "SET version = :next, #status = :assigned"
+	set := "SET version = :next, #status = :assigned, assignedAt = :at"
 	values := map[string]av{
 		":v": num(int64(ev.Version)), ":next": num(int64(ev.Version + 1)),
-		":from": str(ev.Status), ":assigned": str(models.StatusAssigned),
-	}
-	if c.AssignedAt != "" {
-		set += ", assignedAt = :at"
-		values[":at"] = str(c.AssignedAt)
-	}
-	if delta := boolInt(c.Add != nil) - boolInt(c.Remove != nil); delta != 0 {
-		set += ", participantCount = participantCount + :delta"
-		values[":delta"] = num(int64(delta))
+		":from": str(ev.Status), ":assigned": str(models.StatusAssigned), ":at": str(c.AssignedAt),
 	}
 	writes := []types.TransactWriteItem{{Update: &types.Update{
 		TableName:                 s.table,
@@ -488,7 +480,7 @@ func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 		ExpressionAttributeValues: values,
 	}}}
 
-	for pid, pair := range c.Changed {
+	for pid, pair := range c.Pairs {
 		writes = append(writes, types.TransactWriteItem{Update: &types.Update{
 			TableName:                 s.table,
 			Key:                       key(EventPK(ev.ID), ParticipantSK(pid)),
@@ -497,39 +489,15 @@ func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 			ExpressionAttributeValues: map[string]av{":santee": str(pair.SanteeID), ":santa": str(pair.SantaID)},
 		}})
 	}
-	emailGuard := -1
-	if c.Add != nil {
-		adds, err := s.participantWrites(*c.Add)
-		if err != nil {
-			return err
-		}
-		emailGuard = len(writes) + 1
-		writes = append(writes, adds...)
-	}
-	if c.Remove != nil {
-		writes = append(writes, s.participantDeletes(*c.Remove)...)
-	}
 	if len(writes) > 100 {
 		return fmt.Errorf("draw needs %d writes, over the 100-item transaction limit", len(writes))
 	}
 
 	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
-	failed := cancelReasons(err)
-	switch {
-	case failed == nil:
-		return err
-	case emailGuard >= 0 && failed[emailGuard]:
-		return ErrDuplicateEmail
-	default:
+	if cancelReasons(err) != nil {
 		return ErrConflict
 	}
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+	return err
 }
 
 // --- invite tokens ---
@@ -580,6 +548,33 @@ func (s *Store) LookupInvite(ctx context.Context, rawToken string) (eventID, par
 		return "", "", ErrNotFound
 	}
 	return tok.EventID, tok.ParticipantID, nil
+}
+
+// RenameParticipantByEmail renames whoever has this email in the event, but
+// only if their name is still `from`, so a name chosen for that one event
+// stays. Reports whether it renamed anyone.
+func (s *Store) RenameParticipantByEmail(ctx context.Context, eventID, email, from, to string) (bool, error) {
+	var ref struct {
+		ParticipantID string `dynamodbav:"participantId"`
+	}
+	if err := s.get(ctx, EventPK(eventID), EmailSK(email), &ref); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(ref.ParticipantID)),
+		UpdateExpression:          aws.String("SET #name = :to"),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND #name = :from"),
+		ExpressionAttributeNames:  map[string]string{"#name": "name"},
+		ExpressionAttributeValues: map[string]av{":to": str(to), ":from": str(from)},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Store) MarkJoined(ctx context.Context, eventID, participantID string) error {
@@ -693,8 +688,7 @@ func (s *Store) GetVideo(ctx context.Context, eventID, santaID, santeeID string)
 	return v, err
 }
 
-// ListVideos returns every video item in the event, including ones for pairs
-// that a redraw has since changed.
+// ListVideos returns every video item in the event.
 func (s *Store) ListVideos(ctx context.Context, eventID string) ([]models.Video, error) {
 	vs := []models.Video{}
 	err := s.queryPrefix(ctx, EventPK(eventID), PrefixVideo, &vs)

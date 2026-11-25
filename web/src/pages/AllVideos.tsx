@@ -67,7 +67,7 @@ export function HostAllVideos() {
   let body;
   if (data.error instanceof ApiError && data.error.code === 'NOT_FOUND') {
     body = (
-      <EmptyState className="bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} title="We couldn't find that event"
+      <EmptyState className="bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} level={1} title="We couldn't find that event"
         action={<ButtonLink to="/events" className="mt-2">Back to my events</ButtonLink>}>It may have been deleted.</EmptyState>
     );
   } else if (data.error !== undefined) {
@@ -95,7 +95,7 @@ export function HostAllVideos() {
           <ButtonLink to={`/events/${eventId}`} variant="secondary" size="sm" className="min-h-12">Back to dashboard</ButtonLink>
         </div>
         {pairs ? <PairList pairs={pairs} layout="grid" /> : (
-          <EmptyState className="bg-surface py-8" art={<PigeonNapping label="The pigeon napping on a gift" />} title="Not unlocked yet"
+          <EmptyState className="bg-surface py-8" art={<PigeonNapping label="The pigeon napping on a gift" />} level={2} title="Not unlocked yet"
             action={<ButtonLink to={`/events/${eventId}/party`} icon="gift" className="mt-2">Go to the party reveal</ButtonLink>}>
             Reveal the pairs at the party, then unlock the videos. Every pair shows up here after that.
           </EmptyState>
