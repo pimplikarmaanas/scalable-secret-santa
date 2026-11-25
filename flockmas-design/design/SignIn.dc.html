@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Host sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+@keyframes fm-spin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div class="{{t.paper}}" style="min-height: 100vh; display: flex; flex-direction: column; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif">
+<header style="border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+<a href="Landing.dc.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: {{t.ink}}"><svg width="38" height="38" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas home"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Flockmas</span></a>
+<a href="Landing.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 800">Back to home</a>
+</div>
+</header>
+<main style="flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px 72px">
+<div style="width: 100%; max-width: 460px; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; box-shadow: {{t.shadow}}; padding: 32px 28px; display: flex; flex-direction: column; gap: 18px">
+
+<sc-if value="{{sStart}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 28px; line-height: 1; color: {{t.primaryText}}">welcome back, host</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 34px; line-height: 1.1">Sign in to Flockmas</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: {{t.muted}}">Only hosts sign in. Guests join from the link in their invite email.</p>
+</div>
+<a href="Events.dc.html" style="min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; font: 600 18px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 12h5a5 5 0 1 1-1.5-3.6"></path></svg>Continue with Google</a>
+<div style="display: flex; align-items: center; gap: 12px; color: {{t.muted}}; font-size: 14px; font-weight: 800"><div style="flex: 1; height: 2px; background: {{t.line}}"></div>or use your email<div style="flex: 1; height: 2px; background: {{t.line}}"></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="si-email" style="font-size: 15px; font-weight: 800">Email</label><input id="si-email" type="email" autocomplete="email" value="priya@example.com" style="min-height: 52px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<button type="button" onClick="{{sendLink}}" style="min-height: 56px; font: 600 18px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">Email me a sign-in link</button>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: {{t.muted}}">No passwords. The link works once, for 15 minutes. Google and email reach the same account if the address matches.</p>
+</sc-if>
+
+<sc-if value="{{sSent}}" hint-placeholder-val="{{ false }}">
+<div style="align-self: center"><svg width="140" height="127" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon waiting by the mailbox"><rect x="42" y="68" width="8" height="12" fill="#6B5A4A"></rect><path d="M28 68 V52 Q28 40 46 40 Q64 40 64 52 V68 Z" fill="#2F5D3A"></path><path d="M36 57 H56" stroke="#FFFDF8"></path><rect x="64" y="46" width="2" height="14" fill="#2A1E16"></rect><rect x="66" y="46" width="9" height="5" fill="#A3202A"></rect><g transform="translate(30 4.6) scale(0.6)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><path d="M24 36 Q19 20 29 13 Q32 25 35 34 Z" fill="#DCE7F2"></path><path d="M17 14 l-4 -2 M16 20 l-5 0"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g></svg></div>
+<div style="display: flex; flex-direction: column; gap: 8px; text-align: center">
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 32px; line-height: 1.1">Check your inbox</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.5">If priya@example.com can sign in, a link is on its way. It works once, for 15 minutes.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: {{t.muted}}">Not there? Check spam, or ask for another in a minute.</p>
+</div>
+<button type="button" disabled="{{ true }}" style="min-height: 52px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}">Resend in 0:42</button>
+<button type="button" onClick="{{toStart}}" style="min-height: 44px; font: 800 15px Nunito, sans-serif; color: {{t.ink}}; background: none; border: none; text-decoration: underline; cursor: pointer">Use a different email</button>
+</sc-if>
+
+<sc-if value="{{sVerifying}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0; text-align: center">
+<span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 50%; border: 4px solid {{t.line}}; border-top-color: {{t.primary}}; animation: fm-spin 1s linear infinite"></span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 28px">Signing you in…</h1>
+<p style="margin: 0; font-size: 15px; color: {{t.muted}}">Checking your link. This only takes a moment.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{sExpired}}" hint-placeholder-val="{{ false }}">
+<div style="align-self: center"><svg width="150" height="136" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon napping on a gift, waiting for the draw"><rect x="14" y="50" width="56" height="26" rx="3" fill="#A3202A"></rect><rect x="38" y="50" width="8" height="26" fill="#D69A2D"></rect><rect x="10" y="43" width="64" height="9" rx="2" fill="#C23A44"></rect><rect x="38" y="43" width="8" height="9" fill="#D69A2D"></rect><path d="M23 34 L14 30 L16 39 Z" fill="#FFFFFF"></path><ellipse cx="40" cy="35" rx="18" ry="9" fill="#FFFFFF"></ellipse><path d="M28 33 Q38 27 48 34 Q38 39 28 33 Z" fill="#DCE7F2"></path><circle cx="55" cy="29" r="8.5" fill="#FFFFFF"></circle><path d="M62.5 29 L68 31 L62.5 33 Z" fill="#D69A2D"></path><path d="M54 29 Q56.5 31 59 29"></path><g transform="translate(55 29) scale(0.85) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M47 34 Q55 38 62 33 L62 36 Q55 41 47 37 Z" fill="#A3202A"></path><text x="72" y="18" font-family="Caveat, cursive" font-size="12" font-weight="700" fill="#6B5A4A" stroke="none">z</text><text x="80" y="10" font-family="Caveat, cursive" font-size="9" font-weight="700" fill="#6B5A4A" stroke="none">z</text></svg></div>
+<div style="display: flex; flex-direction: column; gap: 8px; text-align: center">
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 30px; line-height: 1.1">That link has expired</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.5">Sign-in links work once, for 15 minutes. This one has been used or is too old. Get a fresh one below.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="si-email2" style="font-size: 15px; font-weight: 800">Email</label><input id="si-email2" type="email" autocomplete="email" value="priya@example.com" style="min-height: 52px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<button type="button" onClick="{{sendLink}}" style="min-height: 56px; font: 600 18px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">Email me a new link</button>
+<a href="Events.dc.html" style="min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Or continue with Google</a>
+</sc-if>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"step":{"editor":"enum","options":["start","sent","verifying","expired"],"default":"start","section":"State"},"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const st = this.state || {};
+const step = st.step || this.props.step || 'start';
+return { t: t, sStart: step === 'start', sSent: step === 'sent', sVerifying: step === 'verifying', sExpired: step === 'expired',
+sendLink: () => this.setState({ step: 'sent' }), toStart: () => this.setState({ step: 'start' }) };
+}
+}
+</script>
+</body>
+</html>

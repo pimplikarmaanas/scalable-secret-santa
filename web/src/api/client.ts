@@ -1,0 +1,66 @@
+// Calls the Flockmas API (docs/API.md). Every error comes back as an ApiError
+// with the API's code, so screens can pick their copy by code.
+
+const base: string =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : window.FLOCKMAS?.apiUrl ?? '');
+
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'UNAUTHORIZED'
+  | 'NOT_FOUND'
+  | 'DUPLICATE_EMAIL'
+  | 'EVENT_FULL'
+  | 'EVENT_LOCKED'
+  | 'NOT_ASSIGNED'
+  | 'REVEAL_DONE'
+  | 'CONFLICT'
+  | 'INTERNAL'
+  | 'NETWORK'; // no response at all
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: ErrorCode;
+  constructor(status: number, code: ErrorCode, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+// Who is calling. Hosts and guests keep separate tokens, so one browser can be both.
+const HOST_KEY = 'flockmas.hostToken';
+const GUEST_KEY = 'flockmas.guestToken';
+export type Who = 'host' | 'guest' | 'public';
+
+export const tokens = {
+  host: () => localStorage.getItem(HOST_KEY),
+  guest: () => localStorage.getItem(GUEST_KEY),
+  setHost: (t: string | null) => (t ? localStorage.setItem(HOST_KEY, t) : localStorage.removeItem(HOST_KEY)),
+  setGuest: (t: string | null) => (t ? localStorage.setItem(GUEST_KEY, t) : localStorage.removeItem(GUEST_KEY)),
+};
+
+export async function api<T>(
+  who: Who,
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = who === 'host' ? tokens.host() : who === 'guest' ? tokens.guest() : null;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let res: Response;
+  try {
+    res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, 'NETWORK', "Couldn't reach Flockmas. Check your connection.");
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = data?.error;
+    throw new ApiError(res.status, e?.code ?? 'INTERNAL', e?.message ?? `Request failed (${res.status})`);
+  }
+  return data as T;
+}

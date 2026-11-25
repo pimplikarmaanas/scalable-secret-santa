@@ -115,10 +115,20 @@ func getReceivedVideo(s *Server, ctx context.Context, c *call) (Response, error)
 	if !v.Playable() {
 		return Response{}, store.ErrNotFound
 	}
-	if v, err = s.withURL(ctx, v); err != nil {
+	santa, err := s.Store.GetParticipant(ctx, c.event.ID, c.me.SantaID)
+	if err != nil {
 		return Response{}, err
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"video": map[string]any{"url": v.URL, "durationSec": v.DurationSec}}), nil
+	// The same links as GET /v1/me/pairs: after the unlock the pairs aren't secret.
+	expires := s.now().Add(playbackTTL)
+	out := pairVideo{DurationSec: v.DurationSec}
+	if out.URL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
+		return Response{}, err
+	}
+	if out.DownloadURL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, downloadName(santa.Name, c.me.Name), expires); err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"video": out}), nil
 }
 
 type hostVideo struct {

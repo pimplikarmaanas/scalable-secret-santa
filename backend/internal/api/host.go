@@ -112,6 +112,11 @@ func verifyEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error
 	if err := s.Store.PutHost(ctx, h); err != nil {
 		return Response{}, err
 	}
+	// Pick up a name saved earlier, so the page knows whether to ask for one.
+	if h, err = s.Store.GetHost(ctx, h.ID); err != nil {
+		return Response{}, err
+	}
+	h.Provider = models.ProviderEmail
 	session := auth.NewToken(auth.SessionPrefix)
 	expires := s.now().Add(sessionLifetime)
 	if err := s.Store.PutSession(ctx, session, h, expires); err != nil {
@@ -124,13 +129,46 @@ func verifyEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error
 	}), nil
 }
 
+// authMe saves the profile on a Google sign-in and returns it as stored, with
+// the name the host chose. An empty name means the page should ask for one.
 func authMe(s *Server, ctx context.Context, c *call) (Response, error) {
 	if c.host.Provider == models.ProviderGoogle {
 		if err := s.Store.PutHost(ctx, c.host); err != nil {
 			return Response{}, err
 		}
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"host": c.host}), nil
+	h, err := s.Store.GetHost(ctx, c.host.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		h, err = c.host, nil
+	}
+	if err != nil {
+		return Response{}, err
+	}
+	h.Provider = c.host.Provider
+	return jsonResponse(http.StatusOK, map[string]any{"host": h}), nil
+}
+
+// updateAuthMe sets the name guests see ("hosted by …").
+func updateAuthMe(s *Server, ctx context.Context, c *call) (Response, error) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := decode(c.req, &in); err != nil {
+		return Response{}, err
+	}
+	name, err := text("name", in.Name, 100, true)
+	if err != nil {
+		return Response{}, err
+	}
+	if err := s.Store.PutHost(ctx, c.host); err != nil { // a Google host may not have a profile yet
+		return Response{}, err
+	}
+	h, err := s.Store.SetHostName(ctx, c.host.ID, name)
+	if err != nil {
+		return Response{}, err
+	}
+	h.Provider = c.host.Provider
+	return jsonResponse(http.StatusOK, map[string]any{"host": h}), nil
 }
 
 func signOut(s *Server, ctx context.Context, c *call) (Response, error) {

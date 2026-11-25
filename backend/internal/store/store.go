@@ -135,13 +135,14 @@ func (s *Store) expired(ttl int64) bool { return ttl <= s.Now().Unix() }
 
 // --- hosts ---
 
-// PutHost saves the host profile. A sign-in without a name (email links) keeps
-// the name saved by an earlier Google sign-in.
+// PutHost saves the host profile at sign-in. A name only fills in a missing
+// one, so a name the host chose (SetHostName) isn't replaced by Google's on
+// the next sign-in, and an email sign-in (no name) keeps the saved one.
 func (s *Store) PutHost(ctx context.Context, h models.Host) error {
 	set := "SET hostId = :id, email = :email, provider = :provider"
 	values := map[string]av{":id": str(h.ID), ":email": str(h.Email), ":provider": str(h.Provider)}
 	if h.Name != "" {
-		set += ", #name = :name"
+		set += ", #name = if_not_exists(#name, :name)"
 		values[":name"] = str(h.Name)
 	}
 	in := &dynamodb.UpdateItemInput{
@@ -155,6 +156,29 @@ func (s *Store) PutHost(ctx context.Context, h models.Host) error {
 	}
 	_, err := s.db.UpdateItem(ctx, in)
 	return err
+}
+
+// SetHostName sets the name guests see for this host. The profile must exist
+// (every sign-in saves it).
+func (s *Store) SetHostName(ctx context.Context, hostID, name string) (models.Host, error) {
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(HostPK(hostID), SKProfile),
+		UpdateExpression:          aws.String("SET #name = :name"),
+		ConditionExpression:       aws.String("attribute_exists(hostId)"),
+		ExpressionAttributeNames:  map[string]string{"#name": "name"},
+		ExpressionAttributeValues: map[string]av{":name": str(name)},
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	var h models.Host
+	if conditionFailed(err) {
+		return h, ErrNotFound
+	}
+	if err != nil {
+		return h, err
+	}
+	err = attributevalue.UnmarshalMap(res.Attributes, &h)
+	return h, err
 }
 
 func (s *Store) GetHost(ctx context.Context, hostID string) (models.Host, error) {
