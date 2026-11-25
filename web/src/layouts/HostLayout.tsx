@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { Brand } from './Brand';
+import { Doodle } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 /**
@@ -26,6 +27,9 @@ export function HostLayout({ right, width = 'wide', className, children }: {
         </div>
       </header>
       <main className={cn('relative mx-auto flex w-full flex-1 flex-col gap-6 px-6 pt-8 pb-16', width === 'wide' ? 'max-w-[1120px]' : 'max-w-[720px]', className)}>
+        <Doodle name="snowflake" size={22} rotate={-8} at={{ left: -8, bottom: 70 }} />
+        <Doodle name="holly" size={30} rotate={10} at={{ right: 0, bottom: 24 }} />
+        <Doodle name="star" size={18} rotate={-14} at={{ left: '46%', bottom: 18 }} />
         {children}
       </main>
     </div>

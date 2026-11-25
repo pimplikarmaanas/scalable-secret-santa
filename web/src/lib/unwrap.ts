@@ -1,5 +1,5 @@
 // Whether the guest has unwrapped this santee on this device. Keyed to the
-// santee's name, so a redraw that changes the santee wraps the gift again.
+// santee's name, so a different santee (say, a new event) is wrapped again.
 // Pages that show the santee's name check this first, so the name is never
 // seen before the unwrap on the home page.
 

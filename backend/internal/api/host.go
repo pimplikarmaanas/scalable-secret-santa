@@ -197,12 +197,37 @@ func updateAuthMe(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err := s.Store.PutHost(ctx, c.host); err != nil { // a Google host may not have a profile yet
 		return Response{}, err
 	}
+	before, err := s.Store.GetHost(ctx, c.host.ID)
+	if err != nil {
+		return Response{}, err
+	}
 	h, err := s.Store.SetHostName(ctx, c.host.ID, name)
 	if err != nil {
 		return Response{}, err
 	}
+	s.renameHostInEvents(ctx, h, before.Name)
 	h.Provider = c.host.Provider
 	return jsonResponse(http.StatusOK, map[string]any{"host": h}), nil
+}
+
+// renameHostInEvents carries a new host name over to the host's own entry in
+// each of their events (they're often a guest too), where that entry still has
+// the old name. The name change itself is already saved, so a failure here is
+// only logged.
+func (s *Server) renameHostInEvents(ctx context.Context, h models.Host, oldName string) {
+	if oldName == "" || oldName == h.Name {
+		return
+	}
+	evs, err := s.Store.ListEvents(ctx, h.ID)
+	if err != nil {
+		s.Log.WarnContext(ctx, "could not list events to rename the host", "error", err)
+		return
+	}
+	for _, ev := range evs {
+		if _, err := s.Store.RenameParticipantByEmail(ctx, ev.ID, h.Email, oldName, h.Name); err != nil {
+			s.Log.WarnContext(ctx, "could not rename the host in an event", "eventId", ev.ID, "error", err)
+		}
+	}
 }
 
 func signOut(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -480,27 +505,16 @@ func addParticipant(s *Server, ctx context.Context, c *call) (Response, error) {
 	if p.Email, err = emailAddress(in.Email); err != nil {
 		return Response{}, err
 	}
+	if ev.Status != models.StatusDraft {
+		return Response{}, errEventLocked
+	}
 	if ev.ParticipantCount >= models.MaxParticipants {
 		return Response{}, errEventFull
 	}
-
-	if ev.Status == models.StatusDraft {
-		if err := s.Store.AddParticipant(ctx, p); err != nil {
-			return Response{}, participantError(err)
-		}
-		return jsonResponse(http.StatusCreated, map[string]any{"participant": p}), nil
+	if err := s.Store.AddParticipant(ctx, p); err != nil {
+		return Response{}, participantError(err)
 	}
-
-	// After the draw, adding someone is a redraw that changes one existing pair.
-	queued, err := s.redraw(ctx, ev, &p, nil)
-	if err != nil {
-		return Response{}, err
-	}
-	// Everyone else already has a link; send the newcomer theirs so the draw email is usable.
-	if err := s.invite(ctx, ev, []models.Participant{p}); err != nil {
-		return Response{}, err
-	}
-	return jsonResponse(http.StatusCreated, map[string]any{"participant": p, "emailsQueued": queued + 1}), nil
+	return jsonResponse(http.StatusCreated, map[string]any{"participant": p}), nil
 }
 
 func removeParticipant(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -512,21 +526,20 @@ func removeParticipant(s *Server, ctx context.Context, c *call) (Response, error
 	if err != nil {
 		return Response{}, err
 	}
-	if ev.Status == models.StatusDraft {
-		if err := s.Store.RemoveParticipant(ctx, p); err != nil {
-			return Response{}, participantError(err)
-		}
-		return jsonResponse(http.StatusOK, map[string]any{"emailsQueued": 0}), nil
+	if ev.Status != models.StatusDraft {
+		return Response{}, errEventLocked
 	}
-	// After the draw, the removed person's santa takes over their santee.
-	queued, err := s.redraw(ctx, ev, nil, &p)
-	if err != nil {
-		return Response{}, err
+	if err := s.Store.RemoveParticipant(ctx, p); err != nil {
+		return Response{}, participantError(err)
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"emailsQueued": queued}), nil
+	return jsonResponse(http.StatusOK, map[string]any{"emailsQueued": 0}), nil
 }
 
 var errEventFull = apiErr(http.StatusConflict, "EVENT_FULL", store.ErrEventFull.Error())
+
+// errEventLocked: once names are drawn the flock is fixed. Nobody can be
+// added or removed, so the pairs (and the party's reveal order) never change.
+var errEventLocked = apiErr(http.StatusConflict, "EVENT_LOCKED", "names have already been drawn")
 
 func participantError(err error) error {
 	switch {
@@ -539,48 +552,6 @@ func participantError(err error) error {
 		return store.ErrConflict
 	}
 	return err
-}
-
-// redraw adds or removes one person in an assigned event, then emails every
-// santa whose santee changed (and the new person, who now has a santee).
-func (s *Server) redraw(ctx context.Context, ev models.Event, add, remove *models.Participant) (int, error) {
-	ps, err := s.Store.ListParticipants(ctx, ev.ID)
-	if err != nil {
-		return 0, err
-	}
-	current := make(models.SanteeBySanta, len(ps))
-	for _, p := range ps {
-		current[p.ID] = p.SanteeID
-	}
-	var adds, removes []string
-	if add != nil {
-		adds = []string{add.ID}
-	}
-	if remove != nil {
-		removes = []string{remove.ID}
-	}
-	pairs, err := draw.Redraw(s.rand(), current, removes, adds)
-	if err != nil {
-		return 0, drawError(err)
-	}
-
-	changed, santeeChanged := diffPairs(ps, pairs, remove)
-	if add != nil {
-		add.SanteeID = pairs[add.ID]
-		add.SantaID = santaOf(pairs)[add.ID]
-	}
-	if err := s.Store.CommitDraw(ctx, store.DrawCommit{Event: ev, Changed: changed, Add: add, Remove: remove}); err != nil {
-		return 0, participantError(err)
-	}
-
-	var js []jobs.Job
-	for _, pid := range santeeChanged {
-		js = append(js, drawJob(jobs.Redraw, ev.ID, pid))
-	}
-	if add != nil {
-		js = append(js, drawJob(jobs.Draw, ev.ID, add.ID))
-	}
-	return len(js), s.Queue.Enqueue(ctx, js...)
 }
 
 func drawError(err error) error {
@@ -598,25 +569,14 @@ func santaOf(pairs models.SanteeBySanta) map[string]string {
 	return out
 }
 
-// diffPairs compares stored pairs with new ones. It returns the participants
-// whose santee or santa changed, and, of those, the ones whose santee changed.
-func diffPairs(ps []models.Participant, pairs models.SanteeBySanta, removed *models.Participant) (map[string]store.Pair, []string) {
+// pairsFor turns the draw into each participant's new santee and santa.
+func pairsFor(ps []models.Participant, pairs models.SanteeBySanta) map[string]store.Pair {
 	santas := santaOf(pairs)
-	changed := map[string]store.Pair{}
-	var santeeChanged []string
+	out := make(map[string]store.Pair, len(ps))
 	for _, p := range ps {
-		if removed != nil && p.ID == removed.ID {
-			continue
-		}
-		next := store.Pair{SanteeID: pairs[p.ID], SantaID: santas[p.ID]}
-		if next.SanteeID != p.SanteeID || next.SantaID != p.SantaID {
-			changed[p.ID] = next
-		}
-		if next.SanteeID != p.SanteeID {
-			santeeChanged = append(santeeChanged, p.ID)
-		}
+		out[p.ID] = store.Pair{SanteeID: pairs[p.ID], SantaID: santas[p.ID]}
 	}
-	return changed, santeeChanged
+	return out
 }
 
 func drawJob(t jobs.Type, eventID, participantID string) jobs.Job {
@@ -706,7 +666,7 @@ func assign(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 	if ev.Status != models.StatusDraft {
-		return Response{}, apiErr(http.StatusConflict, "EVENT_LOCKED", "names have already been drawn")
+		return Response{}, errEventLocked
 	}
 	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {
@@ -720,9 +680,8 @@ func assign(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, drawError(err)
 	}
-	changed, _ := diffPairs(ps, pairs, nil)
 	assignedAt := s.now().Format(time.RFC3339)
-	if err := s.Store.CommitDraw(ctx, store.DrawCommit{Event: ev, Changed: changed, AssignedAt: assignedAt}); err != nil {
+	if err := s.Store.CommitDraw(ctx, store.DrawCommit{Event: ev, Pairs: pairsFor(ps, pairs), AssignedAt: assignedAt}); err != nil {
 		return Response{}, err
 	}
 

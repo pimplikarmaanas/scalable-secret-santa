@@ -453,52 +453,33 @@ func TestDrawInvitesAndMessages(t *testing.T) {
 	expect(t, do(t, s, "GET", "/v1/me", newAlice, nil), 200)
 }
 
-func TestChangingPeopleAfterTheDrawRedraws(t *testing.T) {
+func TestThePeopleAreFixedOnceNamesAreDrawn(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)
 	eventID := newEvent(t, s)
 	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dave")
-	tokens := inviteAll(t, s, q, eventID)
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	q.take()
 	before := requireOneCircle(t, st, eventID, 4)
-
-	// Adding Erin changes one pair: one santa gets a redraw email, Erin gets a draw email.
-	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Erin", "email": "erin@example.com"}), 201)
-	erin := field(t, r, "participant", "participantId")
-	sent := q.take()
-	redraws, draws := jobsOf(sent, jobs.Redraw), jobsOf(sent, jobs.Draw)
-	after := requireOneCircle(t, st, eventID, 5)
-	if len(redraws) != 1 || len(draws) != 1 || draws[0].ParticipantID != erin {
-		t.Fatalf("after add: redraws %+v, draws %+v", redraws, draws)
-	}
-	if santa := redraws[0].ParticipantID; after[santa].SanteeID != erin || before[santa].SanteeID != after[erin].SanteeID {
-		t.Errorf("Erin wasn't put between %s and their old santee", santa)
-	}
-
-	// Removing Bob: Bob's santa takes over Bob's santee and gets a redraw email.
-	bobSanta := after[ids["Bob"]].SantaID
-	r = expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 200)
-	redraws = jobsOf(q.take(), jobs.Redraw)
-	final := requireOneCircle(t, st, eventID, 4)
-	if len(redraws) != 1 || redraws[0].ParticipantID != bobSanta || final[bobSanta].SanteeID != after[ids["Bob"]].SanteeID {
-		t.Fatalf("after remove: redraws %+v", redraws)
-	}
-	expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Bob"]], nil), 401)
-
-	ev, _ := st.GetEvent(context.Background(), eventID)
-	if ev.ParticipantCount != 4 || ev.Status != models.StatusAssigned {
-		t.Errorf("event = %+v", ev)
-	}
-
-	// Can't go below 3 people.
-	for _, name := range []string{"Alice"} {
-		expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids[name], hostToken, nil), 200)
-	}
 	q.take()
-	requireOneCircle(t, st, eventID, 3)
-	if r := do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Carol"], hostToken, nil); r.status != 400 {
-		t.Errorf("removing down to 2: status %d, want 400", r.status)
+
+	// Nobody can join or leave, and nothing is emailed.
+	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Erin", "email": "erin@example.com"}), 409)
+	if errCode(r) != "EVENT_LOCKED" {
+		t.Errorf("add after the draw = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 409)
+	if errCode(r) != "EVENT_LOCKED" {
+		t.Errorf("remove after the draw = %s", r.raw)
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("queued %+v", js)
+	}
+	// The pairs are exactly as drawn.
+	after := requireOneCircle(t, st, eventID, 4)
+	for id, p := range before {
+		if after[id].SanteeID != p.SanteeID || after[id].SantaID != p.SantaID {
+			t.Errorf("%s changed: %+v → %+v", id, p, after[id])
+		}
 	}
 }
 
@@ -537,25 +518,6 @@ func TestDrawFailsIfSomeoneJoinedAfterItReadTheList(t *testing.T) {
 	err = st.CommitDraw(context.Background(), store.DrawCommit{Event: stale, AssignedAt: "now"})
 	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("CommitDraw with a stale event: %v, want ErrConflict", err)
-	}
-}
-
-func TestPersonAddedAfterTheDrawGetsAWorkingInvite(t *testing.T) {
-	st := testStore(t)
-	s, q := newServer(st)
-	eventID := newEvent(t, s)
-	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	q.take()
-
-	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Dave", "email": "dave@example.com"}), 201)
-	dave := field(t, r, "participant", "participantId")
-	invites := jobsOf(q.take(), jobs.Invite)
-	if len(invites) != 1 || invites[0].ParticipantID != dave {
-		t.Fatalf("invites = %+v", invites)
-	}
-	if got := field(t, expect(t, do(t, s, "GET", "/v1/me", tokenFrom(t, invites[0].Link), nil), 200), "me", "name"); got != "Dave" {
-		t.Errorf("me = %q", got)
 	}
 }
 
@@ -642,6 +604,30 @@ func TestGoogleSignInStartsASession(t *testing.T) {
 	r = expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "google.named.token"}), 200)
 	if field(t, r, "host", "name") != "Gee" {
 		t.Errorf("second google sign-in = %s", r.raw)
+	}
+}
+
+func TestRenamingTheHostRenamesTheirOwnEntries(t *testing.T) {
+	st := testStore(t)
+	s, _ := newServer(st)
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Shah"}), 200)
+	first, second := newEvent(t, s), newEvent(t, s)
+	add := func(eventID, name, email string) string {
+		r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": name, "email": email}), 201)
+		return field(t, r, "participant", "participantId")
+	}
+	me1 := add(first, "Priya Shah", "host@example.com")
+	bob := add(first, "Bob", "bob@example.com")
+	me2 := add(second, "Mom", "host@example.com") // a name chosen for this event
+
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Patel"}), 200)
+	for _, c := range []struct{ event, id, want string }{
+		{first, me1, "Priya Patel"}, {first, bob, "Bob"}, {second, me2, "Mom"},
+	} {
+		p, err := st.GetParticipant(context.Background(), c.event, c.id)
+		if err != nil || p.Name != c.want {
+			t.Errorf("%s = %q (%v), want %q", c.id, p.Name, err, c.want)
+		}
 	}
 }
 

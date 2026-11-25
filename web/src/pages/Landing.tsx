@@ -88,6 +88,9 @@ export default function Landing() {
 
         {/* Who sees what */}
         <section aria-labelledby="who-h" className="relative mx-auto max-w-[1120px] px-6 pb-20">
+          <Doodle name="star" size={24} rotate={-6} at={{ left: 4, top: -14 }} />
+          <Doodle name="gift" size={30} rotate={-10} at={{ left: '42%', bottom: 28 }} />
+          <Doodle name="snowflake" size={20} rotate={14} at={{ right: 2, bottom: 40 }} />
           <div className="flex flex-col gap-6 rounded-[28px] border-2 border-dashed border-muted bg-surface2 p-8">
             <div className="flex flex-wrap items-center justify-between gap-5">
               <div className="flex max-w-[560px] flex-col gap-1.5">
@@ -112,7 +115,9 @@ export default function Landing() {
         </section>
 
         {/* Call to action */}
-        <section className="mx-auto max-w-[1120px] px-6 pb-16">
+        <section className="relative mx-auto max-w-[1120px] px-6 pb-16">
+          <Doodle name="holly" size={34} rotate={8} at={{ left: 0, bottom: 12 }} />
+          <Doodle name="squiggle" size={36} at={{ right: '30%', bottom: 18 }} />
           <div className="flex flex-wrap items-center justify-between gap-6 rounded-[28px] bg-primary px-9 py-10 text-white">
             <div className="flex flex-wrap items-center gap-[18px]">
               <PigeonGiftTag size={120} label="The pigeon holding a gift tag in its beak" />
@@ -127,7 +132,9 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-[1120px] flex-wrap justify-between gap-4 px-6 pb-10 text-[15px] text-muted">
+      <footer className="relative mx-auto flex max-w-[1120px] flex-wrap justify-between gap-4 px-6 pb-10 text-[15px] text-muted">
+        <Doodle name="star" size={18} rotate={10} at={{ left: '35%', top: -6 }} />
+        <Doodle name="snowflake" size={20} rotate={-12} at={{ right: '38%', top: -2 }} />
         <span>flockmas.xyz</span>
         <span>Made for gift exchanges of every size</span>
       </footer>
@@ -144,8 +151,9 @@ function HeroScene() {
   return (
     <div role="img" aria-label="Three white pigeons in red scarves on a wire under falling snow, beside a gift tag addressed from Your Secret Santa"
       className="relative h-[440px] min-w-0 flex-[1_1_380px] overflow-hidden rounded-[32px] border-2 border-night-border bg-night">
-      {flakes.map(([left, top, size, opacity]) => (
-        <div key={left + top} className="absolute rounded-full bg-white" style={{ left, top, width: size, height: size, opacity }} />
+      {flakes.map(([left, top, size], i) => (
+        <div key={left + top} className="fm-twinkle absolute rounded-full bg-white"
+          style={{ left, top, width: size, height: size, animationDuration: `${2.4 + (i % 4) * 0.7}s`, animationDelay: `-${i * 0.6}s` }} />
       ))}
       <div className="absolute inset-x-0 top-[168px] h-0.5 bg-[#3A4767]" />
       <div className="absolute inset-x-0 top-[102px] flex justify-center gap-[22px]">

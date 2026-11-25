@@ -154,12 +154,8 @@ func (w *Worker) build(ctx context.Context, job jobs.Job) (email.Message, error)
 	switch job.Type {
 	case jobs.Invite:
 		name = email.Invite
-	case jobs.Draw, jobs.Redraw:
+	case jobs.Draw:
 		name = email.Draw
-		if job.Type == jobs.Redraw {
-			name = email.Redraw
-		}
-		// Use the santee as stored now, in case it changed again since the job was queued.
 		if p.SanteeID == "" {
 			return email.Message{}, fmt.Errorf("%w: %s has no santee", errSkip, p.ID)
 		}

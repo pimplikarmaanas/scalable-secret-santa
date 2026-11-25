@@ -35,7 +35,7 @@ export default function EditEvent() {
   if (data.error instanceof ApiError && data.error.code === 'NOT_FOUND') {
     return (
       <HostLayout right={<HostNav />} width="narrow">
-        <EmptyState className="mt-10 bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} title="We couldn't find that event"
+        <EmptyState className="mt-10 bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} level={1} title="We couldn't find that event"
           action={<ButtonLink to="/events" className="mt-2">Back to my events</ButtonLink>}>
           It may have been deleted, or it belongs to another host.
         </EmptyState>

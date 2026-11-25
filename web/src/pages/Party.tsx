@@ -67,6 +67,7 @@ export default function Party() {
     setBusy(true);
     try {
       const r = await api<{ revealed: number; total: number; pair: Pair }>('host', 'POST', `/v1/events/${eventId}/reveal/next`);
+      if (!r.pair) { await load(); return; }
       setPairs((ps) => [...ps, r.pair]);
       setTotal(r.total);
       setIdx(r.revealed - 1);
@@ -154,6 +155,8 @@ export default function Party() {
         </div>
       </Center>
     );
+  } else if (!pairs[idx]) {
+    body = <Loading className="text-night-muted" label="Getting the next pair…" />;
   } else {
     const p = pairs[idx];
     body = (
@@ -172,7 +175,8 @@ export default function Party() {
               </div>
             )}
           </div>
-          <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3.5" aria-live="polite">
+          <h1 className="sr-only" aria-live="polite">Pair {idx + 1} of {total}: {p.santaName} shopped for {p.santeeName}</h1>
+          <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3.5" aria-hidden="true">
             <span className="font-hand text-[30px] leading-none font-bold text-night-gold">pair {idx + 1}</span>
             <div className="flex flex-col gap-1">
               <span className="text-[16px] font-extrabold tracking-[.06em] text-night-muted uppercase">Secret Santa</span>
@@ -205,7 +209,8 @@ export default function Party() {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night text-night-ink">
       <NightSky />
-      <header className="relative flex flex-wrap items-center justify-between gap-4 border-b border-[#F5EADB]/20 px-8 py-4">
+      <header className="relative">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#F5EADB]/20 px-8 py-4">
         <div className="flex items-center gap-3">
           <Pigeon size={38} />
           <div className="flex flex-col">
@@ -217,13 +222,14 @@ export default function Party() {
           {showProgress && <span className="font-head text-[20px] font-semibold">{progressLabel}</span>}
           <Link to={`/events/${eventId}`} className="inline-flex min-h-11 items-center text-[15px] font-extrabold text-night-ink">Exit to dashboard</Link>
         </div>
-      </header>
+      </div>
       {showProgress && (
         <div role="progressbar" aria-label="Pair on screen" aria-valuemin={0} aria-valuemax={total} aria-valuenow={position} aria-valuetext={progressLabel}
           className="relative h-2 bg-[#F5EADB]/15">
           <div className="h-full bg-gold transition-[width] duration-300" style={{ width: total ? `${(position / total) * 100}%` : 0 }} />
         </div>
       )}
+      </header>
       <main className="relative mx-auto flex w-full max-w-[1200px] flex-1 flex-col justify-center gap-7 px-8 py-10">{body}</main>
 
       {event && !unlockedAt && (

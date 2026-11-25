@@ -5,9 +5,10 @@ import type { Event, MyVideo, PairVideo, Upload } from '../api/types';
 import { useGuest } from '../auth/guest';
 import { Button, ButtonLink } from '../components/Button';
 import { Chip, Loading, Notice } from '../components/Feedback';
+import { LoadFailed } from '../components/LoadFailed';
 import { Icon } from '../components/Icon';
 import { PigeonFlying, PigeonMailbox } from '../components/Mascot';
-import { errorText, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { Tabs } from '../components/Toggle';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { cn } from '../lib/cn';
@@ -48,7 +49,7 @@ export default function Video() {
         {tab === 'receive' ? <Receive event={event} hostFirst={hostFirst} />
           : !drawn ? <NotYet />
             : santee.data === undefined ? (santee.error !== undefined
-              ? <Notice tone="red">{errorText(santee.error).title} {errorText(santee.error).detail}</Notice>
+              ? <LoadFailed error={santee.error} retry={() => void santee.reload()} retrying={santee.loading} />
               : <Loading />)
               : !santeeFirst ? <UnwrapFirst />
                 : <Send event={event} santeeFirst={santeeFirst} hostFirst={hostFirst} />}
@@ -234,7 +235,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     );
   } else if (mine === undefined) {
     body = loadError !== undefined
-      ? <Notice tone="red">{errorText(loadError).title} {errorText(loadError).detail}</Notice>
+      ? <LoadFailed error={loadError} retry={() => { setLoadError(undefined); void load(); }} />
       : <Loading label="Checking your video…" />;
   } else if (busyOnServer) {
     // Right after an upload from this page the converter may not have picked it up yet; that's still "getting it ready".
@@ -383,7 +384,7 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
     );
   } else if (received.data === undefined) {
     body = received.error !== undefined
-      ? <Notice tone="red">{errorText(received.error).title} {errorText(received.error).detail}</Notice>
+      ? <LoadFailed error={received.error} retry={() => void received.reload()} retrying={received.loading} />
       : <Loading label="Finding your video…" />;
   } else if (received.data === null) {
     body = (

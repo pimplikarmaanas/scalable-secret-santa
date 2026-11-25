@@ -9,6 +9,7 @@ import { Eyebrow } from '../components/Text';
 import { errorText } from '../components/Toast';
 import { Brand } from '../layouts/Brand';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { Doodle } from '../components/Icon';
 
 // Additions A: asked after sign-in when the host has no name yet (every new
 // email host). Google hosts start with Google's name and skip it.
@@ -49,7 +50,11 @@ export default function SignInName() {
           </div>
         </div>
       </header>
-      <main className="flex flex-1 items-start justify-center px-4 pt-14 pb-[72px]">
+      <main className="relative flex flex-1 items-start justify-center px-4 pt-14 pb-[72px]">
+        <Doodle name="star" size={24} rotate={-10} at={{ left: '12%', top: 60 }} />
+        <Doodle name="snowflake" size={20} rotate={8} at={{ right: '14%', top: 120 }} />
+        <Doodle name="holly" size={30} rotate={6} at={{ left: '16%', bottom: 60 }} />
+        <Doodle name="squiggle" size={32} at={{ right: '12%', bottom: 90 }} />
         <form onSubmit={save} noValidate
           className="flex w-full max-w-[460px] flex-col gap-[18px] rounded-card border-2 border-card-border bg-surface px-7 py-8 shadow-card">
           <div className="flex flex-col gap-1.5">

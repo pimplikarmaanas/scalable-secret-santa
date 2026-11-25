@@ -19,4 +19,3 @@ cd ../infra && npx cdk deploy SecretSantaStaticSite
 The deploy stops with an error if `dist/` hasn't been built.
 
 `public/config.js` holds the API address for the built site (not bundled, so it can change without a rebuild).
-`public/video.html` is the old video test page; it goes once the Video screen is built.

@@ -100,6 +100,9 @@ type DoodleProps = {
 };
 
 export function Doodle({ name, size = 28, rotate = 0, at }: DoodleProps) {
+  // Each doodle floats on its own slow rhythm, picked from where it sits so it
+  // stays the same across renders.
+  const seed = `${name}${JSON.stringify(at)}`.split('').reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 997, 7);
   return (
     <svg
       width={size}
@@ -113,7 +116,13 @@ export function Doodle({ name, size = 28, rotate = 0, at }: DoodleProps) {
       aria-hidden="true"
       focusable="false"
       className="fm-doodle"
-      style={{ ...at, transform: `rotate(${rotate}deg)` }}
+      style={{
+        ...at,
+        transform: `rotate(${rotate}deg)`,
+        ['--fm-rot' as string]: `${rotate}deg`,
+        animationDuration: `${2.2 + (seed % 14) / 10}s`,
+        animationDelay: `-${(seed % 35) / 10}s`,
+      }}
     >
       {doodles[name]}
     </svg>

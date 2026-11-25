@@ -60,7 +60,7 @@ export default function Dashboard() {
   if (data.error instanceof ApiError && data.error.code === 'NOT_FOUND') {
     return (
       <HostLayout right={<HostNav />}>
-        <EmptyState className="mt-10 bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} title="We couldn't find that event"
+        <EmptyState className="mt-10 bg-surface py-10" art={<PigeonNapping label="The pigeon napping on a gift" />} level={1} title="We couldn't find that event"
           action={<ButtonLink to="/events" className="mt-2">Back to my events</ButtonLink>}>
           It may have been deleted, or it belongs to another host.
         </EmptyState>
@@ -158,9 +158,11 @@ export default function Dashboard() {
         <section aria-labelledby="flock-h" className="flex min-w-0 flex-[2_1_560px] flex-col gap-2 rounded-card border-2 border-card-border bg-surface px-[22px] py-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="flock-h" className="m-0 font-head text-[24px] font-semibold">The flock · {total}</h2>
-            <Button variant="text" icon="plus" onClick={() => setDialog({ kind: 'add' })}>Add person</Button>
+            {!drawn && <Button variant="text" icon="plus" onClick={() => setDialog({ kind: 'add' })}>Add person</Button>}
           </div>
-          <p className="m-0 text-[14px] text-muted">Resending an invite emails a fresh link. Their old link stops working.</p>
+          <p className="m-0 text-[14px] text-muted">
+            {drawn ? 'Names are drawn, so the flock is set: nobody can be added or removed. ' : ''}Resending an invite emails a fresh link. Their old link stops working.
+          </p>
           {total === 0 ? (
             <EmptyState className="mt-2" title="Nobody here yet">Add everyone who's in the exchange. Names are drawn once there are at least 3.</EmptyState>
           ) : (
@@ -180,11 +182,11 @@ export default function Dashboard() {
                   <Button variant={p.invitedAt ? 'outline' : 'primary'} size="xs"
                     className={cn('min-w-[120px] max-sm:order-2', !p.invitedAt && 'px-3.5 font-body text-[14px] font-extrabold shadow-none', justSent === p.participantId && 'bg-pine-soft')}
                     busy={sending === p.participantId} disabled={sending !== null}
-                    aria-label={`${p.invitedAt ? 'Resend' : 'Send'} ${p.name}'s invite`}
+                    aria-label={justSent === p.participantId ? `Sent! New link for ${p.name}` : `${p.invitedAt ? 'Resend invite' : 'Send invite'} to ${p.name}`}
                     onClick={() => void invite([p.participantId], p.participantId)}>
                     {justSent === p.participantId ? 'Sent!' : p.invitedAt ? 'Resend invite' : 'Send invite'}
                   </Button>
-                  <IconButton icon="trash" label={`Remove ${p.name}`} onClick={() => setDialog({ kind: 'remove', person: p })} />
+                  {!drawn && <IconButton icon="trash" label={`Remove ${p.name}`} onClick={() => setDialog({ kind: 'remove', person: p })} />}
                 </li>
               ))}
             </ol>
@@ -199,7 +201,7 @@ export default function Dashboard() {
               <PigeonNapping label="The pigeon napping on a gift, waiting for the draw" />
               <h2 className="m-0 font-head text-[26px] font-semibold">Ready to draw names?</h2>
               <p className="m-0 text-[15px] leading-normal text-night-muted">
-                {opened} of {total} have opened their link. You can draw any time, and still add or remove people after.
+                {opened} of {total} have opened their link. Draw once everyone's in: after that, nobody can be added or removed.
               </p>
               <Button size="lg" className="w-full" disabled={total < MIN_PEOPLE} onClick={() => setDialog({ kind: 'draw' })}>Draw names</Button>
               <p className="m-0 text-[14px] text-night-muted">
@@ -209,32 +211,30 @@ export default function Dashboard() {
           ) : (
             <PartyCard event={event} />
           )}
-          {drawn && <VideosBoard videos={videos.data} loading={videos.loading && !videos.data} />}
+          {drawn && <VideosBoard videos={videos.data} loading={videos.loading && !videos.data} failed={videos.error !== undefined && !videos.data} retry={() => void videos.reload()} />}
         </aside>
       </div>
 
       <DrawDialog open={dialog.kind === 'draw'} event={event} total={total} notInvited={notInvited}
         onClose={() => setDialog({ kind: 'none' })}
         onDone={async () => { setDialog({ kind: 'none' }); await reload(); setNotice({ tone: 'pine', text: 'Names drawn. Everyone has been emailed their santee.' }); }} />
-      <AddDialog open={dialog.kind === 'add'} eventId={eventId} drawn={drawn}
+      <AddDialog open={dialog.kind === 'add' && !drawn} eventId={eventId}
         onClose={() => setDialog({ kind: 'none' })}
         onDone={async (name, invited) => {
           setDialog({ kind: 'none' });
           await reload();
           const first = firstName(name);
-          setNotice(drawn
-            ? { tone: 'pine', text: `${first} is in. ${first} and ${first}'s new Secret Santa have both been emailed.` }
-            : invited ? { tone: 'pine', text: `${first} is in. ${first}'s invite is on its way.` }
-              : { tone: 'gold', text: `${first} is in, but the invite didn't send. Use “Send invite” to try again.` });
+          setNotice(invited ? { tone: 'pine', text: `${first} is in. ${first}'s invite is on its way.` }
+            : { tone: 'gold', text: `${first} is in, but the invite didn't send. Use “Send invite” to try again.` });
         }} />
-      {dialog.kind === 'remove' && (
-        <RemoveDialog eventId={eventId} drawn={drawn} total={total} person={dialog.person}
+      {dialog.kind === 'remove' && !drawn && (
+        <RemoveDialog eventId={eventId} person={dialog.person}
           onClose={() => setDialog({ kind: 'none' })}
           onDone={async () => {
             const first = firstName(dialog.person.name);
             setDialog({ kind: 'none' });
             await reload();
-            setNotice({ tone: 'pine', text: drawn ? `${first} was removed. Their Secret Santa has been emailed a new santee.` : `${first} was removed.` });
+            setNotice({ tone: 'pine', text: `${first} was removed.` });
           }} />
       )}
     </HostLayout>
@@ -321,11 +321,16 @@ function PartyCard({ event }: { event: Event }) {
 }
 
 /** Additions E: only the santees the API lists (those with a video on the way). */
-function VideosBoard({ videos, loading }: { videos?: SanteeVideo[]; loading: boolean }) {
+function VideosBoard({ videos, loading, failed, retry }: { videos?: SanteeVideo[]; loading: boolean; failed: boolean; retry: () => void }) {
   return (
     <section aria-labelledby="vids-h" className="flex flex-col gap-2 rounded-card border-2 border-card-border bg-surface p-[18px]">
       <h2 id="vids-h" className="m-0 font-head text-[20px] font-semibold">Videos by santee</h2>
-      {loading ? <Loading className="py-4" label="Loading videos…" /> : !videos?.length ? (
+      {loading ? <Loading className="py-4" label="Loading videos…" /> : failed ? (
+        <div className="flex flex-col items-start gap-2">
+          <Notice tone="red">We couldn't load the videos.</Notice>
+          <Button variant="secondary" size="xs" icon="refresh" onClick={retry}>Try again</Button>
+        </div>
+      ) : !videos?.length ? (
         <EmptyState art={<Icon name="video" size={40} strokeWidth={1.8} className="text-muted" />} title="No videos yet">
           When a Secret Santa starts a video, their santee's name shows up here.
         </EmptyState>
@@ -387,7 +392,7 @@ function DrawDialog({ open, event, total, notInvited, onClose, onDone }: {
             {notInvited.length === 1 ? `${firstName(notInvited[0].name)} hasn't` : `${notInvited.length} people haven't`} been sent a link yet. It goes out now, with the draw.
           </DialogItem>
         )}
-        <DialogItem icon={<Icon name="people" className="mt-0.5 text-gold-text" />}>You can still add or remove people. Only the pairs next to them change.</DialogItem>
+        <DialogItem icon={<Icon name="people" className="mt-0.5 text-gold-text" />}><strong>The flock is set after this.</strong> Nobody can be added or removed, so make sure everyone's in.</DialogItem>
         <DialogItem icon={<Icon name="lock" className="mt-0.5 text-gold-text" />}>You won't see who got whom until you reveal the pairs at the party.</DialogItem>
         <DialogItem icon={<Icon name="alert" className="mt-0.5 text-primary-text" />}><strong>You can't redo the whole draw.</strong> Names are drawn once.</DialogItem>
       </DialogList>
@@ -397,10 +402,9 @@ function DrawDialog({ open, event, total, notInvited, onClose, onDone }: {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function AddDialog({ open, eventId, drawn, onClose, onDone }: {
+function AddDialog({ open, eventId, onClose, onDone }: {
   open: boolean;
   eventId: string;
-  drawn: boolean;
   onClose: () => void;
   onDone: (name: string, invited: boolean) => Promise<void>;
 }) {
@@ -424,14 +428,12 @@ function AddDialog({ open, eventId, drawn, onClose, onDone }: {
     setBusy(true);
     try {
       const r = await api<{ participant: Participant }>('host', 'POST', `/v1/events/${eventId}/participants`, { name: name.trim(), email: email.trim() });
+      // Adding someone doesn't email them; send their invite now.
       let invited = true;
-      if (!drawn) {
-        // Before the draw, adding someone doesn't email them; send their invite now.
-        try {
-          await api('host', 'POST', `/v1/events/${eventId}/invites`, { participantIds: [r.participant.participantId] });
-        } catch {
-          invited = false;
-        }
+      try {
+        await api('host', 'POST', `/v1/events/${eventId}/invites`, { participantIds: [r.participant.participantId] });
+      } catch {
+        invited = false;
       }
       await onDone(name.trim(), invited);
     } catch (err) {
@@ -448,30 +450,20 @@ function AddDialog({ open, eventId, drawn, onClose, onDone }: {
     <Dialog open={open} onClose={onClose} busy={busy} title="Add someone to the flock"
       actions={<>
         <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button size="sm" busy={busy} onClick={() => void add()}>{busy ? 'Adding…' : drawn ? 'Add and email 2 people' : 'Add and invite'}</Button>
+        <Button size="sm" busy={busy} onClick={() => void add()}>{busy ? 'Adding…' : 'Add and invite'}</Button>
       </>}>
       <form noValidate onSubmit={add} className="flex flex-col gap-4">
         <TextField label="Name" value={name} maxLength={100} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} error={errors.name} />
         <TextField label="Email" type="email" inputMode="email" value={email} autoComplete="off" onChange={(e) => setEmail(e.target.value)} error={errors.email} />
-        {drawn ? (
-          <Notice tone="gold" icon="swap">
-            <strong>Names are already drawn.</strong> {first === 'They' ? 'They slot' : `${first} slots`} in between one random Secret Santa and their santee.
-            That Santa now shops for {first === 'They' ? 'them' : first}, and {first === 'They' ? 'they get' : `${first} gets`} that Santa's old santee.
-            Both are emailed, and {first === 'They' ? 'they get' : `${first} gets`} a link right away.
-          </Notice>
-        ) : (
-          <p className="m-0 text-muted">{first === 'They' ? 'They get' : `${first} gets`} an invite link by email. Up to 99 people per event.</p>
-        )}
+        <p className="m-0 text-muted">{first === 'They' ? 'They get' : `${first} gets`} an invite link by email. Up to 99 people per event.</p>
         <button type="submit" hidden />
       </form>
     </Dialog>
   );
 }
 
-function RemoveDialog({ eventId, drawn, total, person, onClose, onDone }: {
+function RemoveDialog({ eventId, person, onClose, onDone }: {
   eventId: string;
-  drawn: boolean;
-  total: number;
   person: Participant;
   onClose: () => void;
   onDone: () => Promise<void>;
@@ -479,7 +471,6 @@ function RemoveDialog({ eventId, drawn, total, person, onClose, onDone }: {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const first = firstName(person.name);
-  const blocked = drawn && total <= MIN_PEOPLE;
   const remove = async () => {
     setBusy(true);
     try {
@@ -494,20 +485,10 @@ function RemoveDialog({ eventId, drawn, total, person, onClose, onDone }: {
     <Dialog open alert onClose={onClose} busy={busy} title={`Remove ${first}?`}
       actions={<>
         <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>Keep {first}</Button>
-        <Button size="sm" busy={busy} disabled={blocked} onClick={() => void remove()}>{busy ? 'Removing…' : `Remove ${first}`}</Button>
+        <Button size="sm" busy={busy} onClick={() => void remove()}>{busy ? 'Removing…' : `Remove ${first}`}</Button>
       </>}>
-      {drawn ? (
-        <DialogList>
-          <DialogItem icon={<Icon name="swap" className="mt-0.5 text-gold-text" />}>{first}'s Secret Santa takes over {first}'s santee, and gets an email saying so.</DialogItem>
-          <DialogItem icon={<Icon name="chat" className="mt-0.5 text-gold-text" />}>That new pair starts with no notes and no video.</DialogItem>
-          <DialogItem icon={<Icon name="lock" className="mt-0.5 text-primary-text" />}>{first}'s link stops working.</DialogItem>
-        </DialogList>
-      ) : (
-        <p className="m-0 text-[16px]">{first} leaves the event and their link stops working.</p>
-      )}
-      <p className={blocked ? 'm-0 text-[14px] font-extrabold text-primary-text' : 'm-0 text-[14px] text-muted'}>
-        {blocked ? `An event needs at least 3 people, so ${first} can't be removed until someone else joins.` : 'An event needs at least 3 people.'}
-      </p>
+      <p className="m-0 text-[16px]">{first} leaves the event and their link stops working.</p>
+      <p className="m-0 text-[14px] text-muted">Names need at least 3 people to be drawn.</p>
     </Dialog>
   );
 }

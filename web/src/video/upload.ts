@@ -1,7 +1,6 @@
 import type { Upload } from '../api/types';
 
-// Choosing and uploading a video: the same checks and steps as the old
-// public/video.html test page. The API limits: mp4, mov or webm, up to 1 GB;
+// Choosing and uploading a video. The API limits: mp4, mov or webm, up to 1 GB;
 // the converter cuts anything past 2 minutes.
 
 export const MAX_SECONDS = 120;

@@ -1,0 +1,188 @@
+# Testing Flockmas locally
+
+A checklist to run before pushing and merging. Copy it into a PR or issue and tick it off, or keep a copy.
+
+## Order: local first, then AWS
+Deploying the backend ships every backend change straight to the live API, and tests against it use the **live database** and send **real email**. So:
+
+1. **Test everything except real video locally** (sections 1–13 below, with `scripts/dev.sh`). Make sure these recent backend changes work before they go live:
+   - [ ] **No redraw:** after the draw, adding or removing someone is refused, and the dashboard hides both (sections 4 and 6).
+   - [ ] **Delete event:** from Edit event; every guest link dies, and no emails go out (section 12).
+   - [ ] **Cancel upload:** the page sends `DELETE /v1/me/video/upload 204`, and no "didn't finish" email (section 9).
+   - [ ] **Host rename:** your "(you)" entry in each event follows your new name. **Restart `scripts/dev.sh` first**, since `go run` builds once at start (section 2).
+   - [ ] **Automated checks pass:** `backend/scripts/test-dynamodb.sh`, `cd infra && npx jest`, `cd web && npx tsc --noEmit && npm run build`.
+2. **Deploy the backend** once all of that passes: `cd infra && npx cdk deploy SecretSantaBackend`. Run `npx cdk diff SecretSantaBackend` first to see what changes.
+3. **Test real video from your local site against AWS** ("Video, for real" at the end). Expect real emails and live data:
+   - Use SES-verified addresses only, while SES is in the sandbox.
+   - Use clearly named test events, and delete them afterwards.
+4. **Deploy the site** (`cd web && npm run build`, then `cd infra && npx cdk deploy SecretSantaStaticSite`), then repeat a quick pass of the main flow on flockmas.xyz.
+
+## Setup
+
+```sh
+# Terminal 1: the API, with emails printed here (no real email needed)
+cd backend && scripts/dev.sh -site http://localhost:5173
+
+# Terminal 2: the site
+cd web && npm install && npm run dev        # http://localhost:5173
+
+# Before you start, the automated checks
+cd backend && scripts/test-dynamodb.sh      # needs Docker
+cd web && npx tsc --noEmit && npm run build
+```
+
+- **Getting links.** Sign-in and invite links are printed in Terminal 1 (`===== email to …`). Copy them into a browser. Made-up addresses like `maya@example.com` are fine in this mode.
+  - For real email: `scripts/dev.sh -site http://localhost:5173 -email ses`. While SES is in the sandbox, only verified addresses receive anything, so stick to print mode when testing with several guests.
+- **One browser per guest.** A browser remembers one host *and* one guest at a time. Use Chrome for the host plus guest A, then a private window, a second Chrome profile, Safari or your phone for each other guest.
+  - To reach your laptop from your phone, run `npm run dev -- --host` and open the "Network" address it prints.
+- **Start fresh** by clearing the site's storage (DevTools → Application → Local Storage), or by using a new private window.
+
+### What local can't do
+The local API has no S3 bucket, video converter or CloudFront, so locally:
+
+- **You can test:** the video page's checks, preview, the upload request, Cancel, and every screen around it.
+- **You can't test:**
+  - the file actually reaching S3: the upload goes to `http://localhost/no-s3-locally` and fails with "Upload stopped… Nothing was sent"
+  - converting, "ready", playback
+  - the host's video board showing "Ready"
+  - the party playing real videos
+- **Google sign-in** needs `http://localhost:5173` in the Google client's authorized origins.
+
+Test those on the deployed backend; see "Video, for real" at the end.
+
+## 1. Landing and theme
+- [ ] `/` loads; "How it works" scrolls; "Create an event" leads to sign-in, then back to Create event.
+- [ ] The doodles float and the night scene's snowflakes twinkle.
+- [ ] The theme button switches System, Light and Dark, and the choice is remembered after a refresh. No flash of the wrong theme on load.
+- [ ] Phone width (DevTools device toolbar, iPhone): one column, no sideways scrolling.
+- [ ] With **reduce motion** on (DevTools → Rendering → `prefers-reduced-motion: reduce`), nothing moves.
+
+## 2. Host sign-in and name
+- [ ] Enter an email: "Check your inbox", and the resend button counts down from 60s.
+- [ ] Open the printed link: on a first sign-in "What should guests call you?", then My events.
+- [ ] Open the same link again: "That link has expired".
+- [ ] A link older than 15 minutes: expired.
+- [ ] Sign out: you land on the home page, and `/events` now sends you to sign-in.
+- [ ] **Change your name** from the header: it updates there straight away, and your "(you)" entry in each event's guest list updates too. A different name you gave yourself in one event, say "Mom", stays as it is.
+
+## 3. Create an event
+- [ ] With no name, a time but no date, a bad email, a duplicate email, or your own email in a row: a clear message on that field, the cursor moves to it, and nothing is created.
+- [ ] A virtual event with a bad call link: "Paste the whole link, starting with https://".
+- [ ] The time zone line shows your zone; "Change" lets you pick another.
+- [ ] **Save draft** (Include me, plus 3 guests): the dashboard shows "Draft saved", everyone is **Not invited**, and **no emails are printed**.
+- [ ] **Create event & get links** for a second event: one invite printed per person, and the email shows the date, place or "Online" plus the call link, and the budget.
+
+## 4. Dashboard before the draw
+- [ ] The gold "N people haven't been sent their link" bar, then **Send N invites**: emails printed, and each label becomes **Invited**.
+- [ ] **Resend invite**: a new link is printed, and **the old link shows "This link has expired"**.
+- [ ] **Add person**: an invite is printed. **Remove**: their link stops working.
+- [ ] **Draw names** stays disabled until there are 3 people ("Add N more").
+- [ ] **Edit event** (from the dashboard; back link works):
+  - Change only the notes: "Saved", with **no** emails.
+  - Change the date or budget: "Saved. N people were emailed", with one "Details changed" email each.
+- [ ] My events shows the right card for each stage: **Draft**, **Names drawn** or **Videos unlocked**.
+
+## 5. Guests before the draw (one browser each)
+- [ ] Open an invite link:
+  - "Hi {name}! · {event} · hosted by {your name}"
+  - the link disappears from the address bar
+  - your dashboard now shows them as **Opened link**
+- [ ] Home shows "Names haven't been drawn yet", the details line, and "a note from {you}".
+- [ ] The Santee, Notes and Video tabs each say they open after the draw.
+- [ ] Open `/me` later in the same browser: still signed in.
+- [ ] A made-up `/join?token=inv_nope`: "This link has expired".
+
+## 6. The draw
+- [ ] The draw dialog warns that the guest list is set afterwards. Confirm: "Names drawn", the party card appears, and the board says "No videos yet".
+- [ ] One draw email per person is printed. It still names the santee; making it spoiler-free is shelved.
+- [ ] **No "Add person" and no remove buttons** after the draw, and the guest list says why.
+- [ ] Trying to add someone through the API is refused (`409 EVENT_LOCKED`):
+  ```sh
+  curl -X POST localhost:8080/v1/events/<id>/participants -H "Authorization: Bearer <ses_…>" -d '{"name":"X","email":"x@example.com"}'
+  ```
+
+## 7. Guests after the draw
+- [ ] Home: the gift wiggles; **Unwrap** lifts the lid and shows "You're buying for {name}".
+  - [ ] Refresh: still unwrapped.
+  - [ ] "Hide name again" wraps it back up.
+- [ ] In a browser that hasn't unwrapped yet:
+  - Santee, Notes ("To my santee") and Video ("My video") all ask you to unwrap first.
+  - **The name appears nowhere** on those pages. Check with Cmd+F.
+- [ ] Event details:
+  - Times show in your zone. Change your computer's time zone to see "{host time} in {city}" appear.
+  - A virtual event shows "Join the call".
+- [ ] "{Host} asked for a video" shows if the event asks for videos.
+- [ ] The Santee page shows the budget, the date, and "Ask {name} a question".
+
+## 8. Notes (two guests side by side)
+- [ ] Guest A taps an idea chip and sends it. The santee's "From my Santa" shows it as **Your Secret Santa** within about 15 seconds, without a refresh.
+- [ ] A "New message" email is printed for the santee, with **no message text** in it.
+- [ ] The santee replies, and it appears for A.
+- [ ] The santa's name never appears on the santee's side.
+
+## 9. Video (local parts)
+- [ ] The Video tab shows "Video for {santee} · a little something for the big reveal…", the "Nobody sees it before the party" note, and Record now / Upload.
+- [ ] Upload a `.txt` file: "That file isn't a video we can use".
+- [ ] Upload a clip over 2 minutes: "Keep it under 2 minutes".
+- [ ] Upload a real clip: the preview plays it, then **Save it for the party**.
+  - Locally the upload then stops with "Upload stopped… Nothing was sent", with Retry. That's expected.
+- [ ] **Cancel** mid-upload goes back to the preview. Terminal 1 shows `DELETE /v1/me/video/upload 204`, and no "didn't finish" email will come.
+- [ ] Record now: the browser asks for the camera, the live timer runs, and Stop shows the preview.
+- [ ] "From my Santa" before the unlock: "Videos open at the party", with no hint that a video exists.
+
+## 10. Party reveal (host, on a big window)
+- [ ] Dashboard → **Start the party reveal**: snow, twinkling stars, then "Who had whom?".
+- [ ] Reveal pairs, using Next and the → and ← arrow keys. Pairs without a video say "Ask {santa} to say a few words instead!".
+- [ ] Go back two pairs, then **refresh**: it stays on the same pair, and the bar and "Pair N of M" follow it.
+- [ ] Finish: "All N pairs revealed". **Back to the last pair** moves the bar back.
+- [ ] Party open in two tabs, clicking Next in both: no duplicates and no crash.
+- [ ] **Unlock videos for everyone**: the dialog, then "Videos unlocked". One "videos unlocked" email per guest, **naming no pairs**.
+- [ ] On another drawn event, "Skip to unlocking videos" opens the unlock dialog straight away.
+
+## 11. After the unlock
+- [ ] Guest home shows "The videos are unlocked", which opens **Who had whom** with every pair. Your own pairs are highlighted "made by you" and "made for you".
+- [ ] "From my Santa": "No video for you this time" (locally there are no converted videos).
+- [ ] Host: "See every pair" from the event card or the party screen. The back links work.
+
+## 12. Delete and edges
+- [ ] Edit event → **Delete this event** at the bottom:
+  - the dialog lists what's lost, then "Deleted {name}" on My events
+  - **every guest link** for it shows "This link has expired"
+  - no emails are printed
+- [ ] A mistyped address like `/whatever`: "We couldn't find that page", with the right way back for a guest, a host, or neither.
+- [ ] **Offline** (DevTools Network → Offline) on the dashboard, guest home, Notes and Video:
+  - each shows "Check your connection" with **Try again**
+  - Try again shows loading, then recovers once you're back online
+- [ ] **Slow 3G** (DevTools): loading states show, and double-clicking buttons doesn't send twice.
+- [ ] **Stale page after a deploy:** with the site open, stop `npm run dev`, run `npm run build && npm run preview`, then tap to a new page. It reloads itself, or shows "Flockmas was just updated" with Reload.
+- [ ] **Dark mode** on every page above.
+- [ ] **Keyboard only** on the dashboard and Create event:
+  - Tab, Enter and Escape work through the dialogs
+  - the red focus ring is visible
+  - focus returns to the button after a dialog closes
+
+## 13. Privacy (do these carefully)
+- [ ] **Before the unlock,** no guest can see anyone else's pair or their own santa. Check the pages, and **DevTools → Network** for the API responses.
+- [ ] **The host sees no pairs before the reveal:** the guest list and videos board show no santa names.
+- [ ] Another host's event address shows "couldn't find". A guest link for one event can't open another.
+- [ ] Resent, removed and deleted links all stop working.
+
+## Video, for real (on the deployed backend)
+These need S3, the converter and CloudFront. Deploy the backend and site, then on flockmas.xyz:
+
+- [ ] Record now on **iPhone Safari** and on **Android Chrome**: the upload, then "Uploaded! Getting it ready…", then "Ready for the party!" playing your video.
+- [ ] Upload a phone video: the same.
+- [ ] A fake `.mp4`: "We couldn't use that video" with the reason. **Only the santa** is emailed.
+- [ ] Cancel mid-upload: **no** "didn't finish" email arrives 2 hours later.
+- [ ] Close the tab mid-upload: about 2 hours later the santa (only) gets "didn't finish".
+- [ ] Replace a ready video: the old one stays until the new one is ready.
+- [ ] The host's board shows Ready, Converting… or Didn't work, with santee names only.
+- [ ] The party plays each pair's video on a TV.
+- [ ] After the unlock, "From my Santa" plays, and **Download** saves "Secret Santa video from X to Y.mp4". All videos plays and downloads every video.
+- [ ] Deleting the event removes its video files from S3.
+
+### Running your local site against the deployed backend (step 3)
+- `infra/bin/app.ts` already allows `http://localhost:5173` (API and video uploads). It takes effect once the backend is deployed.
+- Run: `cd web && VITE_API_URL=https://959vz59txl.execute-api.us-east-2.amazonaws.com npm run dev`. You don't need `scripts/dev.sh` for this.
+- **Emailed links point at `https://flockmas.xyz`.** Until the site is deployed there, change the start of each sign-in or invite link to `http://localhost:5173`, keeping the `/signin?token=…` or `/join?token=…` part.
+- **This is the live database:** your test events show up for real. Delete them when you're done.

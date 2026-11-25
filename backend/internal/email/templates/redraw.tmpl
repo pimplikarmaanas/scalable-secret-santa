@@ -1,9 +1,0 @@
-{{define "subject"}}Your Secret Santa match changed for {{.EventName}}{{end}}
-{{define "text"}}Hi {{.RecipientName}},
-
-The group for "{{.EventName}}" changed, so you have a new person to shop for: {{.SanteeName}}
-
-Open your invite link to see their wishlist: {{.SiteURL}}
-{{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The group for <strong>{{.EventName}}</strong> changed, so you have a new person to shop for:</p><p style="font-size:22px;margin:8px 0"><strong>{{.SanteeName}}</strong></p><p>Open your invite link to see their wishlist.</p>{{end}}
-{{define "html"}}{{template "page" .}}{{end}}
