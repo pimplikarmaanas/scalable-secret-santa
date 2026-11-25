@@ -158,7 +158,33 @@
 /* Doodles: muted ink, about half opacity, never in the way. */
 .fm-doodle { position: absolute; opacity: .55; pointer-events: none; }
 
+/* The party's night sky (src/components/NightSky.tsx). */
+.fm-snow { animation: fm-fall linear infinite; will-change: transform; }
+@keyframes fm-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--fm-drift, 0px), 105vh, 0); }
+}
+.fm-twinkle { animation: fm-twinkle ease-in-out infinite; }
+/* The bigger star shapes: brighten, grow and turn a little, with a soft glow. */
+.fm-sparkle {
+  animation: fm-sparkle ease-in-out infinite;
+  filter: drop-shadow(0 0 4px rgba(248, 232, 198, .85));
+  transform-origin: center;
+}
+@keyframes fm-sparkle {
+  0%, 100% { opacity: .2; transform: scale(.55) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.15) rotate(20deg); }
+}
+@keyframes fm-twinkle {
+  0%, 100% { opacity: .15; transform: scale(.7); }
+  50% { opacity: .9; transform: scale(1.15); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-wiggle, .animate-pop, .animate-shimmer, .animate-spin { animation: none; }
+  /* A still sky: flakes and stars stay put, softly lit. */
+  .fm-snow { animation: none; transform: translateY(calc(var(--fm-still, 40) * 1vh)); }
+  .fm-twinkle { animation: none; opacity: .5; }
+  .fm-sparkle { animation: none; opacity: .75; }
   .fm-lid { transition: none; }
 }

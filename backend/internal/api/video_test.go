@@ -244,6 +244,65 @@ func TestRedrawHidesTheOldPairsVideo(t *testing.T) {
 	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
 }
 
+func TestCancellingAnUploadForgetsIt(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	tok := tokens[santa]
+	upload := func() string {
+		r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+		return field(t, r, "upload", "fields", "key")
+	}
+
+	// Nothing to cancel yet.
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 404)
+
+	// A first upload, cancelled: no video at all, and its file is deleted.
+	first := upload()
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 204)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 404)
+	if len(deleted) != 1 || deleted[0] != first {
+		t.Errorf("deleted %v, want %s", deleted, first)
+	}
+
+	// With a video that plays, cancelling a replacement keeps that one, ready.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	upload()
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 204)
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "status") != models.VideoReady || field(t, r, "video", "url") == "" {
+		t.Errorf("after cancelling a replacement = %s", r.raw)
+	}
+	// The upload check and the transcoder match on the upload ID, which is gone.
+	if v, err := st.GetVideo(context.Background(), eventID, santa, santee); err != nil || v.UploadID != "" || v.SourceKey != "" {
+		t.Errorf("video after cancel = %+v, %v", v, err)
+	}
+
+	// Once the file has arrived and is converting, it's too late.
+	upload()
+	v, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	if err := st.UpdateVideo(context.Background(), eventID, santa, santee, v.UploadID, store.VideoUpdate{Status: models.VideoProcessing}); err != nil {
+		t.Fatal(err)
+	}
+	r = expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 409)
+	if errCode(r) != "CONFLICT" {
+		t.Errorf("late cancel = %s", r.raw)
+	}
+}
+
 func TestDeleteEventRemovesEverything(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)

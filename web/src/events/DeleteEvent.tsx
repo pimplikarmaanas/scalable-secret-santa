@@ -6,7 +6,6 @@ import { Button } from '../components/Button';
 import { Dialog, DialogItem, DialogList } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
-import { cn } from '../lib/cn';
 
 /** Handed to My events after a delete, for its notice. */
 export interface DeletedState { deleted: { name: string } }
@@ -22,9 +21,9 @@ export function BackLink({ to, children }: { to: string; children: string }) {
 
 /**
  * Delete an event for good, after a confirmation that says what goes with it.
- * `look` is a quiet text link (dashboard) or a full section (Edit event).
+ * Lives at the end of Edit event (not on the dashboard, where it's too easy to hit).
  */
-export function DeleteEvent({ event, look }: { event: Event; look: 'link' | 'section' }) {
+export function DeleteEvent({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
@@ -42,23 +41,16 @@ export function DeleteEvent({ event, look }: { event: Event; look: 'link' | 'sec
     }
   };
 
-  const trigger = (
-    <button type="button" onClick={() => setOpen(true)}
-      className={cn('inline-flex min-h-11 items-center gap-2 font-extrabold text-primary-text',
-        look === 'link' ? 'self-center px-2 text-[14px] underline' : 'self-start rounded-btn2 border-2 border-primary px-5 text-[16px]')}>
-      <Icon name="trash" size={18} />Delete this event
-    </button>
-  );
-
   return (
     <>
-      {look === 'section' ? (
-        <section aria-labelledby="delete-h" className="mt-4 flex flex-col gap-2 border-t border-dashed border-line pt-6">
-          <h2 id="delete-h" className="m-0 font-head text-[20px] font-semibold">Delete this event</h2>
-          <p className="m-0 text-[15px] leading-normal text-muted">Removes everyone in it, their links, notes, pairs and videos. Guests aren't emailed.</p>
-          {trigger}
-        </section>
-      ) : trigger}
+      <section aria-labelledby="delete-h" className="mt-4 flex flex-col gap-2 border-t border-dashed border-line pt-6">
+        <h2 id="delete-h" className="m-0 font-head text-[20px] font-semibold">Delete this event</h2>
+        <p className="m-0 text-[15px] leading-normal text-muted">Removes everyone in it, their links, notes, pairs and videos. Guests aren't emailed.</p>
+        <button type="button" onClick={() => setOpen(true)}
+          className="inline-flex min-h-11 items-center gap-2 self-start rounded-btn2 border-2 border-primary px-5 text-[16px] font-extrabold text-primary-text">
+          <Icon name="trash" size={18} />Delete this event
+        </button>
+      </section>
 
       <Dialog open={open} alert busy={busy} onClose={() => setOpen(false)} title={`Delete ${event.name}?`}
         actions={<>
