@@ -9,6 +9,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Caveat:wght@600;700&display=swap" />
+    <!-- Light or dark before the first paint (see src/lib/theme.ts): the saved
+         choice, else the device's setting. -->
+    <script>
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem('flockmas.theme'); } catch (e) {}
+        var dark = c === 'dark' || (c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <!-- Where the built site finds the API. Not bundled, so it can change without a rebuild. -->
     <script src="/config.js"></script>
   </head>

@@ -32,6 +32,9 @@ const HOST_KEY = 'flockmas.hostToken';
 const GUEST_KEY = 'flockmas.guestToken';
 export type Who = 'host' | 'guest' | 'public';
 
+/** Fired when a host request comes back 401 and the saved session is dropped. */
+export const HOST_SIGNED_OUT = 'flockmas:host-signed-out';
+
 export const tokens = {
   host: () => localStorage.getItem(HOST_KEY),
   guest: () => localStorage.getItem(GUEST_KEY),
@@ -59,6 +62,12 @@ export async function api<T>(
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && who === 'host' && token) {
+      // The session ended (expired or signed out elsewhere): forget it, and let
+      // the sign-in state send the host back to sign in.
+      tokens.setHost(null);
+      window.dispatchEvent(new Event(HOST_SIGNED_OUT));
+    }
     const e = data?.error;
     throw new ApiError(res.status, e?.code ?? 'INTERNAL', e?.message ?? `Request failed (${res.status})`);
   }

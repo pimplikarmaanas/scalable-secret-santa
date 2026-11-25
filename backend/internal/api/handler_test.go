@@ -618,6 +618,33 @@ func TestHostChoosesTheNameGuestsSee(t *testing.T) {
 	}
 }
 
+func TestGoogleSignInStartsASession(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	eventID := newEvent(t, s) // made with the Google token directly
+
+	expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "not-a-jwt"}), 401)
+	expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "a.b.c"}), 401) // Google rejects it
+
+	r := expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "google.named.token"}), 200)
+	session := field(t, r, "sessionToken")
+	if !strings.HasPrefix(session, auth.SessionPrefix) || field(t, r, "host", "name") != "Google Name" || field(t, r, "host", "provider") != "google" {
+		t.Fatalf("google sign-in = %s", r.raw)
+	}
+	// The session works like the Google token did, for the same host.
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 200); field(t, r, "host", "email") != "named@example.com" {
+		t.Errorf("auth/me = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": hostToken}), 200)
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, field(t, r, "sessionToken"), nil), 200)
+
+	// A name chosen later still shows on the next Google sign-in.
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", session, map[string]string{"name": "Gee"}), 200)
+	r = expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "google.named.token"}), 200)
+	if field(t, r, "host", "name") != "Gee" {
+		t.Errorf("second google sign-in = %s", r.raw)
+	}
+}
+
 func TestGuestsSeeTheHostsName(t *testing.T) {
 	s, q := newServer(testStore(t))
 	eventID := newEvent(t, s)

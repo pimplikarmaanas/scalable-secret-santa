@@ -2,7 +2,7 @@
 
 interface Window {
   /** Set by public/config.js. */
-  FLOCKMAS?: { apiUrl: string };
+  FLOCKMAS?: { apiUrl: string; googleClientId?: string };
 }
 
 interface ImportMetaEnv {

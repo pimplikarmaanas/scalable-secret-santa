@@ -4,6 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { Icon, type IconName } from '../components/Icon';
 import { cn } from '../lib/cn';
 import { Brand } from './Brand';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 // The wishlist ("My list") is later work, so its tab is left out for now.
 const tabs: Array<{ to: string; label: string; icon: IconName; also?: string[] }> = [
@@ -31,7 +32,10 @@ export function GuestLayout({ name, showTabs = true, className, children }: {
       <header className="sticky top-0 z-10 border-b border-line bg-surface">
         <div className="mx-auto flex h-[60px] max-w-[560px] items-center justify-between px-4">
           <Brand to={null} small />
-          {name && <Avatar name={name} label={`You are ${name}`} />}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {name && <Avatar name={name} label={`You are ${name}`} />}
+          </div>
         </div>
       </header>
       <main className={cn('relative mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 px-4 pt-5 pb-6', className)}>

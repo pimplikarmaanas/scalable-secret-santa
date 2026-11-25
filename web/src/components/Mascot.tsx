@@ -13,8 +13,8 @@ const outline = {
   strokeLinecap: 'round',
 } as const;
 
-/** The standing pigeon in its 64×64 box. `accent` recolors hat and scarf. */
-function Bird({ accent = RED, wing }: { accent?: string; wing?: boolean }) {
+/** The standing pigeon in its 64×64 box. `scarf` also colors the scarf tail. */
+function Bird({ hat = RED, scarf = RED, wing }: { hat?: string; scarf?: string; wing?: boolean }) {
   return (
     <>
       <path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF" />
@@ -29,11 +29,11 @@ function Bird({ accent = RED, wing }: { accent?: string; wing?: boolean }) {
       <circle cx="43" cy="25" r="10" fill="#FFFFFF" />
       <path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D" />
       <circle cx="46.5" cy="26" r="1.6" fill={INK} stroke="none" />
-      <path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill={accent} />
+      <path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill={hat} />
       <circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF" />
       <path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF" />
-      <path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill={accent} />
-      <path d="M39 36 L37 45 L41 45 L42 37" fill={accent} />
+      <path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill={scarf} />
+      <path d="M39 36 L37 45 L41 45 L42 37" fill={scarf} />
       <path d="M24 54 L23 59 M32 54 L33 59" />
     </>
   );
@@ -62,15 +62,17 @@ function a11y(label?: string) {
 }
 
 /** Standing: logo, headers, landing hero. */
-export function Pigeon({ size = 38, label, className, accent, flip, strokeWidth = 1.6 }: ArtProps & {
-  accent?: string;
+export function Pigeon({ size = 38, label, className, hat, scarf, flip, strokeWidth = 1.6 }: ArtProps & {
+  /** Colors: the landing hero uses pine and gold scarves; the app icon a pine hat. */
+  hat?: string;
+  scarf?: string;
   flip?: boolean;
   strokeWidth?: number;
 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" {...outline} strokeWidth={strokeWidth} {...a11y(label)}
       className={className} style={flip ? { transform: 'scaleX(-1)' } : undefined}>
-      <Bird accent={accent} />
+      <Bird hat={hat} scarf={scarf ?? hat} />
     </svg>
   );
 }
