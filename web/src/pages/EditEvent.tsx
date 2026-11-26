@@ -88,7 +88,7 @@ export default function EditEvent() {
       <BackLink to={back}>{`Back to ${event.name}`}</BackLink>
       <PageHeading eyebrow="tweak the details">Edit {event.name}</PageHeading>
       {drawn && (
-        <Notice tone="gold"><strong>Names are already drawn.</strong> Editing the details never changes who has whom, notes or videos.</Notice>
+        <Notice tone="gold"><strong>Names are already drawn.</strong> Editing the details never changes who has whom, messages or videos.</Notice>
       )}
       <form ref={formRef} noValidate onSubmit={(e) => void save(e)} aria-busy={saving} className="flex flex-col gap-5">
         <EventFields value={draft} errors={errors} savedDate={event.date}

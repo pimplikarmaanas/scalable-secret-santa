@@ -3,7 +3,7 @@ import { ButtonLink } from './Button';
 import { GiftBox } from './Mascot';
 
 /**
- * The night card on Santee, Notes and Video when this device hasn't unwrapped
+ * The night card on Santee, Messages and Video when this device hasn't unwrapped
  * the santee yet: the wrapped gift and a way back to unwrap it on the home
  * page. Each page says what unwrapping opens up there.
  */

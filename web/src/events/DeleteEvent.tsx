@@ -45,7 +45,7 @@ export function DeleteEvent({ event }: { event: Event }) {
     <>
       <section aria-labelledby="delete-h" className="mt-4 flex flex-col gap-2 border-t border-dashed border-line pt-6">
         <h2 id="delete-h" className="m-0 font-head text-[20px] font-semibold">Delete this event</h2>
-        <p className="m-0 text-[15px] leading-normal text-muted">Removes everyone in it, their links, notes, pairs and videos. Guests aren't emailed.</p>
+        <p className="m-0 text-[15px] leading-normal text-muted">Removes everyone in it, their links, messages, pairs and videos. Guests aren't emailed.</p>
         <button type="button" onClick={() => setOpen(true)}
           className="inline-flex min-h-11 items-center gap-2 self-start rounded-btn2 border-2 border-primary px-5 text-[16px] font-extrabold text-primary-text">
           <Icon name="trash" size={18} />Delete this event
@@ -62,7 +62,7 @@ export function DeleteEvent({ event }: { event: Event }) {
             {event.participantCount === 1 ? "The guest's link stops working" : `All ${event.participantCount} guests' links stop working`} right away.
           </DialogItem>
           <DialogItem icon={<Icon name="trash" className="mt-0.5 text-primary-text" />}>
-            {event.status === 'assigned' ? 'The pairs, notes and videos are deleted for good.' : 'Everyone in it is removed for good.'}
+            {event.status === 'assigned' ? 'The pairs, messages and videos are deleted for good.' : 'Everyone in it is removed for good.'}
           </DialogItem>
           <DialogItem icon={<Icon name="mail" className="mt-0.5 text-gold-text" />}>Guests aren't emailed, so let them know yourself.</DialogItem>
         </DialogList>
