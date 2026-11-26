@@ -466,10 +466,11 @@ type DrawCommit struct {
 
 func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 	ev := c.Event
-	set := "SET version = :next, #status = :assigned, assignedAt = :at"
+	set := "SET version = :next, #status = :assigned, assignedAt = :at, drawEmailsPending = :yes"
 	values := map[string]av{
 		":v": num(int64(ev.Version)), ":next": num(int64(ev.Version + 1)),
 		":from": str(ev.Status), ":assigned": str(models.StatusAssigned), ":at": str(c.AssignedAt),
+		":yes": &types.AttributeValueMemberBOOL{Value: true},
 	}
 	writes := []types.TransactWriteItem{{Update: &types.Update{
 		TableName:                 s.table,
@@ -757,6 +758,28 @@ func (s *Store) CancelVideoUpload(ctx context.Context, eventID, santaID, santeeI
 	return v.SourceKey, err
 }
 
+// DeleteVideo removes a pair's video record, whatever it's doing, and returns
+// it so its files can be deleted. An upload check or transcoder still working
+// on it finds no record and drops its work (they match on the upload ID).
+// ErrNotFound with no video.
+func (s *Store) DeleteVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
+	var v models.Video
+	res, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName:           s.table,
+		Key:                 key(EventPK(eventID), VideoSK(santaID, santeeID)),
+		ConditionExpression: aws.String("attribute_exists(PK)"),
+		ReturnValues:        types.ReturnValueAllOld,
+	})
+	if conditionFailed(err) {
+		return v, ErrNotFound
+	}
+	if err != nil {
+		return v, err
+	}
+	err = attributevalue.UnmarshalMap(res.Attributes, &v)
+	return v, err
+}
+
 func (s *Store) GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
 	var v models.Video
 	err := s.get(ctx, EventPK(eventID), VideoSK(santaID, santeeID), &v)
@@ -895,6 +918,33 @@ func (s *Store) UnlockVideos(ctx context.Context, eventID, at string) (bool, err
 		return false, nil
 	}
 	return false, ErrEventLocked
+}
+
+// ClearDrawEmailsPending records that the draw emails are on the queue.
+func (s *Store) ClearDrawEmailsPending(ctx context.Context, eventID string) error {
+	return s.clearPending(ctx, eventID, "drawEmailsPending", &types.AttributeValueMemberBOOL{Value: true})
+}
+
+// ClearDetailEmailsPending records that the emails for the edit `id` are on
+// the queue. A newer edit's ID is left alone: its emails are still to come.
+func (s *Store) ClearDetailEmailsPending(ctx context.Context, eventID, id string) error {
+	return s.clearPending(ctx, eventID, "detailEmailsPending", str(id))
+}
+
+// clearPending removes an event attribute if it still has this value.
+func (s *Store) clearPending(ctx context.Context, eventID, attr string, value av) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKMeta),
+		UpdateExpression:          aws.String("REMOVE #a"),
+		ConditionExpression:       aws.String("#a = :v"),
+		ExpressionAttributeNames:  map[string]string{"#a": attr},
+		ExpressionAttributeValues: map[string]av{":v": value},
+	})
+	if conditionFailed(err) {
+		return nil
+	}
+	return err
 }
 
 // MarkUnlockEmailsQueued records that the unlock emails are on the queue.

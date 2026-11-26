@@ -14,6 +14,8 @@ export type ErrorCode =
   | 'NOT_ASSIGNED'
   | 'REVEAL_DONE'
   | 'CONFLICT'
+  | 'VIDEOS_UNLOCKED'
+  | 'RATE_LIMITED' // 429 from API Gateway's throttle, after retrying
   | 'INTERNAL'
   | 'NETWORK'; // no response at all
 
@@ -44,6 +46,11 @@ export const tokens = {
   setGuest: (t: string | null) => (t ? localStorage.setItem(GUEST_KEY, t) : localStorage.removeItem(GUEST_KEY)),
 };
 
+// A 429 comes from API Gateway's throttle, before the request reaches the API,
+// so any method is safe to send again. Waits about 0.5s, 1s, then 2s.
+const RATE_LIMIT_RETRIES = 3;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function api<T>(
   who: Who,
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
@@ -56,10 +63,15 @@ export async function api<T>(
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;
-  try {
-    res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
-    throw new ApiError(0, 'NETWORK', "Couldn't reach Flockmas. Check your connection.");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch {
+      throw new ApiError(0, 'NETWORK', "Couldn't reach Flockmas. Check your connection.");
+    }
+    if (res.status !== 429) break;
+    if (attempt === RATE_LIMIT_RETRIES) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');
+    await sleep(500 * 2 ** attempt * (0.75 + Math.random() / 2));
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);

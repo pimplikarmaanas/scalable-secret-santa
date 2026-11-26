@@ -37,3 +37,15 @@ type Video struct {
 
 // Playable is true when there is an MP4 to play, whatever the latest upload is doing.
 func (v Video) Playable() bool { return v.OutputKey != "" }
+
+// Files are the S3 keys this video names: the upload, the MP4 that plays, and
+// the MP4 that one replaced.
+func (v Video) Files() []string {
+	var keys []string
+	for _, k := range []string{v.SourceKey, v.OutputKey, v.PreviousKey} {
+		if k != "" {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}

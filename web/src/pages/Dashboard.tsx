@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../api/client';
-import type { Event, Participant, SanteeVideo } from '../api/types';
+import type { Event, InviteResult, Participant, SanteeVideo } from '../api/types';
 import { useHost } from '../auth/host';
 import { Avatar } from '../components/Avatar';
 import { Button, ButtonLink, IconButton } from '../components/Button';
@@ -17,6 +17,7 @@ import { HostLayout } from '../layouts/HostLayout';
 import { HostNav } from '../layouts/HostNav';
 import { cn } from '../lib/cn';
 import { duration, eventDay, firstName, people, shortDate, whenLabel } from '../lib/format';
+import { SENDER } from '../lib/email';
 import { useAsync } from '../lib/useAsync';
 import type { CreatedState } from './CreateEvent';
 import { BackLink } from '../events/DeleteEvent';
@@ -27,7 +28,8 @@ const MIN_PEOPLE = 3;
 
 interface EventData { event: Event; participants: Participant[] }
 type DialogState = { kind: 'none' } | { kind: 'draw' } | { kind: 'add' } | { kind: 'remove'; person: Participant };
-type NoticeState = { tone: 'pine' | 'gold' | 'red'; text: ReactNode } | null;
+/** `emailed`: guests were just emailed, so add where to look if it isn't in their inbox. */
+type NoticeState = { tone: 'pine' | 'gold' | 'red'; text: ReactNode; emailed?: boolean } | null;
 
 /** Set by Edit event when it saves. */
 export interface SavedState { saved: { emailsQueued: number } }
@@ -88,19 +90,36 @@ export default function Dashboard() {
   const playable = (videos.data ?? []).filter((v) => v.playable).length;
   const reload = async () => { await Promise.all([data.reload(), drawn ? videos.reload() : Promise.resolve()]); };
 
+  // Names are drawn but the draw emails didn't queue: drawing again only sends them.
+  const sendDrawEmails = async () => {
+    setSending('draw');
+    try {
+      await api('host', 'POST', `/v1/events/${eventId}/assign`);
+      await reload();
+      setNotice({ tone: 'pine', text: 'Everyone has been emailed their santee.', emailed: true });
+    } catch (err) {
+      toast.show(err);
+    } finally {
+      setSending(null);
+    }
+  };
+
   const invite = async (ids: string[], key: string) => {
     setSending(key);
     try {
-      await api('host', 'POST', `/v1/events/${eventId}/invites`, { participantIds: ids });
+      const r = await api<InviteResult>('host', 'POST', `/v1/events/${eventId}/invites`, { participantIds: ids });
       await data.reload();
-      if (ids.length === 1) {
+      if (r.failed.length) {
+        const missed = participants.filter((p) => r.failed.includes(p.participantId)).map((p) => firstName(p.name));
+        setNotice({ tone: 'gold', text: `Invites emailed to ${people(r.invited)}, but not to ${missed.join(', ')}. Try them again.`, emailed: true });
+      } else if (ids.length === 1) {
         const p = participants.find((x) => x.participantId === ids[0]);
         const name = firstName(p?.name ?? 'them');
-        setNotice({ tone: 'pine', text: p?.invitedAt ? `New link emailed to ${name}. Their old link no longer works.` : `Invite emailed to ${name}.` });
+        setNotice({ tone: 'pine', text: p?.invitedAt ? `New link emailed to ${name}. Their old link no longer works.` : `Invite emailed to ${name}.`, emailed: true });
         setJustSent(ids[0]);
         setTimeout(() => setJustSent((cur) => (cur === ids[0] ? null : cur)), 4000);
       } else {
-        setNotice({ tone: 'pine', text: `Invites emailed to ${people(ids.length)}.` });
+        setNotice({ tone: 'pine', text: `Invites emailed to ${people(ids.length)}.`, emailed: true });
       }
     } catch (err) {
       toast.show(err);
@@ -127,7 +146,27 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {notice && <Notice tone={notice.tone} icon={notice.tone === 'pine' ? 'check' : undefined}>{notice.text}</Notice>}
+      {notice && (
+        <Notice tone={notice.tone} icon={notice.tone === 'pine' ? 'check' : undefined}>
+          {notice.text}
+          {notice.emailed && <span className="mt-1 block text-[14px] font-normal opacity-85">Can't find it? Ask them to check their spam or junk folder, or search their email for {SENDER}.</span>}
+        </Notice>
+      )}
+
+      {drawn && event.drawEmailsPending && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3.5 rounded-card border-2 border-card-border bg-gold-soft px-5 py-4 text-gold-ink">
+          <div className="flex items-center gap-3">
+            <Icon name="mail" size={26} />
+            <div className="flex flex-col">
+              <strong className="font-head text-[20px] font-semibold">The draw emails didn't go out</strong>
+              <span className="text-[14px]">Names are drawn, but nobody has been told their santee yet.</span>
+            </div>
+          </div>
+          <Button size="sm" className="min-h-[50px]" busy={sending === 'draw'} disabled={sending !== null} onClick={() => void sendDrawEmails()}>
+            Send them now
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-3.5 *:flex-[1_1_140px]">
         <Stat value={total} label="in the flock" />
@@ -217,14 +256,14 @@ export default function Dashboard() {
 
       <DrawDialog open={dialog.kind === 'draw'} event={event} total={total} notInvited={notInvited}
         onClose={() => setDialog({ kind: 'none' })}
-        onDone={async () => { setDialog({ kind: 'none' }); await reload(); setNotice({ tone: 'pine', text: 'Names drawn. Everyone has been emailed their santee.' }); }} />
+        onDone={async () => { setDialog({ kind: 'none' }); await reload(); setNotice({ tone: 'pine', text: 'Names drawn. Everyone has been emailed their santee.', emailed: true }); }} />
       <AddDialog open={dialog.kind === 'add' && !drawn} eventId={eventId}
         onClose={() => setDialog({ kind: 'none' })}
         onDone={async (name, invited) => {
           setDialog({ kind: 'none' });
           await reload();
           const first = firstName(name);
-          setNotice(invited ? { tone: 'pine', text: `${first} is in. ${first}'s invite is on its way.` }
+          setNotice(invited ? { tone: 'pine', text: `${first} is in. ${first}'s invite is on its way.`, emailed: true }
             : { tone: 'gold', text: `${first} is in, but the invite didn't send. Use “Send invite” to try again.` });
         }} />
       {dialog.kind === 'remove' && !drawn && (
@@ -244,9 +283,10 @@ export default function Dashboard() {
 function noticeFromNavigation(state: unknown): NoticeState {
   const s = state as Partial<CreatedState & SavedState> | null;
   if (s?.saved) {
-    return { tone: 'pine', text: s.saved.emailsQueued > 0
-      ? `Saved. ${people(s.saved.emailsQueued)} ${s.saved.emailsQueued === 1 ? 'was' : 'were'} emailed the new details.`
-      : 'Saved. Nothing guests are emailed about changed, so no emails went out.' };
+    const n = s.saved.emailsQueued;
+    return n > 0
+      ? { tone: 'pine', text: `Saved. ${people(n)} ${n === 1 ? 'was' : 'were'} emailed the new details.`, emailed: true }
+      : { tone: 'pine', text: 'Saved. Nothing guests are emailed about changed, so no emails went out.' };
   }
   if (!s?.created) return null;
   const { mode, invited, added, failed } = s.created;
@@ -255,7 +295,7 @@ function noticeFromNavigation(state: unknown): NoticeState {
   }
   if (mode === 'draft') return { tone: 'gold', text: 'Draft saved. Nobody has been emailed yet.' };
   if (!invited && added > 0) return { tone: 'gold', text: "Event created, but the invites didn't send. Use “Send invites” below to try again." };
-  return { tone: 'pine', text: `Event created. Invites are on their way to ${people(added)}.` };
+  return { tone: 'pine', text: `Event created. Invites are on their way to ${people(added)}.`, emailed: true };
 }
 
 function EventChips({ event }: { event: Event }) {
@@ -369,7 +409,13 @@ function DrawDialog({ open, event, total, notInvited, onClose, onDone }: {
     try {
       // The draw email has no personal link, so anyone not yet invited gets theirs first.
       if (notInvited.length) {
-        await api('host', 'POST', `/v1/events/${event.eventId}/invites`, { participantIds: notInvited.map((p) => p.participantId) });
+        const r = await api<InviteResult>('host', 'POST', `/v1/events/${event.eventId}/invites`, { participantIds: notInvited.map((p) => p.participantId) });
+        if (r.failed.length) {
+          // Don't draw until everyone has a link: the draw email has none.
+          const missed = notInvited.filter((p) => r.failed.includes(p.participantId)).map((p) => firstName(p.name));
+          toast.show({ title: `Couldn't send ${missed.join(', ')} their link.`, detail: 'Names weren’t drawn. Try again.' });
+          return;
+        }
       }
       await api('host', 'POST', `/v1/events/${event.eventId}/assign`);
       await onDone();

@@ -11,6 +11,7 @@ import { TextField } from '../components/Form';
 import { PigeonMailbox, PigeonNapping } from '../components/Mascot';
 import { Eyebrow } from '../components/Text';
 import { Brand } from '../layouts/Brand';
+import { SENDER } from '../lib/email';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Doodle } from '../components/Icon';
 
@@ -157,7 +158,7 @@ export default function SignIn() {
               <div className="flex flex-col gap-2 text-center">
                 <h1 className="m-0 font-head text-[32px] leading-[1.1] font-semibold">Check your inbox</h1>
                 <p className="m-0 text-[16px] leading-normal">If {sentTo} can sign in, a link is on its way. It works once, for 15 minutes.</p>
-                <p className="m-0 text-[14px] leading-normal text-muted">Not there? Check spam, or ask for another in a minute.</p>
+                <p className="m-0 text-[14px] leading-normal text-muted">Don't see it? Check your spam or junk folder, or search your email for <strong className="text-ink">{SENDER}</strong>. You can ask for another in a minute.</p>
               </div>
               {error && <Notice tone="red">{error}</Notice>}
               <Button variant="secondary" size="sm" disabled={resendIn > 0} busy={sending} onClick={() => void send()}>
