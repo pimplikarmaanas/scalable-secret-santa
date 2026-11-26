@@ -23,6 +23,8 @@ export interface Event {
   status: 'draft' | 'assigned';
   createdAt: string;
   assignedAt?: string;
+  /** Names are drawn but the draw emails didn't queue: drawing again sends them. */
+  drawEmailsPending?: boolean;
   participantCount: number;
   revealed: number;
   videosUnlockedAt?: string;
@@ -97,3 +99,6 @@ export interface GuestMe {
   /** Only the host's name, if they've set one. */
   host: { name?: string };
 }
+
+/** `POST /v1/events/{id}/invites`: how many were sent, and who couldn't be (try them again). */
+export interface InviteResult { invited: number; failed: string[] }

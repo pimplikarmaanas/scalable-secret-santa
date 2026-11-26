@@ -120,12 +120,46 @@ func cancelVideoUpload(s *Server, ctx context.Context, c *call) (Response, error
 	}
 	// Whatever part of the file reached S3. The transcoder would also drop it
 	// if it arrives later, so a failure here is only logged.
-	if source != "" && s.Videos != nil {
-		if err := s.Videos.DeleteObjects(ctx, []string{source}); err != nil {
-			s.Log.WarnContext(ctx, "could not delete a cancelled upload", "key", source, "error", err)
-		}
+	if source != "" {
+		s.deleteVideoFiles(ctx, []string{source}, false)
 	}
 	return noContent(), nil
+}
+
+// deleteMyVideo is the santa changing their mind: their video for their santee
+// goes for good, files included, so the reveal shows no video for that pair.
+// Only before the unlock: after it, everyone may already have seen or
+// downloaded it.
+func deleteMyVideo(s *Server, ctx context.Context, c *call) (Response, error) {
+	if c.me.SanteeID == "" {
+		return Response{}, errNotAssigned
+	}
+	if unlocked(c.event) {
+		return Response{}, apiErr(http.StatusConflict, "VIDEOS_UNLOCKED", "the videos are unlocked, so it can't be deleted")
+	}
+	v, err := s.Store.DeleteVideo(ctx, c.event.ID, c.me.ID, c.me.SanteeID)
+	if err != nil {
+		return Response{}, err
+	}
+	// The record is gone, so nothing plays these any more; a file left behind
+	// is only logged (the bucket's lifecycle rule removes it in the end).
+	s.deleteVideoFiles(ctx, v.Files(), false)
+	return noContent(), nil
+}
+
+// deleteVideoFiles deletes these files from the video bucket. When the caller
+// can't do anything about a failure (the record is already gone), it's only
+// logged and nil returned; with mustSucceed it's returned instead.
+func (s *Server) deleteVideoFiles(ctx context.Context, keys []string, mustSucceed bool) error {
+	if len(keys) == 0 || s.Videos == nil {
+		return nil
+	}
+	err := s.Videos.DeleteObjects(ctx, keys)
+	if err != nil && !mustSucceed {
+		s.Log.WarnContext(ctx, "could not delete video files", "keys", keys, "error", err)
+		return nil
+	}
+	return err
 }
 
 // getReceivedVideo is the video from the santee's santa. Until the host

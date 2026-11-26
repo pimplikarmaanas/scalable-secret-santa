@@ -56,7 +56,7 @@ test('table uses PK/SK, GSI1, TTL and capped on-demand billing', () => {
         PointInTimeRecoverySpecification: Match.objectLike({ PointInTimeRecoveryEnabled: true }),
       }),
     ],
-    WriteOnDemandThroughputSettings: { MaxWriteRequestUnits: 100 },
+    WriteOnDemandThroughputSettings: { MaxWriteRequestUnits: 1000 },
   });
 });
 
@@ -176,7 +176,7 @@ test('default stage auto-deploys with throttling', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
     StageName: '$default',
     AutoDeploy: true,
-    DefaultRouteSettings: Match.objectLike({ ThrottlingRateLimit: 20, ThrottlingBurstLimit: 50 }),
+    DefaultRouteSettings: Match.objectLike({ ThrottlingRateLimit: 200, ThrottlingBurstLimit: 400 }),
   });
 });
 
@@ -223,6 +223,19 @@ test('an alarm fires when anything reaches the dead-letter queue', () => {
   template.resourceCountIs('AWS::SNS::Subscription', 0);
   const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendAlarm', { ...baseProps, alarmEmail: 'ops@example.com' }));
   withEmail.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'ops@example.com' });
+});
+
+test('a monthly cost budget emails the alarm address, only when there is one', () => {
+  template.resourceCountIs('AWS::Budgets::Budget', 0);
+  const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendBudget', { ...baseProps, alarmEmail: 'ops@example.com', monthlyBudgetUsd: 40 }));
+  const alert = (type: string, threshold: number) => ({
+    Notification: { NotificationType: type, ComparisonOperator: 'GREATER_THAN', Threshold: threshold, ThresholdType: 'PERCENTAGE' },
+    Subscribers: [{ SubscriptionType: 'EMAIL', Address: 'ops@example.com' }],
+  });
+  withEmail.hasResourceProperties('AWS::Budgets::Budget', {
+    Budget: Match.objectLike({ BudgetType: 'COST', TimeUnit: 'MONTHLY', BudgetLimit: { Amount: 40, Unit: 'USD' } }),
+    NotificationsWithSubscribers: [alert('ACTUAL', 80), alert('FORECASTED', 100)],
+  });
 });
 
 test('worker reads the queue in small batches, reports single failures, and stays under the SES rate', () => {

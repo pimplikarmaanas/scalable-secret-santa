@@ -273,6 +273,69 @@ func TestCancellingAnUploadForgetsIt(t *testing.T) {
 	}
 }
 
+func TestDeletingMyVideo(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+
+	// Before the draw there's no santee.
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tokens[ids["Alice"]], nil), 409)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	tok := tokens[santa]
+	upload := func() string {
+		r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+		return field(t, r, "upload", "fields", "key")
+	}
+
+	// Nothing to delete yet.
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 404)
+
+	// A ready video, with a replacement on its way: both go, files and all.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	ready, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	replacement := upload()
+	inFlight, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	deleted = nil
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 204)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 404)
+	if len(deleted) != 2 || deleted[0] != replacement || deleted[1] != ready.OutputKey {
+		t.Errorf("deleted %v, want %s and %s", deleted, replacement, ready.OutputKey)
+	}
+	if vs := videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200)); len(vs) != 0 {
+		t.Errorf("host board after delete = %v", vs)
+	}
+	// The transcoder finishing the replacement now finds nothing to save.
+	err := st.UpdateVideo(context.Background(), eventID, santa, santee, inFlight.UploadID, store.VideoUpdate{Status: models.VideoReady, OutputKey: "late.mp4"})
+	if !errors.Is(err, store.ErrStaleVideo) {
+		t.Errorf("late transcoder update = %v, want ErrStaleVideo", err)
+	}
+
+	// A new one after that works as usual.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+
+	// Once the host unlocks the videos it's too late.
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	r := expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 409)
+	if errCode(r) != "VIDEOS_UNLOCKED" {
+		t.Errorf("delete after unlock = %s", r.raw)
+	}
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+}
+
 func TestDeleteEventRemovesEverything(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)

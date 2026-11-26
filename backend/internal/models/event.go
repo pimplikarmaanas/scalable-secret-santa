@@ -39,6 +39,15 @@ type Event struct {
 	// UnlockEmailsQueued is set once the unlock emails are on the queue. If
 	// queuing failed, pressing unlock again tries again.
 	UnlockEmailsQueued bool `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`
+	// DrawEmailsPending is set by the draw and cleared once the draw emails are
+	// on the queue. If queuing failed, the host draws again (POST …/assign) to
+	// queue them: the draw itself is never redone.
+	DrawEmailsPending bool `json:"drawEmailsPending,omitempty" dynamodbav:"drawEmailsPending,omitempty"`
+	// DetailEmailsPending is set, to a new ID, by an edit guests are emailed
+	// about, and cleared once those emails are on the queue. If queuing
+	// failed, the host saves again (any PATCH) to queue them. The ID goes in
+	// the job IDs, so a retry never emails anyone twice for one edit.
+	DetailEmailsPending string `json:"-" dynamodbav:"detailEmailsPending,omitempty"`
 	// Version goes up on the draw, so two draws at once can't both win.
 	Version int `json:"-" dynamodbav:"version"`
 }

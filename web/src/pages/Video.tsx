@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { Event, MyVideo, PairVideo, Upload } from '../api/types';
 import { useGuest } from '../auth/guest';
 import { Button, ButtonLink } from '../components/Button';
+import { Dialog, DialogItem, DialogList } from '../components/Dialog';
 import { Chip, Loading, Notice } from '../components/Feedback';
 import { LoadFailed } from '../components/LoadFailed';
 import { Icon } from '../components/Icon';
@@ -88,6 +89,10 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   const [lastName, setLastName] = useState<string | null>(null);
   // Showing Record / Upload over an existing or failed video ("Replace video").
   const [replacing, setReplacing] = useState(false);
+  // "Delete video": the confirmation, the call, and the notice after it.
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const cancelUpload = useRef<(() => void) | null>(null);
   const pollUntil = useRef(0);
@@ -176,6 +181,30 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     }
   };
 
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await api('guest', 'DELETE', '/v1/me/video');
+    } catch (err) {
+      // NOT_FOUND: it's already gone, which is what they wanted.
+      if (!(err instanceof ApiError && err.code === 'NOT_FOUND')) {
+        toast.show(err);
+        return;
+      }
+    } finally {
+      setDeleting(false);
+    }
+    setConfirmDelete(false);
+    setMine(null);
+    setReplacing(false);
+    setLastName(null);
+    setDeleted(true);
+  };
+  // Not after the unlock: by then everyone may have seen or downloaded it.
+  const deleteButton = !event.videosUnlockedAt && (
+    <Button variant="text" size="sm" icon="trash" className="self-center" onClick={() => setConfirmDelete(true)}>Delete video</Button>
+  );
+
   const pick = () => fileInput.current?.click();
   const startOver = () => { setProblem(''); setLocal({ mode: 'idle' }); setReplacing(true); };
 
@@ -263,7 +292,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <Button onClick={startOver}>Pick another video</Button>
       </div>
     );
-    if (mine.url) body = <>{body}<Player src={mine.url} label="Your earlier video" /></>;
+    if (mine.url) body = <>{body}<Player src={mine.url} label="Your earlier video" />{deleteButton}</>;
   } else if (mine?.url) {
     body = (
       <>
@@ -275,6 +304,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
             It's saved for the party. {santeeFirst} won't see it, or know it exists, until your host plays it at the reveal. You can replace it any time before then; this one stays saved until the new one is ready.
           </span>
           <Button variant="secondary" size="sm" onClick={startOver}>Replace video</Button>
+          {deleteButton}
           <span className="text-[13px] leading-[1.45] text-muted">{KEEP_NOTE}</span>
         </div>
       </>
@@ -296,6 +326,9 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <strong>Nobody sees it before the party, not even {santeeFirst}.</strong> Your host plays it when they reveal who had whom, so it's your big moment. Until then, keep it a secret.
       </Notice>
       {problem && <Notice tone="red">{problem}</Notice>}
+      {deleted && mine === null && local.mode === 'idle' && (
+        <Notice tone="pine" icon="check">Your video is deleted. {santeeFirst}'s pair gets no video at the reveal, unless you make a new one before then.</Notice>
+      )}
       <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" hidden
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void choose(f); }} />
       {choosing ? (
@@ -314,6 +347,18 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
           )}
         </>
       ) : body}
+      <Dialog open={confirmDelete} alert busy={deleting} onClose={() => setConfirmDelete(false)} title="Delete your video?"
+        actions={<>
+          <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)} disabled={deleting}>Keep it</Button>
+          <Button size="sm" busy={deleting} onClick={() => void remove()}>{deleting ? 'Deleting…' : 'Delete video'}</Button>
+        </>}>
+        <DialogList>
+          <DialogItem icon={<Icon name="trash" className="mt-0.5 text-primary-text" />}>
+            It's deleted for good, and nobody will ever see it.
+          </DialogItem>
+          <DialogItem icon={<Icon name="video" className="mt-0.5 text-pine" />}>You can record or upload a new one any time before the party.</DialogItem>
+        </DialogList>
+      </Dialog>
     </>
   );
 }

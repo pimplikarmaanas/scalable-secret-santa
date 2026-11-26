@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -392,15 +393,20 @@ func updateEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if len(set) == 0 {
-		return jsonResponse(http.StatusOK, map[string]any{"event": ev, "emailsQueued": 0}), nil
+	// Mark the guests' emails as owed in the same write as the change, so a
+	// failure to queue them is retried by the next save.
+	if guestDetails(before) != guestDetails(ev) {
+		ev.DetailEmailsPending = auth.NewID("upd_")
+		set = append(set, "detailEmailsPending")
 	}
-	saved, err := s.Store.UpdateEventDetails(ctx, ev, set)
-	if err != nil {
-		return Response{}, err
+	saved := ev
+	if len(set) > 0 {
+		if saved, err = s.Store.UpdateEventDetails(ctx, ev, set); err != nil {
+			return Response{}, err
+		}
 	}
 	queued := 0
-	if guestDetails(before) != guestDetails(saved) {
+	if saved.DetailEmailsPending != "" {
 		if queued, err = s.emailDetailsChanged(ctx, saved); err != nil {
 			return Response{}, err
 		}
@@ -419,9 +425,10 @@ func guestDetails(ev models.Event) eventDetails {
 	return eventDetails{ev.Date, ev.Time, ev.TimeZone, ev.Location, ev.CallURL, ev.Budget, ev.Virtual}
 }
 
-// emailDetailsChanged emails every participant who has been sent an invite.
-// Anyone not invited yet will see the new details in their invite. The worker
-// reads the event when it sends, so a burst of edits all show the latest.
+// emailDetailsChanged emails every participant who has been sent an invite
+// about the edit ev.DetailEmailsPending. Anyone not invited yet will see the
+// new details in their invite. The worker reads the event when it sends, so a
+// burst of edits all show the latest.
 func (s *Server) emailDetailsChanged(ctx context.Context, ev models.Event) (int, error) {
 	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {
@@ -430,10 +437,19 @@ func (s *Server) emailDetailsChanged(ctx context.Context, ev models.Event) (int,
 	var js []jobs.Job
 	for _, p := range ps {
 		if p.InvitedAt != "" {
-			js = append(js, drawJob(jobs.EventUpdated, ev.ID, p.ID))
+			j := drawJob(jobs.EventUpdated, ev.ID, p.ID)
+			j.ID = "updated-" + ev.DetailEmailsPending + "-" + p.ID // a retry sends once
+			js = append(js, j)
 		}
 	}
-	return len(js), s.Queue.Enqueue(ctx, js...)
+	if err := s.Queue.Enqueue(ctx, js...); err != nil {
+		return 0, err
+	}
+	if err := s.Store.ClearDetailEmailsPending(ctx, ev.ID, ev.DetailEmailsPending); err != nil {
+		// The next save queues them again; the fixed job IDs stop a second send.
+		s.Log.ErrorContext(ctx, "detail emails queued but not marked", "eventId", ev.ID, "error", err)
+	}
+	return len(js), nil
 }
 
 func listEvents(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -461,16 +477,10 @@ func deleteEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 	}
 	var keys []string
 	for _, v := range vs {
-		for _, k := range []string{v.SourceKey, v.OutputKey, v.PreviousKey} {
-			if k != "" {
-				keys = append(keys, k)
-			}
-		}
+		keys = append(keys, v.Files()...)
 	}
-	if len(keys) > 0 && s.Videos != nil {
-		if err := s.Videos.DeleteObjects(ctx, keys); err != nil {
-			return Response{}, err
-		}
+	if err := s.deleteVideoFiles(ctx, keys, true); err != nil {
+		return Response{}, err
 	}
 	if err := s.Store.DeleteEvent(ctx, ev.ID); err != nil {
 		return Response{}, err
@@ -650,31 +660,41 @@ func sendInvites(s *Server, ctx context.Context, c *call) (Response, error) {
 		}
 	}
 
-	if err := s.invite(ctx, ev, ps); err != nil {
+	invited, failed, err := s.invite(ctx, ev, ps)
+	if err != nil {
 		return Response{}, err
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"invited": len(ps)}), nil
+	return jsonResponse(http.StatusOK, map[string]any{"invited": invited, "failed": failed}), nil
 }
 
-// invite gives each participant a new invite link and queues the email.
-func (s *Server) invite(ctx context.Context, ev models.Event, ps []models.Participant) error {
+// invite gives each participant a new invite link and queues the email. One
+// failing doesn't stop the rest: their IDs come back in failed, so the host
+// can be told who to try again. It's an error only if nobody was invited.
+func (s *Server) invite(ctx context.Context, ev models.Event, ps []models.Participant) (invited int, failed []string, err error) {
 	expires := s.inviteExpiry(ev)
 	var js []jobs.Job
-	var rotateErr error
+	failed = []string{}
+	var firstErr error
 	for _, p := range ps {
 		token := auth.NewToken(auth.InvitePrefix)
-		if rotateErr = s.Store.RotateInvite(ctx, p, token, expires); rotateErr != nil {
-			break
+		if err := s.Store.RotateInvite(ctx, p, token, expires); err != nil {
+			s.Log.WarnContext(ctx, "could not rotate an invite", "eventId", ev.ID, "participantId", p.ID, "error", err)
+			failed = append(failed, p.ID)
+			firstErr = cmp.Or(firstErr, err)
+			continue
 		}
 		j := drawJob(jobs.Invite, ev.ID, p.ID)
 		j.Link = s.SiteURL + "/join?token=" + token
 		js = append(js, j)
 	}
-	// Old links are already dead for everyone rotated so far, so email them even if a later one failed.
-	if err := s.Queue.Enqueue(ctx, js...); err != nil {
-		return err
+	if len(js) == 0 && firstErr != nil {
+		return 0, nil, firstErr
 	}
-	return rotateErr
+	// The old links are already dead for everyone in js, so their emails must go out.
+	if err := s.Queue.Enqueue(ctx, js...); err != nil {
+		return 0, nil, err
+	}
+	return len(js), failed, nil
 }
 
 func assign(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -682,12 +702,22 @@ func assign(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if ev.Status != models.StatusDraft {
-		return Response{}, errEventLocked
-	}
 	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {
 		return Response{}, err
+	}
+	if ev.Status != models.StatusDraft {
+		// Already drawn. If the draw emails didn't queue last time, this is
+		// the host trying again: queue them, without drawing again.
+		if !ev.DrawEmailsPending {
+			return Response{}, errEventLocked
+		}
+		queued, err := s.queueDrawEmails(ctx, ev.ID, ps)
+		if err != nil {
+			return Response{}, err
+		}
+		ev.DrawEmailsPending = false
+		return jsonResponse(http.StatusOK, map[string]any{"event": ev, "emailsQueued": queued}), nil
 	}
 	ids := make([]string, len(ps))
 	for i, p := range ps {
@@ -702,13 +732,29 @@ func assign(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 
-	js := make([]jobs.Job, len(ps))
-	for i, p := range ps {
-		js[i] = drawJob(jobs.Draw, ev.ID, p.ID)
-	}
-	if err := s.Queue.Enqueue(ctx, js...); err != nil {
+	// On failure the names are drawn but nobody is told: the host sees an
+	// error, and drawing again queues the emails (drawEmailsPending).
+	queued, err := s.queueDrawEmails(ctx, ev.ID, ps)
+	if err != nil {
 		return Response{}, err
 	}
 	ev.Status, ev.AssignedAt = models.StatusAssigned, assignedAt
-	return jsonResponse(http.StatusOK, map[string]any{"event": ev, "emailsQueued": len(js)}), nil
+	return jsonResponse(http.StatusOK, map[string]any{"event": ev, "emailsQueued": queued}), nil
+}
+
+// queueDrawEmails emails everyone their santee. Each job has a fixed ID per
+// event and person, so a retry after a partial failure sends each one once.
+func (s *Server) queueDrawEmails(ctx context.Context, eventID string, ps []models.Participant) (int, error) {
+	js := make([]jobs.Job, len(ps))
+	for i, p := range ps {
+		js[i] = drawJob(jobs.Draw, eventID, p.ID)
+		js[i].ID = "draw-" + eventID + "-" + p.ID
+	}
+	if err := s.Queue.Enqueue(ctx, js...); err != nil {
+		return 0, err
+	}
+	if err := s.Store.ClearDrawEmailsPending(ctx, eventID); err != nil {
+		s.Log.ErrorContext(ctx, "draw emails queued but not marked", "eventId", eventID, "error", err)
+	}
+	return len(js), nil
 }

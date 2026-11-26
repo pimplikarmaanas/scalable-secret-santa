@@ -142,34 +142,41 @@ func sendMessage(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err := s.Store.PutMessage(ctx, c.event.ID, m); err != nil {
 		return Response{}, err
 	}
+	// The note is saved, so it's a success whatever happens to the email: a
+	// 500 here would make the guest send it again, and post it twice.
+	if err := s.alertNewNote(ctx, c, in.With, santaID, santeeID); err != nil {
+		s.Log.ErrorContext(ctx, "note saved but its alert email wasn't queued", "eventId", c.event.ID, "error", err)
+	}
+	return jsonResponse(http.StatusCreated, map[string]any{"message": m}), nil
+}
 
-	// Email the recipient, unless an alert is already pending (they haven't
-	// opened the thread since it was queued): one email per batch of unread
-	// notes. Within the cooldown of the last email, the alert waits until the
-	// cooldown ends, and the worker drops it if they've opened the thread by then.
+// alertNewNote emails the recipient of a new note, unless an alert is already pending (they haven't
+// unless an alert is already pending (they haven't opened the thread since it
+// was queued): one email per batch of unread notes. Within the cooldown of the
+// last email, the alert waits until the cooldown ends, and the worker drops it
+// if they've opened the thread by then.
+func (s *Server) alertNewNote(ctx context.Context, c *call, with, santaID, santeeID string) error {
 	alert := jobs.New(jobs.MessageAlert)
 	alert.EventID = c.event.ID
-	if in.With == "santee" {
+	if with == "santee" {
 		alert.ParticipantID, alert.From = santeeID, jobs.FromSanta
 	} else {
 		alert.ParticipantID, alert.From = santaID, jobs.FromSantee
 	}
 	first, lastSent, err := s.Store.ClaimNoteAlert(ctx, c.event.ID, alert.ParticipantID, alert.From, alert.ID)
-	if err != nil {
-		return Response{}, err
+	if err != nil || !first {
+		return err
 	}
-	if first {
-		if last, err := time.Parse(time.RFC3339, lastSent); err == nil {
-			if until := last.Add(NoteAlertCooldown); until.After(s.now()) {
-				alert.NotBefore = until.Format(time.RFC3339)
-				alert.Delay = min(until.Sub(s.now()), jobs.MaxDelay)
-			}
-		}
-		if err := s.Queue.Enqueue(ctx, alert); err != nil {
-			// Let the next note try again.
-			_ = s.Store.ClearNoteAlert(ctx, c.event.ID, alert.ParticipantID, alert.From)
-			return Response{}, err
+	if last, err := time.Parse(time.RFC3339, lastSent); err == nil {
+		if until := last.Add(NoteAlertCooldown); until.After(s.now()) {
+			alert.NotBefore = until.Format(time.RFC3339)
+			alert.Delay = min(until.Sub(s.now()), jobs.MaxDelay)
 		}
 	}
-	return jsonResponse(http.StatusCreated, map[string]any{"message": m}), nil
+	if err := s.Queue.Enqueue(ctx, alert); err != nil {
+		// Let the next note try again.
+		_ = s.Store.ClearNoteAlert(ctx, c.event.ID, alert.ParticipantID, alert.From)
+		return err
+	}
+	return nil
 }

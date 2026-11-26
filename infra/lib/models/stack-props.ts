@@ -26,6 +26,9 @@ export interface BackendStackProps extends cdk.StackProps {
   readonly emailDomain: string;
   // Optional address that gets an email when a background job ends up in the dead-letter queue.
   readonly alarmEmail?: string;
+  // Monthly AWS cost (USD) that alarmEmail is warned about: at 80% spent, or a
+  // forecast over 100%. Needs alarmEmail. Defaults to 25.
+  readonly monthlyBudgetUsd?: number;
   readonly backendDir?: string;
   readonly customDomain?: ApiDomain;
 }

@@ -35,4 +35,6 @@ new BackendStack(app, 'SecretSantaBackend', {
   emailDomain: 'flockmas.xyz',
   // Kept out of the repo: deploy with `-c alarmEmail=you@example.com` to get DLQ alarm emails.
   alarmEmail: app.node.tryGetContext('alarmEmail'),
+  // `-c monthlyBudgetUsd=50` to change the cost alert (needs alarmEmail).
+  monthlyBudgetUsd: Number(app.node.tryGetContext('monthlyBudgetUsd') ?? 25),
 });
