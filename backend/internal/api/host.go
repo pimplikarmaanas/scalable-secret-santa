@@ -258,8 +258,11 @@ type eventInput struct {
 
 // apply validates each field in the input, copies it onto ev, and returns the
 // stored attribute names it set. It then checks the fields fit together.
-func (in eventInput) apply(ev *models.Event) ([]string, error) {
+// A new or changed date can't be in the past; an event's own date may stay
+// after it has passed, so its other details can still be edited.
+func (in eventInput) apply(ev *models.Event, now time.Time) ([]string, error) {
 	var set []string
+	savedDate := ev.Date
 	for _, f := range []struct {
 		dst        *string
 		src        *string
@@ -298,7 +301,21 @@ func (in eventInput) apply(ev *models.Event) ([]string, error) {
 			set = append(set, f.attr)
 		}
 	}
-	return set, validateEvent(*ev)
+	if err := validateEvent(*ev); err != nil {
+		return nil, err
+	}
+	if ev.Date != "" && ev.Date != savedDate && ev.Date < earliestToday(now) {
+		return nil, badRequest("date can't be in the past")
+	}
+	return set, nil
+}
+
+// earliestToday is today's date where the calendar is furthest behind
+// (UTC-12). The host's own zone isn't known when there's no time, so a date
+// counts as past only once it has ended everywhere: a host east of UTC is
+// never refused today.
+func earliestToday(now time.Time) string {
+	return now.In(time.FixedZone("UTC-12", -12*60*60)).Format(dateLayout)
 }
 
 // validateEvent checks the event's details as a whole, after an edit.
@@ -349,7 +366,7 @@ func createEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 		ID: auth.NewID("evt_"), HostID: c.host.ID,
 		Status: models.StatusDraft, CreatedAt: s.now().Format(time.RFC3339),
 	}
-	if _, err := in.apply(&ev); err != nil {
+	if _, err := in.apply(&ev, s.now()); err != nil {
 		return Response{}, err
 	}
 	if err := s.Store.CreateEvent(ctx, ev); err != nil {
@@ -371,7 +388,7 @@ func updateEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 	before := ev
-	set, err := in.apply(&ev)
+	set, err := in.apply(&ev, s.now())
 	if err != nil {
 		return Response{}, err
 	}

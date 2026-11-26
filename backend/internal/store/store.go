@@ -593,6 +593,81 @@ func (s *Store) MarkJoined(ctx context.Context, eventID, participantID string) e
 
 // --- messages and wishlists ---
 
+// noteAlertAttrs are the participant attributes for one thread's alerts
+// (see models.Participant): the pending alert job, and the last email's time.
+func noteAlertAttrs(from string) (alert, sentAt string) {
+	if from == models.NotesFromSanta {
+		return "noteAlertFromSanta", "noteAlertedFromSantaAt"
+	}
+	return "noteAlertFromSantee", "noteAlertedFromSanteeAt"
+}
+
+// ClaimNoteAlert makes jobID the alert for a participant's unread notes from
+// `from`, unless one is already pending (they haven't opened the thread since
+// it was queued), so a burst of notes sends one email. It returns whether
+// jobID won, and when they were last emailed about the thread.
+func (s *Store) ClaimNoteAlert(ctx context.Context, eventID, participantID, from, jobID string) (bool, string, error) {
+	alert, sentAt := noteAlertAttrs(from)
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:          aws.String("SET #a = :job"),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND attribute_not_exists(#a)"),
+		ExpressionAttributeNames:  map[string]string{"#a": alert},
+		ExpressionAttributeValues: map[string]av{":job": str(jobID)},
+		ReturnValues:              types.ReturnValueAllOld,
+	})
+	if conditionFailed(err) {
+		return false, "", nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	var last string
+	if v, ok := res.Attributes[sentAt].(*types.AttributeValueMemberS); ok {
+		last = v.Value
+	}
+	return true, last, nil
+}
+
+// ClearNoteAlert drops the pending alert when they open the thread, so the
+// next note emails them again. An alert job still queued then finds it isn't
+// the pending one any more and sends nothing.
+func (s *Store) ClearNoteAlert(ctx context.Context, eventID, participantID, from string) error {
+	alert, _ := noteAlertAttrs(from)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                s.table,
+		Key:                      key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:         aws.String("REMOVE #a"),
+		ConditionExpression:      aws.String("attribute_exists(PK)"),
+		ExpressionAttributeNames: map[string]string{"#a": alert},
+	})
+	if conditionFailed(err) {
+		return nil
+	}
+	return err
+}
+
+// MarkNoteAlertSent records that the alert job jobID is emailing them now,
+// for the cooldown. It returns false, and records nothing, if jobID isn't the
+// pending alert any more (they've opened the thread since), so the worker
+// sends nothing.
+func (s *Store) MarkNoteAlertSent(ctx context.Context, eventID, participantID, from, jobID string, at time.Time) (bool, error) {
+	alert, sentAt := noteAlertAttrs(from)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:          aws.String("SET #s = :at"),
+		ConditionExpression:       aws.String("#a = :job"),
+		ExpressionAttributeNames:  map[string]string{"#a": alert, "#s": sentAt},
+		ExpressionAttributeValues: map[string]av{":job": str(jobID), ":at": str(at.UTC().Format(time.RFC3339))},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) PutMessage(ctx context.Context, eventID string, m models.Message) error {
 	it, err := item(EventPK(eventID), MessageSK(m.SantaID, m.SanteeID, m.SentAt, m.ID), m, nil)
 	if err != nil {

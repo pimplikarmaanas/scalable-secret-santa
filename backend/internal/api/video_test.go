@@ -82,7 +82,7 @@ func TestVideoSurpriseRules(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)
 	s.Videos = fakeVideos{}
-	eventID := newEvent(t, s) // dated 2026-12-18
+	eventID := newEvent(t, s) // dated 2099-12-18
 	// "Host" gets host@example.com: the host is also playing.
 	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Host")
 	tokens := inviteAll(t, s, q, eventID)

@@ -55,6 +55,10 @@ type Job struct {
 	Link          string `json:"link,omitempty"`
 	From          string `json:"from,omitempty"`
 	UploadID      string `json:"uploadId,omitempty"`
+	// NotBefore (RFC 3339) holds a job back longer than SQS can: the worker
+	// queues it again, with the same ID, until then. Used for the cooldown
+	// between new-note emails.
+	NotBefore string `json:"notBefore,omitempty"`
 
 	// Delay holds the job back before the worker sees it (SQS allows up to 15 minutes).
 	Delay time.Duration `json:"-"`

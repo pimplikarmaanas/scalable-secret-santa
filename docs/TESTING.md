@@ -1,16 +1,23 @@
 # Testing Flockmas locally
 
+> **Progress (2026-11-25):** sections 1–8 done (see the open items in 2, 4 and 8). Next: section 9. Restart `scripts/dev.sh` before continuing: the backend changed during the pass.
+
 A checklist to run before pushing and merging. Copy it into a PR or issue and tick it off, or keep a copy.
 
 ## Order: local first, then AWS
 Deploying the backend ships every backend change straight to the live API, and tests against it use the **live database** and send **real email**. So:
 
 1. **Test everything except real video locally** (sections 1–13 below, with `scripts/dev.sh`). Make sure these recent backend changes work before they go live:
-   - [ ] **No redraw:** after the draw, adding or removing someone is refused, and the dashboard hides both (sections 4 and 6).
+   - [x] **No redraw:** after the draw, adding or removing someone is refused, and the dashboard hides both (sections 4 and 6).
    - [ ] **Delete event:** from Edit event; every guest link dies, and no emails go out (section 12).
    - [ ] **Cancel upload:** the page sends `DELETE /v1/me/video/upload 204`, and no "didn't finish" email (section 9).
    - [ ] **Host rename:** your "(you)" entry in each event follows your new name. **Restart `scripts/dev.sh` first**, since `go run` builds once at start (section 2).
-   - [ ] **Automated checks pass:** `backend/scripts/test-dynamodb.sh`, `cd infra && npx jest`, `cd web && npx tsc --noEmit && npm run build`.
+   - [x] **Automated checks pass:** `backend/scripts/test-dynamodb.sh`, `cd infra && npx jest`, `cd web && npx tsc --noEmit && npm run build`.
+   - [ ] **Added during the local pass (2026-11-25), not yet re-checked end to end:**
+     - Past event dates refused by the API too (`400`), not just the site; an event's own past date can stay on edit.
+     - Note emails: one per batch until the recipient opens the thread, at least 30 minutes apart (section 8).
+     - Unread dots on Notes, from `GET /v1/me/unread` (section 8).
+     - Re-run the automated checks after these.
 2. **Deploy the backend** once all of that passes: `cd infra && npx cdk deploy SecretSantaBackend`. Run `npx cdk diff SecretSantaBackend` first to see what changes.
 3. **Test real video from your local site against AWS** ("Video, for real" at the end). Expect real emails and live data:
    - Use SES-verified addresses only, while SES is in the sandbox.
@@ -51,74 +58,83 @@ The local API has no S3 bucket, video converter or CloudFront, so locally:
 Test those on the deployed backend; see "Video, for real" at the end.
 
 ## 1. Landing and theme
-- [ ] `/` loads; "How it works" scrolls; "Create an event" leads to sign-in, then back to Create event.
-- [ ] The doodles float and the night scene's snowflakes twinkle.
-- [ ] The theme button switches System, Light and Dark, and the choice is remembered after a refresh. No flash of the wrong theme on load.
-- [ ] Phone width (DevTools device toolbar, iPhone): one column, no sideways scrolling.
-- [ ] With **reduce motion** on (DevTools → Rendering → `prefers-reduced-motion: reduce`), nothing moves.
+- [x] `/` loads; "How it works" scrolls; "Create an event" leads to sign-in, then back to Create event.
+- [x] The doodles float and the night scene's snowflakes twinkle.
+- [x] The theme button switches System, Light and Dark, and the choice is remembered after a refresh. No flash of the wrong theme on load.
+- [x] Phone width (DevTools device toolbar, iPhone): one column, no sideways scrolling.
+- [x] With **reduce motion** on (DevTools → Rendering → `prefers-reduced-motion: reduce`), nothing moves.
 
 ## 2. Host sign-in and name
-- [ ] Enter an email: "Check your inbox", and the resend button counts down from 60s.
-- [ ] Open the printed link: on a first sign-in "What should guests call you?", then My events.
-- [ ] Open the same link again: "That link has expired".
+- [x] Enter an email: "Check your inbox", and the resend button counts down from 60s.
+- [x] Open the printed link: on a first sign-in "What should guests call you?", then My events.
+- [x] Open the same link again: "That link has expired".
 - [ ] A link older than 15 minutes: expired.
-- [ ] Sign out: you land on the home page, and `/events` now sends you to sign-in.
+- [x] Sign out: you land on the home page, and `/events` now sends you to sign-in.
+- [x] **Continue with Google** (needs `http://localhost:5173` in the Google client's authorized origins): Google's popup, then My events, with your name taken from Google on a first sign-in. Signing in with Google as the same email as an email-link account lands in the same account, with the same events.
 - [ ] **Change your name** from the header: it updates there straight away, and your "(you)" entry in each event's guest list updates too. A different name you gave yourself in one event, say "Mom", stays as it is.
 
 ## 3. Create an event
-- [ ] With no name, a time but no date, a bad email, a duplicate email, or your own email in a row: a clear message on that field, the cursor moves to it, and nothing is created.
-- [ ] A virtual event with a bad call link: "Paste the whole link, starting with https://".
-- [ ] The time zone line shows your zone; "Change" lets you pick another.
-- [ ] **Save draft** (Include me, plus 3 guests): the dashboard shows "Draft saved", everyone is **Not invited**, and **no emails are printed**.
-- [ ] **Create event & get links** for a second event: one invite printed per person, and the email shows the date, place or "Online" plus the call link, and the budget.
+- [x] With no name, a time but no date, a bad email, a duplicate email, or your own email in a row: a clear message on that field, the cursor moves to it, and nothing is created.
+- [x] A virtual event with a bad call link: "Paste the whole link, starting with https://".
+- [x] A date before today can't be picked or saved ("Pick today or a later date."). Editing an event whose date has passed keeps that date.
+- [x] Budget: a fixed "$", whole numbers only, at most 5 digits; typed symbols are dropped.
+- [x] The time zone line shows your zone; "Change" lets you pick another.
+- [x] **Save draft** (Include me, plus 3 guests): the dashboard shows "Draft saved", everyone is **Not invited**, and **no emails are printed**.
+- [x] **Create event & get links** for a second event: one invite printed per person, and the email shows the date, place or "Online" plus the call link, and the budget.
 
 ## 4. Dashboard before the draw
-- [ ] The gold "N people haven't been sent their link" bar, then **Send N invites**: emails printed, and each label becomes **Invited**.
-- [ ] **Resend invite**: a new link is printed, and **the old link shows "This link has expired"**.
-- [ ] **Add person**: an invite is printed. **Remove**: their link stops working.
-- [ ] **Draw names** stays disabled until there are 3 people ("Add N more").
-- [ ] **Edit event** (from the dashboard; back link works):
+- [x] The gold "N people haven't been sent their link" bar, then **Send N invites**: emails printed, and each label becomes **Invited**.
+- [x] **Resend invite**: a new link is printed, and **the old link shows "This link has expired"**.
+- [x] **Add person**: an invite is printed. **Remove**: their link stops working.
+- [x] **Draw names** stays disabled until there are 3 people ("Add N more").
+- [x] **Edit event** (from the dashboard; back link works):
   - Change only the notes: "Saved", with **no** emails.
   - Change the date or budget: "Saved. N people were emailed", with one "Details changed" email each.
 - [ ] My events shows the right card for each stage: **Draft**, **Names drawn** or **Videos unlocked**.
 
 ## 5. Guests before the draw (one browser each)
-- [ ] Open an invite link:
+- [x] Open an invite link:
   - "Hi {name}! · {event} · hosted by {your name}"
   - the link disappears from the address bar
   - your dashboard now shows them as **Opened link**
-- [ ] Home shows "Names haven't been drawn yet", the details line, and "a note from {you}".
-- [ ] The Santee, Notes and Video tabs each say they open after the draw.
-- [ ] Open `/me` later in the same browser: still signed in.
-- [ ] A made-up `/join?token=inv_nope`: "This link has expired".
+- [x] Home shows "Names haven't been drawn yet", the details line, and "a note from {you}".
+- [x] The Santee, Notes and Video tabs each say they open after the draw.
+- [x] Open `/me` later in the same browser: still signed in.
+- [x] A made-up `/join?token=inv_nope`: "This link has expired".
 
 ## 6. The draw
-- [ ] The draw dialog warns that the guest list is set afterwards. Confirm: "Names drawn", the party card appears, and the board says "No videos yet".
-- [ ] One draw email per person is printed. It still names the santee; making it spoiler-free is shelved.
-- [ ] **No "Add person" and no remove buttons** after the draw, and the guest list says why.
-- [ ] Trying to add someone through the API is refused (`409 EVENT_LOCKED`):
+- [x] The draw dialog warns that the guest list is set afterwards. Confirm: "Names drawn", the party card appears, and the board says "No videos yet".
+- [x] One draw email per person is printed. It still names the santee; making it spoiler-free is shelved.
+- [x] **No "Add person" and no remove buttons** after the draw, and the guest list says why.
+- [x] Trying to add someone through the API is refused (`409 EVENT_LOCKED`):
   ```sh
   curl -X POST localhost:8080/v1/events/<id>/participants -H "Authorization: Bearer <ses_…>" -d '{"name":"X","email":"x@example.com"}'
   ```
 
 ## 7. Guests after the draw
-- [ ] Home: the gift wiggles; **Unwrap** lifts the lid and shows "You're buying for {name}".
-  - [ ] Refresh: still unwrapped.
-  - [ ] "Hide name again" wraps it back up.
-- [ ] In a browser that hasn't unwrapped yet:
+- [x] Home: the gift wiggles; **Unwrap** lifts the lid and shows "You're buying for {name}".
+  - [x] Refresh: still unwrapped.
+  - [x] "Hide name again" wraps it back up.
+- [x] In a browser that hasn't unwrapped yet:
   - Santee, Notes ("To my santee") and Video ("My video") all ask you to unwrap first.
   - **The name appears nowhere** on those pages. Check with Cmd+F.
-- [ ] Event details:
+- [x] Event details:
   - Times show in your zone. Change your computer's time zone to see "{host time} in {city}" appear.
   - A virtual event shows "Join the call".
-- [ ] "{Host} asked for a video" shows if the event asks for videos.
-- [ ] The Santee page shows the budget, the date, and "Ask {name} a question".
+- [x] "{Host} asked for a video" shows if the event asks for videos.
+- [x] The Santee page shows the budget, the date, and "Ask {name} a question".
 
 ## 8. Notes (two guests side by side)
-- [ ] Guest A taps an idea chip and sends it. The santee's "From my Santa" shows it as **Your Secret Santa** within about 15 seconds, without a refresh.
-- [ ] A "New message" email is printed for the santee, with **no message text** in it.
-- [ ] The santee replies, and it appears for A.
-- [ ] The santa's name never appears on the santee's side.
+- [x] Guest A taps an idea chip and sends it. The santee's "From my Santa" shows it as **Your Secret Santa** within about 15 seconds, without a refresh.
+- [x] A "New message" email is printed for the santee, with **no message text** in it.
+- [ ] **One email per batch, 30 minutes apart.** Restart `scripts/dev.sh` first.
+  - Send the santee three notes in a row while their "From my Santa" tab is closed: only the first prints a "New message" email.
+  - The santee opens "From my Santa", then A sends another note: **no** email yet. It prints 30 minutes after the first one.
+  - Do that again, but have the santee open "From my Santa" before the 30 minutes are up: no email at all.
+- [x] The santee replies, and it appears for A.
+- [ ] **Unread dots:** a new note puts a red dot on the santee's **Notes** tab (bottom bar) within about 30 seconds, and on **From my Santa** inside Notes. Opening that tab clears its dot, and the bottom-bar dot once both tabs are read. A's reply works the same on A's **To {name}** tab. **Restart `scripts/dev.sh` first.**
+- [x] The santa's name never appears on the santee's side.
+- [x] Sending a note scrolls it into view just above the message box, not hidden behind it.
 
 ## 9. Video (local parts)
 - [ ] The Video tab shows "Video for {santee} · a little something for the big reveal…", the "Nobody sees it before the party" note, and Record now / Upload.

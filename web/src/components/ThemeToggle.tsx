@@ -9,6 +9,9 @@ const options: Array<{ value: ThemeChoice; label: string; icon: IconName }> = [
   { value: 'dark', label: 'Dark', icon: 'moon' },
 ];
 
+const MENU_WIDTH = 160; // w-40
+const EDGE_GAP = 8;
+
 /**
  * The sun/moon button in every header. Opens a small menu: System (follow
  * the device, the default), Light, Dark.
@@ -16,6 +19,10 @@ const options: Array<{ value: ThemeChoice; label: string; icon: IconName }> = [
 export function ThemeToggle({ className }: { className?: string }) {
   const [choice, setChoice] = useThemeChoice();
   const [open, setOpen] = useState(false);
+  // Which edge the menu lines up with. It opens leftwards from the button's
+  // right edge, unless that would run off the screen (the button sits at the
+  // left when a phone-width header wraps), then rightwards instead.
+  const [alignLeft, setAlignLeft] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const items = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
@@ -50,13 +57,17 @@ export function ThemeToggle({ className }: { className?: string }) {
         if (e.key === 'Tab') setOpen(false);
       }}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-        aria-label={`Theme: ${current.label}`} onClick={() => setOpen((o) => !o)}
+        aria-label={`Theme: ${current.label}`} onClick={(e) => {
+          if (!open) setAlignLeft(e.currentTarget.getBoundingClientRect().right < MENU_WIDTH + EDGE_GAP);
+          setOpen((o) => !o);
+        }}
         className="flex size-11 items-center justify-center rounded-full text-ink hover:bg-surface2">
         <Icon name={current.icon} size={20} />
       </button>
       {open && (
         <div id={menuId} role="menu" aria-label="Theme"
-          className="absolute top-full right-0 z-30 mt-1.5 flex w-40 animate-pop flex-col gap-0.5 rounded-card border-2 border-ink bg-surface p-1.5 shadow-card">
+          className={cn('absolute top-full z-30 mt-1.5 flex w-40', alignLeft ? 'left-0' : 'right-0',
+            'animate-pop flex-col gap-0.5 rounded-card border-2 border-ink bg-surface p-1.5 shadow-card')}>
           {options.map((o, i) => {
             const on = o.value === choice;
             return (

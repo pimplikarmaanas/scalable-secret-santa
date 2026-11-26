@@ -13,6 +13,7 @@ import { Tabs } from '../components/Toggle';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { cn } from '../lib/cn';
 import { duration, firstName, shortDate } from '../lib/format';
+import { UnwrapFirst } from '../components/UnwrapFirst';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 import { canRecord, Recorder } from '../video/Recorder';
@@ -51,7 +52,7 @@ export default function Video() {
             : santee.data === undefined ? (santee.error !== undefined
               ? <LoadFailed error={santee.error} retry={() => void santee.reload()} retrying={santee.loading} />
               : <Loading />)
-              : !santeeFirst ? <UnwrapFirst />
+              : !santeeFirst ? <UnwrapFirst>Then you can record a video for them here.</UnwrapFirst>
                 : <Send event={event} santeeFirst={santeeFirst} hostFirst={hostFirst} />}
       </div>
     </GuestLayout>
@@ -64,17 +65,6 @@ function NotYet() {
       <PigeonMailbox size={130} label="The pigeon waving from a mailbox" />
       <h1 className="m-0 font-head text-[22px] font-semibold">Videos start after the draw</h1>
       <p className="m-0 text-[15px] leading-normal text-muted">Once you know who you're buying for, you can record a short hello for them here.</p>
-    </div>
-  );
-}
-
-function UnwrapFirst() {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-[28px] border-2 border-night-border bg-night px-5 py-6 text-center text-[#F1F4FA]">
-      <Icon name="gift" size={40} />
-      <h1 className="m-0 font-head text-[22px] font-semibold">Unwrap your Secret Santee first</h1>
-      <p className="m-0 max-w-[30ch] text-[15px] leading-[1.45] text-[#C9D1E3]">Then you can record a video for them here.</p>
-      <ButtonLink to="/me" icon="gift" className="min-h-[52px] w-full">Go unwrap it</ButtonLink>
     </div>
   );
 }

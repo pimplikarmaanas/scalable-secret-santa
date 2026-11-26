@@ -3,10 +3,11 @@ import { useGuest } from '../auth/guest';
 import { Button, ButtonLink } from '../components/Button';
 import { Loading, Notice } from '../components/Feedback';
 import { Doodle, Icon } from '../components/Icon';
-import { GiftBox, PigeonFlying, PigeonMailbox } from '../components/Mascot';
+import { PigeonFlying, PigeonMailbox } from '../components/Mascot';
 import { errorText } from '../components/Toast';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { eventDay, firstName } from '../lib/format';
+import { UnwrapFirst } from '../components/UnwrapFirst';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 
@@ -42,12 +43,7 @@ export default function Santee() {
   } else if (!isUnwrapped(event.eventId, me.participantId, santee.data.name)) {
     // Keep the name for the unwrap on the home page.
     body = (
-      <div className="flex flex-col items-center gap-3 rounded-[28px] border-2 border-night-border bg-night px-5 py-6 text-center text-[#F1F4FA]">
-        <GiftBox className="h-[120px] w-auto" />
-        <h1 className="m-0 font-head text-[24px] font-semibold">Unwrap your Secret Santee first</h1>
-        <p className="m-0 max-w-[30ch] text-[15px] leading-[1.45] text-[#C9D1E3]">Their name is still wrapped up on your home page. Open it somewhere nobody's peeking.</p>
-        <ButtonLink to="/me" icon="gift" className="min-h-14 w-full text-[18px]">Go unwrap it</ButtonLink>
-      </div>
+      <UnwrapFirst>Their name is still wrapped up on your home page. Open it somewhere nobody's peeking.</UnwrapFirst>
     );
   } else {
     const name = santee.data.name;
