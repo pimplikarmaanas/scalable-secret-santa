@@ -26,6 +26,7 @@ type Store interface {
 	MarkJobDone(ctx context.Context, jobID string, keep time.Duration) error
 	GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error)
 	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u store.VideoUpdate) error
+	MarkNoteAlertSent(ctx context.Context, eventID, participantID, from, jobID string, at time.Time) (bool, error)
 }
 
 type Worker struct {
@@ -83,6 +84,12 @@ func (w *Worker) process(ctx context.Context, body string) error {
 		w.markDone(ctx, job)
 		return nil
 	}
+	if job.Type == jobs.MessageAlert {
+		wait, err := w.checkNoteAlert(ctx, job)
+		if err != nil || wait {
+			return err
+		}
+	}
 	msg, err := w.build(ctx, job)
 	if err != nil {
 		return err
@@ -97,6 +104,28 @@ func (w *Worker) process(ctx context.Context, body string) error {
 	w.markDone(ctx, job)
 	w.Log.InfoContext(ctx, "sent", "jobId", job.ID, "type", job.Type)
 	return nil
+}
+
+// checkNoteAlert runs before a new-note email. Until the job's NotBefore (the
+// end of the cooldown since the last one) it queues the job again, with the
+// same ID, and reports wait. Then it checks the job is still the recipient's
+// pending alert, recording the send time if so; if they've opened the thread
+// since it was queued, the job is skipped.
+func (w *Worker) checkNoteAlert(ctx context.Context, job jobs.Job) (wait bool, err error) {
+	if until, err := time.Parse(time.RFC3339, job.NotBefore); err == nil {
+		if left := until.Sub(w.Now()); left > 0 {
+			job.Delay = min(left, jobs.MaxDelay)
+			return true, w.Queue.Enqueue(ctx, job)
+		}
+	}
+	ok, err := w.Store.MarkNoteAlertSent(ctx, job.EventID, job.ParticipantID, job.From, job.ID, w.Now())
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, fmt.Errorf("%w: they've read the notes since alert %s was queued", errSkip, job.ID)
+	}
+	return false, nil
 }
 
 func (w *Worker) markDone(ctx context.Context, job jobs.Job) {

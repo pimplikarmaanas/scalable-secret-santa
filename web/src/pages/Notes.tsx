@@ -3,9 +3,8 @@ import { useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import type { Message } from '../api/types';
 import { useGuest } from '../auth/guest';
-import { Button, ButtonLink } from '../components/Button';
+import { Button } from '../components/Button';
 import { Loading, Notice } from '../components/Feedback';
-import { Icon } from '../components/Icon';
 import { inputClass } from '../components/Form';
 import { PigeonFlying, PigeonMailbox } from '../components/Mascot';
 import { errorText, useToast } from '../components/Toast';
@@ -13,6 +12,9 @@ import { Tabs } from '../components/Toggle';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { cn } from '../lib/cn';
 import { firstName, messageTime } from '../lib/format';
+import { UnreadDot } from '../components/UnreadDot';
+import { UnwrapFirst } from '../components/UnwrapFirst';
+import { setUnread, useUnread, type Unread } from '../lib/unread';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 
@@ -76,6 +78,7 @@ function Threads({ which, setWhich, santeeName, meName }: {
   const santeeFirst = santeeName ? firstName(santeeName) : null;
   const locked = which === 'santee' && !santeeName;
   const thread = useThread(which, !locked);
+  const unread = useUnread();
   const toast = useToast();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -125,16 +128,14 @@ function Threads({ which, setWhich, santeeName, meName }: {
     <GuestLayout name={meName} footer={footer} className="gap-3.5 pt-4 pb-4">
       <h1 className="sr-only">Notes</h1>
       <Tabs label="Which conversation" idPrefix="notes" value={which} onChange={setWhich}
-        options={[{ value: 'santee', label: toLabel }, { value: 'santa', label: 'From my Santa' }]} />
+        options={[
+          { value: 'santee', label: <>{toLabel}{unread.santee && <UnreadDot label="new replies" />}</> },
+          { value: 'santa', label: <>From my Santa{unread.santa && <UnreadDot />}</> },
+        ]} />
 
       <div id={`notes-panel-${which}`} role="tabpanel" aria-labelledby={`notes-tab-${which}`} className="flex flex-col gap-3.5">
         {locked ? (
-          <div className="flex flex-col items-center gap-3 rounded-[28px] border-2 border-night-border bg-night px-5 py-6 text-center text-[#F1F4FA]">
-            <Icon name="gift" size={40} />
-            <h1 className="m-0 font-head text-[22px] font-semibold">Unwrap your Secret Santee first</h1>
-            <p className="m-0 max-w-[30ch] text-[15px] leading-[1.45] text-[#C9D1E3]">Then you can message them here, as “Your Secret Santa”. Your Santa's notes are in the other tab.</p>
-            <ButtonLink to="/me" icon="gift" className="min-h-[52px] w-full">Go unwrap it</ButtonLink>
-          </div>
+          <UnwrapFirst>Then you can message them here, as “Your Secret Santa”. Your Santa's notes are in the other tab.</UnwrapFirst>
         ) : (
           <>
             <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
@@ -205,7 +206,8 @@ function useThread(which: With, enabled: boolean) {
     if (!enabled) return;
     const id = ++latest.current;
     try {
-      const r = await api<{ messages: Message[] }>('guest', 'GET', `/v1/me/messages?with=${which}`);
+      const r = await api<{ messages: Message[]; unread: Unread }>('guest', 'GET', `/v1/me/messages?with=${which}`);
+      setUnread(r.unread);
       if (id === latest.current) { setMessages(r.messages); setError(undefined); }
     } catch (e) {
       if (id === latest.current) setError(e);

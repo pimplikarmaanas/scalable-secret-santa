@@ -53,6 +53,31 @@ type Participant struct {
 	TokenHash string `json:"-" dynamodbav:"tokenHash,omitempty"`
 	SanteeID  string `json:"-" dynamodbav:"santeeId,omitempty"`
 	SantaID   string `json:"-" dynamodbav:"santaId,omitempty"`
+	// New-note emails, per thread (notes from their santa, notes from their
+	// santee). AlertFrom… holds the ID of the alert job covering their unread
+	// notes, so they get one email per batch, not one per note; it's cleared
+	// when they open the thread. AlertedFrom…At is when they were last
+	// emailed, for the cooldown between emails.
+	AlertFromSanta      string `json:"-" dynamodbav:"noteAlertFromSanta,omitempty"`
+	AlertFromSantee     string `json:"-" dynamodbav:"noteAlertFromSantee,omitempty"`
+	AlertedFromSantaAt  string `json:"-" dynamodbav:"noteAlertedFromSantaAt,omitempty"`
+	AlertedFromSanteeAt string `json:"-" dynamodbav:"noteAlertedFromSanteeAt,omitempty"`
+}
+
+// Note alerts are kept per thread, named by who wrote: their santa or their
+// santee (the same values as jobs.FromSanta and jobs.FromSantee).
+const (
+	NotesFromSanta  = "santa"
+	NotesFromSantee = "santee"
+)
+
+// NoteAlert returns the alert job covering their unread notes from `from`,
+// and when they were last emailed about that thread.
+func (p Participant) NoteAlert(from string) (jobID, lastSent string) {
+	if from == NotesFromSanta {
+		return p.AlertFromSanta, p.AlertedFromSantaAt
+	}
+	return p.AlertFromSantee, p.AlertedFromSanteeAt
 }
 
 type Message struct {

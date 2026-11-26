@@ -61,7 +61,7 @@ export default function EditEvent() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    const errs = checkDraft(draft);
+    const errs = checkDraft(draft, event.date);
     setErrors(errs);
     setFormError('');
     if (Object.keys(errs).length) {
@@ -91,7 +91,7 @@ export default function EditEvent() {
         <Notice tone="gold"><strong>Names are already drawn.</strong> Editing the details never changes who has whom, notes or videos.</Notice>
       )}
       <form ref={formRef} noValidate onSubmit={(e) => void save(e)} aria-busy={saving} className="flex flex-col gap-5">
-        <EventFields value={draft} errors={errors}
+        <EventFields value={draft} errors={errors} savedDate={event.date}
           onChange={(p) => { setDraft((d) => (d ? { ...d, ...p } : d)); setErrors({}); }} />
         {formError && <Notice tone="red">{formError}</Notice>}
         <div className="flex flex-wrap items-center gap-3.5">
