@@ -403,7 +403,7 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
           )}
         </div>
         <p className="m-0 text-[13px] text-muted">Kept for 60 days after it was uploaded. Download it to keep it.</p>
-        <ButtonLink to="/me/notes?with=santa" variant="secondary" icon="chat" className="min-h-[52px] text-[17px]">Send a thank-you note</ButtonLink>
+        <ButtonLink to="/me/messages?with=santa" variant="secondary" icon="chat" className="min-h-[52px] text-[17px]">Send a thank-you message</ButtonLink>
       </>
     );
   }

@@ -105,11 +105,11 @@ export default function Landing() {
                 can="Who opened their link and which santees have a video waiting. They can resend anyone's invite."
                 cant="Who drew whom, until they reveal the pairs at the party." />
               <Who icon="gift" tint="bg-primary-soft text-primary-text" title="Your Secret Santa"
-                can="Your name, your wishlist, and the notes you send back."
+                can="Your name, your wishlist, and the messages you send back."
                 cant="Anything you haven't shared, and who else is in on it." />
               <Who icon="eye" tint="bg-pine-soft text-pine" title="You"
-                can="Your santee, their wishlist and your Secret Santa's notes. Videos open at the party, once the host unlocks them."
-                cant="Who your Secret Santa is, until the party reveal. Their notes are signed “Your Secret Santa”." />
+                can="Your santee, their wishlist and your Secret Santa's messages. Videos open at the party, once the host unlocks them."
+                cant="Who your Secret Santa is, until the party reveal. Their messages are signed “Your Secret Santa”." />
             </div>
           </div>
         </section>

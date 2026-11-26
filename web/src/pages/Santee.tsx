@@ -75,9 +75,9 @@ export default function Santee() {
         <div className="flex flex-col items-center gap-3 rounded-card border-2 border-card-border bg-surface px-[18px] py-6 text-center">
           <PigeonFlying size={120} label="The pigeon flying with an envelope" />
           <strong className="font-head text-[20px] font-semibold">Not sure what {first} would like?</strong>
-          <span className="text-[15px] leading-normal text-muted">Send an anonymous note to ask. It arrives signed “Your Secret Santa”.</span>
+          <span className="text-[15px] leading-normal text-muted">Send an anonymous message to ask. It arrives signed “Your Secret Santa”.</span>
         </div>
-        <ButtonLink to="/me/notes" icon="chat" className="min-h-[54px] text-[17px]">Ask {first} a question</ButtonLink>
+        <ButtonLink to="/me/messages" icon="chat" className="min-h-[54px] text-[17px]">Ask {first} a question</ButtonLink>
       </>
     );
   }

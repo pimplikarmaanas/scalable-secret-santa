@@ -202,7 +202,7 @@ function Santee({ name, event, participantId, hostFirst }: { name: string; event
       <VideoRequest event={event} santeeFirst={first} hostFirst={hostFirst} />
 
       <div className="grid grid-cols-2 gap-2.5">
-        <ButtonLink to="/me/notes" variant="secondary" icon="chat" className="min-h-[52px] px-3 text-[16px]">Send a note</ButtonLink>
+        <ButtonLink to="/me/messages" variant="secondary" icon="chat" className="min-h-[52px] px-3 text-[16px]">Send a message</ButtonLink>
         <ButtonLink to="/me/video" variant="secondary" icon="video" className="min-h-[52px] px-3 text-[16px]">Record video</ButtonLink>
       </div>
       <button type="button" onClick={rewrap} className="min-h-11 self-center px-3 text-[14px] font-bold text-muted underline">Hide name again</button>

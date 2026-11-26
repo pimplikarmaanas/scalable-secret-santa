@@ -27,7 +27,7 @@ const MAX = 2000;
 const POLL_MS = 15_000;
 const IDEAS = ['Dark or milk chocolate?', 'Any allergies?', 'Cozy or practical?'];
 
-export default function Notes() {
+export default function Messages() {
   const { data } = useGuest();
   const { event, me } = data;
   const drawn = event.status === 'assigned';
@@ -45,7 +45,7 @@ export default function Notes() {
       <GuestLayout name={me.name}>
         <div className="flex flex-col items-center gap-3 rounded-card border-2 border-card-border bg-surface px-[18px] py-6 text-center">
           <PigeonMailbox size={130} label="The pigeon waving from a mailbox" />
-          <h1 className="m-0 font-head text-[22px] font-semibold">Notes open after the draw</h1>
+          <h1 className="m-0 font-head text-[22px] font-semibold">Messages open after the draw</h1>
           <p className="m-0 text-[15px] leading-normal text-muted">Once names are drawn you can message your santee anonymously, and your Secret Santa can message you.</p>
         </div>
       </GuestLayout>
@@ -126,16 +126,16 @@ function Threads({ which, setWhich, santeeName, meName }: {
 
   return (
     <GuestLayout name={meName} footer={footer} className="gap-3.5 pt-4 pb-4">
-      <h1 className="sr-only">Notes</h1>
-      <Tabs label="Which conversation" idPrefix="notes" value={which} onChange={setWhich}
+      <h1 className="sr-only">Messages</h1>
+      <Tabs label="Which conversation" idPrefix="messages" value={which} onChange={setWhich}
         options={[
           { value: 'santee', label: <>{toLabel}{unread.santee && <UnreadDot label="new replies" />}</> },
           { value: 'santa', label: <>From my Santa{unread.santa && <UnreadDot />}</> },
         ]} />
 
-      <div id={`notes-panel-${which}`} role="tabpanel" aria-labelledby={`notes-tab-${which}`} className="flex flex-col gap-3.5">
+      <div id={`messages-panel-${which}`} role="tabpanel" aria-labelledby={`messages-tab-${which}`} className="flex flex-col gap-3.5">
         {locked ? (
-          <UnwrapFirst>Then you can message them here, as “Your Secret Santa”. Your Santa's notes are in the other tab.</UnwrapFirst>
+          <UnwrapFirst>Then you can message them here, as “Your Secret Santa”. Your Santa's messages are in the other tab.</UnwrapFirst>
         ) : (
           <>
             <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
@@ -149,10 +149,10 @@ function Threads({ which, setWhich, santeeName, meName }: {
                 <Notice tone="red">{errorText(thread.error).title} {errorText(thread.error).detail}</Notice>
                 <Button variant="secondary" size="sm" icon="refresh" onClick={() => void thread.reload()}>Try again</Button>
               </div>
-            ) : !thread.messages ? <Loading label="Loading notes…" /> : thread.messages.length === 0 ? (
+            ) : !thread.messages ? <Loading label="Loading messages…" /> : thread.messages.length === 0 ? (
               <div className="flex flex-col items-center gap-2.5 px-2 pt-2 text-center">
                 <PigeonFlying size={110} label="The pigeon flying with an empty envelope" />
-                <strong className="font-head text-[20px] font-semibold">{which === 'santee' ? 'No notes yet' : 'Nothing from your Santa yet'}</strong>
+                <strong className="font-head text-[20px] font-semibold">{which === 'santee' ? 'No messages yet' : 'Nothing from your Santa yet'}</strong>
                 <span className="text-[15px] leading-normal text-muted">
                   {which === 'santee'
                     ? <>Ask {santeeFirst} something. You will show up as “Your Secret Santa”.</>
@@ -196,7 +196,7 @@ function Threads({ which, setWhich, santeeName, meName }: {
   );
 }
 
-/** One thread's notes, checked every 15 seconds and when the guest comes back to the tab. */
+/** One thread's messages, checked every 15 seconds and when the guest comes back to the tab. */
 function useThread(which: With, enabled: boolean) {
   const [messages, setMessages] = useState<Message[] | undefined>();
   const [error, setError] = useState<unknown>();

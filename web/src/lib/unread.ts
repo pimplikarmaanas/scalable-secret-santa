@@ -2,12 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { api, GUEST_SIGNED_OUT, tokens } from '../api/client';
 
 /**
- * Which of the guest's two note threads have notes they haven't opened, keyed
- * like the API's "with": `santa` is notes from their Secret Santa, `santee`
- * replies from their santee. Shown as dots on the Notes tab and inside Notes.
+ * Which of the guest's two message threads have messages they haven't opened, keyed
+ * like the API's "with": `santa` is messages from their Secret Santa, `santee`
+ * replies from their santee. Shown as dots on the Messages tab and inside Messages.
  *
  * One copy for every page: the guest layout polls `GET /v1/me/unread`, and the
- * Notes page updates it from each thread it loads (opening a thread clears its
+ * Messages page updates it from each thread it loads (opening a thread clears its
  * dot on the server).
  */
 export interface Unread {

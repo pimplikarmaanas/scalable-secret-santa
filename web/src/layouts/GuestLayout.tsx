@@ -14,7 +14,7 @@ const tabs: Array<{ to: string; label: string; icon: IconName; also?: string[] }
   { to: '/me', label: 'Home', icon: 'home' },
   { to: '/me/santee', label: 'Santee', icon: 'gift' },
   { to: '/me/video', label: 'Video', icon: 'video', also: ['/me/videos'] },
-  { to: '/me/notes', label: 'Notes', icon: 'chat' },
+  { to: '/me/messages', label: 'Messages', icon: 'chat' },
 ];
 
 /**
@@ -26,7 +26,7 @@ export function GuestLayout({ name, showTabs = true, footer, footerLabel = 'Mess
   /** The guest's name, for the avatar. */
   name?: string;
   showTabs?: boolean;
-  /** Pinned above the tabs, like the message box on Notes. */
+  /** Pinned above the tabs, like the message box on Messages. */
   footer?: ReactNode;
   /** Names the footer's region for screen readers. */
   footerLabel?: string;
@@ -35,7 +35,7 @@ export function GuestLayout({ name, showTabs = true, footer, footerLabel = 'Mess
 }) {
   const { pathname } = useLocation();
   const unread = useUnread(showTabs);
-  const notesUnread = unread.santa || unread.santee;
+  const messagesUnread = unread.santa || unread.santee;
   const header = useRef<HTMLElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   useStickyScrollPadding(header, bottom, showTabs || !!footer);
@@ -70,7 +70,7 @@ export function GuestLayout({ name, showTabs = true, footer, footerLabel = 'Mess
                     active ? 'font-extrabold text-primary-text' : 'font-bold text-muted')}>
                   <span className="relative">
                     <Icon name={t.icon} size={22} />
-                    {t.to === '/me/notes' && notesUnread && <UnreadDot className="absolute -top-0.5 -right-1" />}
+                    {t.to === '/me/messages' && messagesUnread && <UnreadDot className="absolute -top-0.5 -right-1" />}
                   </span>
                   {t.label}
                 </Link>
@@ -87,7 +87,7 @@ export function GuestLayout({ name, showTabs = true, footer, footerLabel = 'Mess
 
 /**
  * Tells the page how much of the window the pinned header and bottom bar
- * cover, so scrolling something into view (the newest note, a field with an
+ * cover, so scrolling something into view (the newest message, a field with an
  * error) stops clear of them instead of underneath.
  */
 function useStickyScrollPadding(top: RefObject<HTMLElement | null>, bottom: RefObject<HTMLElement | null>, hasBottom: boolean) {

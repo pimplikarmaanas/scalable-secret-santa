@@ -51,7 +51,7 @@ export const router = createBrowserRouter([{
       { path: '/me', element: page(() => import('./pages/GuestHome')) },
       { path: '/me/santee', element: page(() => import('./pages/Santee')) },
       { path: '/me/video', element: page(() => import('./pages/Video')) },
-      { path: '/me/notes', element: page(() => import('./pages/Notes')) },
+      { path: '/me/messages', element: page(() => import('./pages/Messages')) },
       { path: '/me/videos', element: page(() => import('./pages/AllVideos').then((m) => ({ default: m.GuestAllVideos }))) },
     ],
   },
