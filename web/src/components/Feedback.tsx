@@ -12,7 +12,6 @@ const chipTones: Record<Tone | 'dashed', string> = {
   dashed: 'bg-transparent text-muted border-2 border-dashed border-line py-[3px] px-[9px]',
 };
 
-/** A small rounded status label: "Opened link", "Ready · 1:12", "Not invited". */
 export function Chip({ tone = 'plain', icon, className, children }: {
   tone?: Tone | 'dashed';
   icon?: IconName;
@@ -36,10 +35,6 @@ const noticeTones: Record<Tone, string> = {
 
 const noticeIcons: Record<Tone, IconName> = { pine: 'check', gold: 'info', red: 'alert', plain: 'lock' };
 
-/**
- * A rounded note in the flow of the page: success after an action (pine,
- * role=status), a heads-up (gold), a problem (red, role=alert), privacy (plain).
- */
 export function Notice({ tone = 'gold', icon, className, children }: {
   tone?: Tone;
   icon?: IconName | null;
@@ -56,7 +51,6 @@ export function Notice({ tone = 'gold', icon, className, children }: {
   );
 }
 
-/** A spinning ring for "working on it". */
 export function Spinner({ size = 18, className, label }: { size?: number; className?: string; label?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"
@@ -66,12 +60,10 @@ export function Spinner({ size = 18, className, label }: { size?: number; classN
   );
 }
 
-/** A pulsing placeholder block while something loads. */
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden="true" className={cn('animate-shimmer rounded-input bg-skeleton', className)} />;
 }
 
-/** A whole-area loading state with a spoken label. */
 export function Loading({ label = 'Loading…', className }: { label?: string; className?: string }) {
   return (
     <div role="status" className={cn('flex items-center justify-center gap-3 py-16 font-extrabold text-muted', className)}>
@@ -81,11 +73,9 @@ export function Loading({ label = 'Loading…', className }: { label?: string; c
   );
 }
 
-/** The dashed "nothing here yet" box, with optional art and an action. */
 export function EmptyState({ art, title, children, action, className, level }: {
   art?: ReactNode;
   title: string;
-  /** When it's the whole page, its title is the page's heading. */
   level?: 1 | 2;
   children?: ReactNode;
   action?: ReactNode;
@@ -102,4 +92,3 @@ export function EmptyState({ art, title, children, action, className, level }: {
     </div>
   );
 }
-

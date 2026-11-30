@@ -1,5 +1,3 @@
-// Command transcode is the Lambda that converts uploaded videos to MP4. It
-// reads S3 upload notifications from SQS; ffmpeg comes from a Lambda layer.
 package main
 
 import (
@@ -13,9 +11,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/transcode"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/clients"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/transcode"
 )
 
 func main() {
@@ -26,13 +23,13 @@ func main() {
 		os.Exit(1)
 	}
 	t := &transcode.Transcoder{
-		Store:   store.New(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
-		Objects: transcode.Bucket{Client: s3.NewFromConfig(cfg), Name: mustEnv(log, "VIDEO_BUCKET")},
-		Media: transcode.FFmpeg{
+		Store:   clients.NewDynamoDB(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
+		Objects: clients.S3{Client: s3.NewFromConfig(cfg), Bucket: mustEnv(log, "VIDEO_BUCKET")},
+		Media: clients.FFmpeg{
 			FFmpegPath:  envOr("FFMPEG_PATH", "/opt/bin/ffmpeg"),
 			FFprobePath: envOr("FFPROBE_PATH", "/opt/bin/ffprobe"),
 		},
-		Queue:  jobs.Queue{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
+		Queue:  clients.SQS{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
 		TmpDir: os.TempDir(),
 		Log:    log,
 	}

@@ -21,7 +21,6 @@ function videoCount(pairs: Pair[]) {
   return n === 1 ? '1 video' : `${n} videos`;
 }
 
-/** AllVideos.dc.html: the guest's view, with their own pairs marked. */
 export function GuestAllVideos() {
   const { data } = useGuest();
   const { event, me, host } = data;
@@ -54,7 +53,6 @@ export function GuestAllVideos() {
   );
 }
 
-/** Additions G: the host's view of the same list, in the host layout. */
 export function HostAllVideos() {
   const { eventId = '' } = useParams();
   const data = useAsync(async () => {

@@ -1,7 +1,6 @@
 import { Link } from 'react-router';
 import { Pigeon } from '../components/Mascot';
 
-/** The pigeon and "Flockmas" wordmark. A link home unless `to` is null. */
 export function Brand({ to = '/', small }: { to?: string | null; small?: boolean }) {
   const inner = (
     <>

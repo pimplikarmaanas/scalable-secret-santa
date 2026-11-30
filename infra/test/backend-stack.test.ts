@@ -2,7 +2,6 @@ import * as cdk from 'aws-cdk-lib';
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
 import { BackendStack, VIDEO_SIGNING_KEY_PARAMETER } from '../lib/backend-stack';
 
-// Skip the Go build: these tests only check the CloudFormation template.
 const newApp = () => new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } });
 
 const origins = ['https://flockmas.xyz', 'https://www.flockmas.xyz'];
@@ -102,7 +101,6 @@ test('video bucket is private, takes browser POST uploads, and expires videos', 
       LifecycleConfiguration: {
         Rules: [
           Match.objectLike({ ExpirationInDays: 60, Status: 'Enabled' }),
-          // Originals are deleted after conversion; this catches leftovers.
           Match.objectLike({ Id: 'ExpireOriginals', Prefix: 'uploads/', ExpirationInDays: 2, Status: 'Enabled' }),
         ],
       },
@@ -200,9 +198,9 @@ test('custom domain maps to the default stage', () => {
 });
 
 test('jobs queue retries a job 3 receives, then keeps it 14 days in the dead-letter queue', () => {
-  template.resourceCountIs('AWS::SQS::Queue', 4); // jobs + video uploads, each with a dead-letter queue
+  template.resourceCountIs('AWS::SQS::Queue', 4);
   template.hasResourceProperties('AWS::SQS::Queue', {
-    VisibilityTimeout: 360, // 6x the worker's 60 s timeout
+    VisibilityTimeout: 360,
     SqsManagedSseEnabled: true,
     RedrivePolicy: { deadLetterTargetArn: Match.anyValue(), maxReceiveCount: 3 },
   });
@@ -314,7 +312,7 @@ test('bounces, complaints and rejects go from a configuration set to an SNS topi
     },
   });
   const withEmail = Template.fromStack(new BackendStack(newApp(), 'TestBackendEmailEvents', { ...baseProps, alarmEmail: 'ops@example.com' }));
-  withEmail.resourceCountIs('AWS::SNS::Subscription', 2); // DLQ alarm + email events
+  withEmail.resourceCountIs('AWS::SNS::Subscription', 2);
 });
 
 test('worker may send through the configuration set', () => {
@@ -332,8 +330,6 @@ test('worker may send through the configuration set', () => {
   });
 });
 
-// --- video conversion ---
-
 function logicalIds(type: string): string[] {
   return Object.keys(template.findResources(type));
 }
@@ -347,7 +343,7 @@ test('existing email-queue resources keep their logical IDs, so deploying does n
   ]) {
     expect(logicalIds(type).some((id) => id.startsWith(prefix) && id.length === prefix.length + 8)).toBe(true);
   }
-  template.resourceCountIs('AWS::SNS::Topic', 2); // alarms + email events: one alarm topic shared by both queues
+  template.resourceCountIs('AWS::SNS::Topic', 2);
 });
 
 test('new uploads in uploads/ are reported to the video uploads queue', () => {
@@ -373,7 +369,7 @@ test('new uploads in uploads/ are reported to the video uploads queue', () => {
 
 test('video uploads queue waits 6x the transcode timeout and alarms on its dead-letter queue', () => {
   template.hasResourceProperties('AWS::SQS::Queue', {
-    VisibilityTimeout: 5400, // 6x the 15-minute transcode timeout
+    VisibilityTimeout: 5400,
     RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
   });
   template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
@@ -393,7 +389,7 @@ test('transcode Lambda has ffmpeg, room to work, and converts one video at a tim
     Runtime: 'provided.al2023',
     Architectures: ['arm64'],
     Timeout: 900,
-    MemorySize: 3008, // this account's Lambda memory cap
+    MemorySize: 3008,
     EphemeralStorage: { Size: 2048 },
     Layers: [{ Ref: Match.stringLikeRegexp('^FfmpegLayer') }],
     Environment: { Variables: { TABLE_NAME: Match.anyValue(), VIDEO_BUCKET: Match.anyValue() } },

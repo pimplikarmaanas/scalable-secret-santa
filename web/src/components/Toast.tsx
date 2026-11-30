@@ -3,9 +3,6 @@ import { ApiError } from '../api/client';
 import { Icon } from './Icon';
 import { Button } from './Button';
 
-// Additions H: one toast for actions that failed, pinned bottom-center.
-
-/** The words for an API error, by code (Additions H). */
 export function errorText(err: unknown): { title: string; detail?: string } {
   if (!(err instanceof ApiError)) return { title: "That didn't go through.", detail: 'Try again in a moment.' };
   switch (err.code) {
@@ -44,7 +41,6 @@ interface ToastItem {
 }
 
 interface ToastApi {
-  /** Shows a message, or the words for an error. `retry` adds a Retry button. */
   show: (msg: { title: string; detail?: string } | unknown, retry?: () => void) => void;
 }
 

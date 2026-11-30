@@ -2,7 +2,6 @@ import { Button } from './Button';
 import { Loading, Notice } from './Feedback';
 import { errorText } from './Toast';
 
-/** A failed load with "Try again"; shows Loading while the retry runs. */
 export function LoadFailed({ error, retry, retrying = false }: { error: unknown; retry: () => void; retrying?: boolean }) {
   if (retrying) return <Loading />;
   return (

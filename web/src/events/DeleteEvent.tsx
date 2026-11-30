@@ -7,10 +7,8 @@ import { Dialog, DialogItem, DialogList } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 
-/** Handed to My events after a delete, for its notice. */
 export interface DeletedState { deleted: { name: string } }
 
-/** "← My events" (or another page) above a page title. */
 export function BackLink({ to, children }: { to: string; children: string }) {
   return (
     <Link to={to} className="-mb-3 inline-flex min-h-11 items-center gap-1.5 self-start text-[15px] font-extrabold text-muted no-underline hover:text-ink">
@@ -19,10 +17,6 @@ export function BackLink({ to, children }: { to: string; children: string }) {
   );
 }
 
-/**
- * Delete an event for good, after a confirmation that says what goes with it.
- * Lives at the end of Edit event (not on the dashboard, where it's too easy to hit).
- */
 export function DeleteEvent({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

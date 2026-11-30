@@ -15,19 +15,13 @@ import { SENDER } from '../lib/email';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Doodle } from '../components/Icon';
 
-// SignIn.dc.html (start, sent, verifying, expired). Hosts only: guests come in
-// through their invite link.
-
 interface SessionResponse { sessionToken: string; expiresAt: string; host: Host }
 
-// Remembered across the trip to the inbox: the address (to fill in the
-// expired screen) and where the host was headed.
 const LAST_EMAIL = 'flockmas.signinEmail';
 const NEXT = 'flockmas.signinNext';
-const RESEND_AFTER = 60; // the API sends at most one link a minute per address
+const RESEND_AFTER = 60;
 
-// Each sign-in link works once. React runs effects twice in development, so
-// verify each token once and share the result.
+// Each link works once and React runs effects twice in dev, so verify each token once.
 const verifying = new Map<string, Promise<SessionResponse>>();
 function verifyOnce(token: string) {
   let p = verifying.get(token);
@@ -61,7 +55,6 @@ export default function SignIn() {
     navigate(afterSignIn(s.host, next), { replace: true });
   };
 
-  // Opened from the email: check the link.
   useEffect(() => {
     if (!token) return;
     let live = true;
@@ -76,14 +69,12 @@ export default function SignIn() {
     return () => { live = false; };
   }, [token]);
 
-  // "Resend in 0:42"
   useEffect(() => {
     if (resendIn <= 0) return;
     const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
     return () => clearTimeout(t);
   }, [resendIn]);
 
-  // Already signed in and not here to use a link: carry on.
   if (state.status === 'in' && !token) return <Navigate to={afterSignIn(state.host, next)} replace />;
 
   const send = async (e?: FormEvent) => {
@@ -220,7 +211,6 @@ function EmailForm({ email, setEmail, error, sending, onSubmit, label }: {
   );
 }
 
-/** Google's button, or a note when Google can't be used on this site. */
 function GoogleButton({ onCredential }: { onCredential: (idToken: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [ok, setOk] = useState<boolean | null>(null);

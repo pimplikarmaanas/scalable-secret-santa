@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 
-/** The handwritten Caveat line above a heading: "let's gather the flock". */
 export function Eyebrow({ className, children }: { className?: string; children: ReactNode }) {
   return <span className={cn('font-hand text-[28px] leading-none font-bold text-primary-text', className)}>{children}</span>;
 }
 
-/** A page title with an optional eyebrow above it. */
 export function PageHeading({ eyebrow, small, className, children }: {
   eyebrow?: ReactNode;
-  /** Phone screens use the smaller 30px title. */
   small?: boolean;
   className?: string;
   children: ReactNode;

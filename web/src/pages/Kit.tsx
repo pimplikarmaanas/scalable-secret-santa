@@ -27,7 +27,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Dev only (/dev/kit): every shared component, to check against the designs. */
 export default function Kit() {
   const toast = useToast();
   const [where, setWhere] = useState<'person' | 'virtual'>('person');

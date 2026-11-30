@@ -66,7 +66,7 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 - **Alt A:** PA-API for product lookup/search, if an Associates account gets approved.
 - **Alt B:** Users link to their existing public Amazon wishlist URL (stored as a link only; no data pulled).
 
-### 3. Video upload ✅ Built (`backend/internal/video`, `backend/internal/transcode`)
+### 3. Video upload ✅ Built (`backend/internal/clients`, `backend/internal/handler/transcode`)
 - ✅ **Decided: Primary.** Browser uploads directly to S3 via a **presigned POST** issued by the backend. Video bytes never pass through Lambda. POST (not PUT) because only a POST policy can enforce a max file size (`content-length-range`).
 - **Alt A:** S3 multipart upload with presigned part URLs for large files (>100 MB) or unreliable connections.
 - **Alt C (worst-case fallback; replaces Decisions 3 and 4):** Participants upload their video to YouTube as **Unlisted** and paste the link. The site stores only the URL and shows it in an embedded YouTube player. It costs $0, needs no S3 video bucket or signed URLs, and YouTube handles playback on every device. Trade-offs: anyone with the link can watch, participants need a YouTube account, and the surprise is less private.
@@ -121,7 +121,7 @@ We don't run passwords. Hosts pick either way to sign in, and both land on the s
 
 ### 8. Background jobs ✅ Built: SQS → worker Lambda
 The API Lambda saves its change, puts one job per email on the jobs queue, and responds right away. The worker sends the emails.
-- **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/jobs`).
+- **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/models/job.go`).
   - Jobs carry IDs, not names or addresses, so a retry uses current data.
   - Sign-in and invite links are the exception. Only their hash is stored, so the job carries the link, as the email body does. The queues are encrypted (SQS-managed).
 - **Types:** `email.signin`, `email.invite`, `email.draw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, `email.event_updated`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).

@@ -13,7 +13,6 @@ const pill = (on: boolean) =>
   cn('flex min-h-11 items-center justify-center gap-2 rounded-full border-2 px-3 text-[15px] font-extrabold text-ink',
     on ? 'border-ink bg-surface' : 'border-transparent bg-transparent');
 
-/** A two-way choice inside a form: "In person / Virtual". Buttons with aria-pressed. */
 export function Segmented<T extends string>({ value, options, onChange, label, className }: {
   value: T;
   options: [Option<T>, Option<T>];
@@ -33,13 +32,11 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
   );
 }
 
-/** Switches between two views: "To Jordan / From my Santa". Real tabs (arrow keys move). */
 export function Tabs<T extends string>({ value, options, onChange, label, idPrefix, className }: {
   value: T;
   options: [Option<T>, Option<T>];
   onChange: (v: T) => void;
   label: string;
-  /** Tab i controls the element with id `${idPrefix}-panel-${value}`. */
   idPrefix: string;
   className?: string;
 }) {
@@ -67,7 +64,6 @@ export function Tabs<T extends string>({ value, options, onChange, label, idPref
   );
 }
 
-/** An on/off switch (Additions B: "Ask everyone for a video"). */
 export function Switch({ checked, onChange, labelledBy, describedBy, label }: {
   checked: boolean;
   onChange: (v: boolean) => void;

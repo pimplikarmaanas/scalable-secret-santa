@@ -1,7 +1,3 @@
-// The Flockmas pigeon (Main.dc.html, "Mascot poses"), drawn from the design's
-// own paths. The hat and scarf use the theme's red, so they brighten to berry
-// in dark mode as the design shows.
-
 const INK = '#2A1E16';
 const RED = 'var(--fm-primary)';
 
@@ -13,7 +9,6 @@ const outline = {
   strokeLinecap: 'round',
 } as const;
 
-/** The standing pigeon in its 64×64 box. `scarf` also colors the scarf tail. */
 function Bird({ hat = RED, scarf = RED, wing }: { hat?: string; scarf?: string; wing?: boolean }) {
   return (
     <>
@@ -39,7 +34,6 @@ function Bird({ hat = RED, scarf = RED, wing }: { hat?: string; scarf?: string; 
   );
 }
 
-/** Just the hat (for the sleeping and flying poses, where the head is redrawn). */
 function Hat() {
   return (
     <>
@@ -52,7 +46,6 @@ function Hat() {
 
 interface ArtProps {
   size?: number;
-  /** Alt text. Without it the art is decorative and hidden from screen readers. */
   label?: string;
   className?: string;
 }
@@ -61,9 +54,7 @@ function a11y(label?: string) {
   return label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
 }
 
-/** Standing: logo, headers, landing hero. */
 export function Pigeon({ size = 38, label, className, hat, scarf, flip, strokeWidth = 1.6 }: ArtProps & {
-  /** Colors: the landing hero uses pine and gold scarves; the app icon a pine hat. */
   hat?: string;
   scarf?: string;
   flip?: boolean;
@@ -77,7 +68,6 @@ export function Pigeon({ size = 38, label, className, hat, scarf, flip, strokeWi
   );
 }
 
-/** Napping on a gift: link expired, quiet times, before the unlock. */
 export function PigeonNapping({ size = 150, label, className }: ArtProps) {
   return (
     <svg width={size} height={(size * 80) / 88} viewBox="0 0 88 80" {...outline} {...a11y(label)} className={className}>
@@ -99,7 +89,6 @@ export function PigeonNapping({ size = 150, label, className }: ArtProps) {
   );
 }
 
-/** Mailbox wave: before the draw, "we'll email you", invites. */
 export function PigeonMailbox({ size = 150, label, className }: ArtProps) {
   return (
     <svg width={size} height={(size * 80) / 88} viewBox="0 0 88 80" {...outline} {...a11y(label)} className={className}>
@@ -113,7 +102,6 @@ export function PigeonMailbox({ size = 150, label, className }: ArtProps) {
   );
 }
 
-/** Gift tag delivery: empty lists, the reveal, "no events yet". */
 export function PigeonGiftTag({ size = 96, label, className, to = 'To: you' }: ArtProps & { to?: string }) {
   return (
     <svg width={size} height={(size * 72) / 88} viewBox="0 0 88 72" {...outline} {...a11y(label)} className={className}>
@@ -126,7 +114,6 @@ export function PigeonGiftTag({ size = 96, label, className, to = 'To: you' }: A
   );
 }
 
-/** Flying with a note: messages, "nothing here yet". */
 export function PigeonFlying({ size = 150, label, className }: ArtProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" {...outline} {...a11y(label)} className={className}>
@@ -146,7 +133,6 @@ export function PigeonFlying({ size = 150, label, className }: ArtProps) {
   );
 }
 
-/** The wrapped Secret Santee on the guest home. `open` lifts the lid off. */
 export function GiftBox({ open = false, className }: { open?: boolean; className?: string }) {
   return (
     <svg width="170" height="160" viewBox="0 0 160 150" aria-hidden="true" className={className ?? 'animate-wiggle origin-[50%_90%]'}>

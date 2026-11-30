@@ -23,8 +23,6 @@ func NewRand() *rand.Rand {
 	return rand.New(rand.NewChaCha8(seed))
 }
 
-// Assign puts everyone in one random circle, each giving to the next.
-// Nobody can draw themselves, and no two people draw each other.
 func Assign(r *rand.Rand, ids []string) (models.SanteeBySanta, error) {
 	if len(ids) < MinParticipants {
 		return nil, ErrTooFewParticipants
@@ -43,7 +41,6 @@ func Assign(r *rand.Rand, ids []string) (models.SanteeBySanta, error) {
 	return pairs, nil
 }
 
-// isOneCircle checks that following santa → santee visits everyone once (used by the tests).
 func isOneCircle(pairs models.SanteeBySanta) bool {
 	if len(pairs) == 0 {
 		return false
