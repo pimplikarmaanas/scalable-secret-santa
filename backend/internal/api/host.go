@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
+	_ "time/tzdata" // the Lambda image may not have zoneinfo
 	"unicode/utf8"
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
@@ -24,7 +26,10 @@ const (
 	inviteAfterEvent  = 30 * 24 * time.Hour
 )
 
-const dateLayout = "2006-01-02"
+const (
+	dateLayout = "2006-01-02"
+	timeLayout = "15:04"
+)
 
 func text(field, value string, maxLen int, required bool) (string, error) {
 	value = strings.TrimSpace(value)
@@ -139,13 +144,103 @@ func signOut(s *Server, ctx context.Context, c *call) (Response, error) {
 
 // --- events ---
 
+// eventInput is the body of POST and PATCH /v1/events. In a PATCH, a field
+// left out stays as it is and "" clears it; name can't be cleared.
 type eventInput struct {
-	Name          string `json:"name"`
-	Date          string `json:"date"`
-	Location      string `json:"location"`
-	Budget        string `json:"budget"`
-	Notes         string `json:"notes"`
-	VideoRequired bool   `json:"videoRequired"`
+	Name          *string `json:"name"`
+	Date          *string `json:"date"`
+	Time          *string `json:"time"`
+	TimeZone      *string `json:"timeZone"`
+	Location      *string `json:"location"`
+	Virtual       *bool   `json:"virtual"`
+	CallURL       *string `json:"callUrl"`
+	Budget        *string `json:"budget"`
+	Notes         *string `json:"notes"`
+	VideoRequired *bool   `json:"videoRequired"`
+}
+
+// apply validates each field in the input, copies it onto ev, and returns the
+// stored attribute names it set. It then checks the fields fit together.
+func (in eventInput) apply(ev *models.Event) ([]string, error) {
+	var set []string
+	for _, f := range []struct {
+		dst        *string
+		src        *string
+		name, attr string
+		max        int
+	}{
+		{&ev.Name, in.Name, "name", "name", 100},
+		{&ev.Date, in.Date, "date", "date", 10},
+		{&ev.Time, in.Time, "time", "time", 5},
+		{&ev.TimeZone, in.TimeZone, "timeZone", "timeZone", 64},
+		{&ev.Location, in.Location, "location", "location", 200},
+		{&ev.CallURL, in.CallURL, "callUrl", "callUrl", 500},
+		{&ev.Budget, in.Budget, "budget", "budget", 50},
+		{&ev.Notes, in.Notes, "notes", "notes", 2000},
+	} {
+		if f.src == nil {
+			continue
+		}
+		v, err := text(f.name, *f.src, f.max, false)
+		if err != nil {
+			return nil, err
+		}
+		*f.dst = v
+		set = append(set, f.attr)
+	}
+	for _, f := range []struct {
+		dst  *bool
+		src  *bool
+		attr string
+	}{
+		{&ev.Virtual, in.Virtual, "virtual"},
+		{&ev.VideoRequired, in.VideoRequired, "videoRequired"},
+	} {
+		if f.src != nil {
+			*f.dst = *f.src
+			set = append(set, f.attr)
+		}
+	}
+	return set, validateEvent(*ev)
+}
+
+// validateEvent checks the event's details as a whole, after an edit.
+func validateEvent(ev models.Event) error {
+	if ev.Name == "" {
+		return badRequest("name is required")
+	}
+	if ev.Date != "" {
+		if _, err := time.Parse(dateLayout, ev.Date); err != nil {
+			return badRequest("date must be YYYY-MM-DD")
+		}
+	}
+	if ev.Time != "" {
+		if _, err := time.Parse(timeLayout, ev.Time); err != nil {
+			return badRequest("time must be HH:MM (24-hour)")
+		}
+		if ev.Date == "" {
+			return badRequest("time needs a date")
+		}
+		if ev.TimeZone == "" {
+			return badRequest("time needs a timeZone")
+		}
+	}
+	if ev.TimeZone != "" {
+		// LoadLocation accepts "Local" and "" too; neither means anything to guests.
+		if _, err := time.LoadLocation(ev.TimeZone); err != nil || ev.TimeZone == "Local" {
+			return badRequest("timeZone must be an IANA name like America/New_York")
+		}
+		if ev.Time == "" {
+			return badRequest("timeZone needs a time")
+		}
+	}
+	if ev.CallURL != "" {
+		u, err := url.Parse(ev.CallURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return badRequest("callUrl must be an http or https link")
+		}
+	}
+	return nil
 }
 
 func createEvent(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -154,35 +249,77 @@ func createEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 	ev := models.Event{
-		ID: auth.NewID("evt_"), HostID: c.host.ID, VideoRequired: in.VideoRequired,
+		ID: auth.NewID("evt_"), HostID: c.host.ID,
 		Status: models.StatusDraft, CreatedAt: s.now().Format(time.RFC3339),
 	}
-	var err error
-	for _, f := range []struct {
-		dst         *string
-		name, value string
-		max         int
-		required    bool
-	}{
-		{&ev.Name, "name", in.Name, 100, true},
-		{&ev.Date, "date", in.Date, 10, false},
-		{&ev.Location, "location", in.Location, 200, false},
-		{&ev.Budget, "budget", in.Budget, 50, false},
-		{&ev.Notes, "notes", in.Notes, 2000, false},
-	} {
-		if *f.dst, err = text(f.name, f.value, f.max, f.required); err != nil {
-			return Response{}, err
-		}
-	}
-	if ev.Date != "" {
-		if _, err := time.Parse(dateLayout, ev.Date); err != nil {
-			return Response{}, badRequest("date must be YYYY-MM-DD")
-		}
+	if _, err := in.apply(&ev); err != nil {
+		return Response{}, err
 	}
 	if err := s.Store.CreateEvent(ctx, ev); err != nil {
 		return Response{}, err
 	}
 	return jsonResponse(http.StatusCreated, map[string]any{"event": ev}), nil
+}
+
+// updateEvent changes the event's details. It works in any status: the draw,
+// pairs and videos don't depend on them. If when, where or the budget changed,
+// every invited guest is emailed the new details.
+func updateEvent(s *Server, ctx context.Context, c *call) (Response, error) {
+	ev, err := ownedEvent(s, ctx, c)
+	if err != nil {
+		return Response{}, err
+	}
+	var in eventInput
+	if err := decode(c.req, &in); err != nil {
+		return Response{}, err
+	}
+	before := ev
+	set, err := in.apply(&ev)
+	if err != nil {
+		return Response{}, err
+	}
+	if len(set) == 0 {
+		return jsonResponse(http.StatusOK, map[string]any{"event": ev, "emailsQueued": 0}), nil
+	}
+	saved, err := s.Store.UpdateEventDetails(ctx, ev, set)
+	if err != nil {
+		return Response{}, err
+	}
+	queued := 0
+	if guestDetails(before) != guestDetails(saved) {
+		if queued, err = s.emailDetailsChanged(ctx, saved); err != nil {
+			return Response{}, err
+		}
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"event": saved, "emailsQueued": queued}), nil
+}
+
+// eventDetails are the parts of an event that guests are emailed about when
+// they change. Name, notes and videoRequired aren't: guests see those on the page.
+type eventDetails struct {
+	Date, Time, TimeZone, Location, CallURL, Budget string
+	Virtual                                         bool
+}
+
+func guestDetails(ev models.Event) eventDetails {
+	return eventDetails{ev.Date, ev.Time, ev.TimeZone, ev.Location, ev.CallURL, ev.Budget, ev.Virtual}
+}
+
+// emailDetailsChanged emails every participant who has been sent an invite.
+// Anyone not invited yet will see the new details in their invite. The worker
+// reads the event when it sends, so a burst of edits all show the latest.
+func (s *Server) emailDetailsChanged(ctx context.Context, ev models.Event) (int, error) {
+	ps, err := s.Store.ListParticipants(ctx, ev.ID)
+	if err != nil {
+		return 0, err
+	}
+	var js []jobs.Job
+	for _, p := range ps {
+		if p.InvitedAt != "" {
+			js = append(js, drawJob(jobs.EventUpdated, ev.ID, p.ID))
+		}
+	}
+	return len(js), s.Queue.Enqueue(ctx, js...)
 }
 
 func listEvents(s *Server, ctx context.Context, c *call) (Response, error) {

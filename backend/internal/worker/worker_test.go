@@ -22,7 +22,38 @@ type fakeStore struct {
 	events       map[string]models.Event
 	participants map[string]models.Participant
 	done         map[string]bool
+	videos       map[string]models.Video // by santa ID
 	getErr       error
+	beforeUpdate func() // runs inside UpdateVideo, before its check
+}
+
+func (f *fakeStore) GetVideo(_ context.Context, _, santaID, santeeID string) (models.Video, error) {
+	v, ok := f.videos[santaID]
+	if !ok || v.SanteeID != santeeID {
+		return models.Video{}, store.ErrNotFound
+	}
+	return v, nil
+}
+
+// UpdateVideo only does what the worker needs: change status and error, if the upload still matches.
+func (f *fakeStore) UpdateVideo(_ context.Context, _, santaID, santeeID, uploadID string, u store.VideoUpdate) error {
+	if f.beforeUpdate != nil {
+		f.beforeUpdate()
+	}
+	v, ok := f.videos[santaID]
+	if !ok || v.SanteeID != santeeID || v.UploadID != uploadID || (u.OnlyIfStatus != "" && v.Status != u.OnlyIfStatus) {
+		return store.ErrStaleVideo
+	}
+	v.Status, v.Error = u.Status, u.Error
+	f.videos[santaID] = v
+	return nil
+}
+
+type fakeQueue struct{ jobs []jobs.Job }
+
+func (q *fakeQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
+	q.jobs = append(q.jobs, js...)
+	return nil
 }
 
 func (f *fakeStore) GetEvent(_ context.Context, id string) (models.Event, error) {
@@ -72,11 +103,12 @@ func setup() (*Worker, *fakeStore, *fakeSender) {
 			"bob":   {ID: "bob", Name: "Bob", Email: "bob@example.com", SanteeID: "carol"},
 			"carol": {ID: "carol", Name: "Carol", Email: "carol@example.com", SanteeID: "alice"},
 		},
-		done: map[string]bool{},
+		done:   map[string]bool{},
+		videos: map[string]models.Video{},
 	}
 	sender := &fakeSender{failFor: map[string]bool{}}
 	w := &Worker{
-		Store: st, Sender: sender, SiteURL: "https://flockmas.xyz",
+		Store: st, Sender: sender, Queue: &fakeQueue{}, SiteURL: "https://flockmas.xyz",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
 	}
@@ -204,5 +236,25 @@ func TestThrottleSpacesOutSends(t *testing.T) {
 	}})
 	if len(slept) != 2 || slept[0] != 2*time.Second {
 		t.Errorf("slept %v, want two 2s waits", slept)
+	}
+}
+
+func TestEventUpdatedEmailShowsTheDetailsAsTheyAreNow(t *testing.T) {
+	w, st, sender := setup()
+	ev := st.events["evt_1"]
+	ev.Date, ev.Time, ev.TimeZone, ev.CallURL = "2026-12-19", "19:00", "Europe/London", "https://meet.example.com/new"
+	st.events["evt_1"] = ev // changed again after the job was queued
+	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m1", job(jobs.EventUpdated, "bob"))}})
+	if len(resp.BatchItemFailures) != 0 || len(sender.sent) != 1 {
+		t.Fatalf("failures %v, sent %d", failedIDs(resp), len(sender.sent))
+	}
+	m := sender.sent[0]
+	for _, want := range []string{"2026-12-19 at 19:00 (Europe/London)", "https://meet.example.com/new", "$25"} {
+		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("email is missing %q: %s", want, m.Text)
+		}
+	}
+	if m.To != "bob@example.com" || !strings.Contains(m.Subject, "Office Party") || strings.Contains(m.Text, "Carol") {
+		t.Errorf("unexpected email: %+v", m)
 	}
 }

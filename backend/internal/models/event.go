@@ -10,11 +10,18 @@ const (
 const MaxParticipants = 99
 
 type Event struct {
-	ID               string `json:"eventId" dynamodbav:"eventId"`
-	HostID           string `json:"-" dynamodbav:"hostId"`
-	Name             string `json:"name" dynamodbav:"name"`
-	Date             string `json:"date,omitempty" dynamodbav:"date,omitempty"`
-	Location         string `json:"location,omitempty" dynamodbav:"location,omitempty"`
+	ID     string `json:"eventId" dynamodbav:"eventId"`
+	HostID string `json:"-" dynamodbav:"hostId"`
+	Name   string `json:"name" dynamodbav:"name"`
+	Date   string `json:"date,omitempty" dynamodbav:"date,omitempty"`
+	// Time is the local start time, HH:MM (24-hour), in TimeZone (an IANA
+	// name like America/New_York). Both or neither are set, and only with Date.
+	Time     string `json:"time,omitempty" dynamodbav:"time,omitempty"`
+	TimeZone string `json:"timeZone,omitempty" dynamodbav:"timeZone,omitempty"`
+	Location string `json:"location,omitempty" dynamodbav:"location,omitempty"`
+	// Virtual events meet on a call. CallURL is the link (http or https).
+	Virtual          bool   `json:"virtual" dynamodbav:"virtual,omitempty"`
+	CallURL          string `json:"callUrl,omitempty" dynamodbav:"callUrl,omitempty"`
 	Budget           string `json:"budget,omitempty" dynamodbav:"budget,omitempty"`
 	Notes            string `json:"notes,omitempty" dynamodbav:"notes,omitempty"`
 	VideoRequired    bool   `json:"videoRequired" dynamodbav:"videoRequired"`
@@ -22,6 +29,16 @@ type Event struct {
 	CreatedAt        string `json:"createdAt" dynamodbav:"createdAt"`
 	AssignedAt       string `json:"assignedAt,omitempty" dynamodbav:"assignedAt,omitempty"`
 	ParticipantCount int    `json:"participantCount" dynamodbav:"participantCount"`
+	// RevealOrder is the santas in the order the host reveals their pairs at
+	// the party, fixed on the first reveal. Revealed is how many are shown.
+	RevealOrder []string `json:"-" dynamodbav:"revealOrder,omitempty"`
+	Revealed    int      `json:"revealed" dynamodbav:"revealed,omitempty"`
+	// VideosUnlockedAt is set when the host unlocks the videos. Only then can
+	// guests see every pair and video. Nothing unlocks on its own.
+	VideosUnlockedAt string `json:"videosUnlockedAt,omitempty" dynamodbav:"videosUnlockedAt,omitempty"`
+	// UnlockEmailsQueued is set once the unlock emails are on the queue. If
+	// queuing failed, pressing unlock again tries again.
+	UnlockEmailsQueued bool `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`
 	// Version goes up on every draw or redraw, so two at once can't both win.
 	Version int `json:"-" dynamodbav:"version"`
 }

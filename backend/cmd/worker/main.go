@@ -11,8 +11,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/worker"
 )
@@ -37,6 +39,7 @@ func main() {
 			From:             mustEnv(log, "FROM_ADDRESS"),
 			ConfigurationSet: mustEnv(log, "SES_CONFIGURATION_SET"),
 		},
+		Queue:   jobs.Queue{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
 		SiteURL: mustEnv(log, "SITE_URL"),
 		Log:     log,
 		MinGap:  time.Duration(gap) * time.Millisecond,

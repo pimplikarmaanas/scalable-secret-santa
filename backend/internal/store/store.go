@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -182,6 +183,55 @@ func (s *Store) GetEvent(ctx context.Context, eventID string) (models.Event, err
 	var ev models.Event
 	err := s.get(ctx, EventPK(eventID), SKMeta, &ev)
 	return ev, err
+}
+
+// UpdateEventDetails saves the named attributes of ev (its stored names, like
+// "date" or "callUrl"). An attribute that marshals to nothing, such as a
+// cleared optional string, is removed. Status, pairs and version are never
+// touched, so this can't race a draw. It returns the event as saved.
+func (s *Store) UpdateEventDetails(ctx context.Context, ev models.Event, attrs []string) (models.Event, error) {
+	m, err := attributevalue.MarshalMap(ev)
+	if err != nil {
+		return models.Event{}, err
+	}
+	names := map[string]string{"#host": "hostId"}
+	values := map[string]av{":host": str(ev.HostID)}
+	var sets, removes []string
+	for i, a := range attrs {
+		n := fmt.Sprintf("#a%d", i)
+		names[n] = a
+		if v, ok := m[a]; ok {
+			values[":a"+strconv.Itoa(i)] = v
+			sets = append(sets, n+" = :a"+strconv.Itoa(i))
+		} else {
+			removes = append(removes, n)
+		}
+	}
+	var update string
+	if len(sets) > 0 {
+		update = "SET " + strings.Join(sets, ", ")
+	}
+	if len(removes) > 0 {
+		update += " REMOVE " + strings.Join(removes, ", ")
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(ev.ID), SKMeta),
+		UpdateExpression:          aws.String(strings.TrimSpace(update)),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND #host = :host"),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		return models.Event{}, ErrNotFound
+	}
+	if err != nil {
+		return models.Event{}, err
+	}
+	var out models.Event
+	err = attributevalue.UnmarshalMap(res.Attributes, &out)
+	return out, err
 }
 
 // ListEvents returns the host's events, newest first.
@@ -465,6 +515,190 @@ func (s *Store) ListWishes(ctx context.Context, eventID, participantID string) (
 	ws := []models.WishItem{}
 	err := s.queryPrefix(ctx, EventPK(eventID), WishPrefix(participantID), &ws)
 	return ws, err
+}
+
+// --- videos ---
+
+// A video item holds two things: the MP4 that plays now (outputKey,
+// durationSec) and the latest upload attempt (uploadId, status, error). A new
+// upload only changes the attempt, so the old MP4 keeps playing until the new
+// one is converted, and stays if the new one fails or is abandoned.
+
+// ErrStaleVideo means the video item now belongs to a newer upload (or is gone),
+// so a result for the older upload must not be saved.
+var ErrStaleVideo = errors.New("video was replaced by a newer upload")
+
+// StartVideoUpload records a new upload attempt for v's pair. The MP4 that
+// plays now, if any, is left alone.
+func (s *Store) StartVideoUpload(ctx context.Context, eventID string, v models.Video) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: s.table,
+		Key:       key(EventPK(eventID), VideoSK(v.SantaID, v.SanteeID)),
+		UpdateExpression: aws.String("SET santaId = :santa, santeeId = :santee, uploadId = :id, #status = :status, " +
+			"contentType = :ct, sourceKey = :src, updatedAt = :at REMOVE #error"),
+		ExpressionAttributeNames: map[string]string{"#status": "status", "#error": "error"},
+		ExpressionAttributeValues: map[string]av{
+			":santa": str(v.SantaID), ":santee": str(v.SanteeID), ":id": str(v.UploadID), ":status": str(v.Status),
+			":ct": str(v.ContentType), ":src": str(v.SourceKey), ":at": str(v.UpdatedAt),
+		},
+	})
+	return err
+}
+
+func (s *Store) GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
+	var v models.Video
+	err := s.get(ctx, EventPK(eventID), VideoSK(santaID, santeeID), &v)
+	return v, err
+}
+
+// ListVideos returns every video item in the event, including ones for pairs
+// that a redraw has since changed.
+func (s *Store) ListVideos(ctx context.Context, eventID string) ([]models.Video, error) {
+	vs := []models.Video{}
+	err := s.queryPrefix(ctx, EventPK(eventID), PrefixVideo, &vs)
+	return vs, err
+}
+
+// VideoUpdate is the transcoder's progress on one upload. Empty fields are left as they are.
+type VideoUpdate struct {
+	Status string
+	// OutputKey, when set, makes this upload's MP4 the one that plays. The MP4
+	// it replaces moves to previousKey for the transcoder to delete.
+	OutputKey   string
+	DurationSec float64
+	Error       string
+	// ClearPrevious removes previousKey once that MP4 has been deleted.
+	ClearPrevious bool
+	// OnlyIfStatus, when set, saves only if the status is still this one.
+	// Otherwise the update is stale (ErrStaleVideo).
+	OnlyIfStatus string
+}
+
+// UpdateVideo saves progress for uploadID. It returns ErrStaleVideo if the
+// pair's video has a newer upload since.
+func (s *Store) UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u VideoUpdate) error {
+	if u.OutputKey != "" && u.ClearPrevious {
+		return errors.New("UpdateVideo: set OutputKey and ClearPrevious in separate updates")
+	}
+	set := []string{"#status = :status", "updatedAt = :at"}
+	var remove []string
+	names := map[string]string{"#status": "status"}
+	values := map[string]av{
+		":id": str(uploadID), ":status": str(u.Status), ":at": str(s.Now().UTC().Format(time.RFC3339)),
+	}
+	if u.OutputKey != "" {
+		// Update expressions read the item as it was, so previousKey gets the old outputKey.
+		set = append(set, "previousKey = if_not_exists(outputKey, :none)", "outputKey = :out", "durationSec = :dur")
+		values[":out"], values[":none"] = str(u.OutputKey), str("")
+		values[":dur"] = &types.AttributeValueMemberN{Value: strconv.FormatFloat(u.DurationSec, 'f', 1, 64)}
+	}
+	if u.Error != "" {
+		set = append(set, "#error = :err")
+		values[":err"] = str(u.Error)
+	} else {
+		remove = append(remove, "#error")
+	}
+	names["#error"] = "error"
+	if u.ClearPrevious {
+		remove = append(remove, "previousKey")
+	}
+	cond := "uploadId = :id"
+	if u.OnlyIfStatus != "" {
+		cond += " AND #status = :was"
+		values[":was"] = str(u.OnlyIfStatus)
+	}
+	expr := "SET " + strings.Join(set, ", ")
+	if len(remove) > 0 {
+		expr += " REMOVE " + strings.Join(remove, ", ")
+	}
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), VideoSK(santaID, santeeID)),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String(cond),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+	})
+	if conditionFailed(err) {
+		return ErrStaleVideo
+	}
+	return err
+}
+
+// --- party reveal and unlock ---
+
+// AdvanceReveal shows one more pair: from is how many were shown when the
+// event was read. On the first step, order is saved; later steps pass nil.
+// ErrConflict means another reveal got there first (or the event isn't drawn).
+func (s *Store) AdvanceReveal(ctx context.Context, eventID string, order []string, from int) error {
+	in := &dynamodb.UpdateItemInput{
+		TableName:                s.table,
+		Key:                      key(EventPK(eventID), SKMeta),
+		ExpressionAttributeNames: map[string]string{"#status": "status"},
+		ExpressionAttributeValues: map[string]av{
+			":next": num(int64(from + 1)), ":assigned": str(models.StatusAssigned),
+		},
+	}
+	if order != nil {
+		if len(order) == 0 {
+			return errors.New("AdvanceReveal: empty order")
+		}
+		l, err := attributevalue.Marshal(order)
+		if err != nil {
+			return err
+		}
+		in.UpdateExpression = aws.String("SET revealOrder = :order, revealed = :next")
+		in.ConditionExpression = aws.String("attribute_not_exists(revealOrder) AND #status = :assigned")
+		in.ExpressionAttributeValues[":order"] = l
+	} else {
+		in.UpdateExpression = aws.String("SET revealed = :next")
+		in.ConditionExpression = aws.String("revealed = :from AND size(revealOrder) > :from AND #status = :assigned")
+		in.ExpressionAttributeValues[":from"] = num(int64(from))
+	}
+	_, err := s.db.UpdateItem(ctx, in)
+	if conditionFailed(err) {
+		return ErrConflict
+	}
+	return err
+}
+
+// UnlockVideos sets videosUnlockedAt. It returns false, with no error, if the
+// videos were already unlocked, so the unlock emails go out only once.
+func (s *Store) UnlockVideos(ctx context.Context, eventID, at string) (bool, error) {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKMeta),
+		UpdateExpression:          aws.String("SET videosUnlockedAt = :at"),
+		ConditionExpression:       aws.String("attribute_not_exists(videosUnlockedAt) AND #status = :assigned"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status"},
+		ExpressionAttributeValues: map[string]av{":at": str(at), ":assigned": str(models.StatusAssigned)},
+	})
+	if !conditionFailed(err) {
+		return err == nil, err
+	}
+	ev, err := s.GetEvent(ctx, eventID)
+	if err != nil {
+		return false, err
+	}
+	if ev.VideosUnlockedAt != "" {
+		return false, nil
+	}
+	return false, ErrEventLocked
+}
+
+// MarkUnlockEmailsQueued records that the unlock emails are on the queue.
+func (s *Store) MarkUnlockEmailsQueued(ctx context.Context, eventID string) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKMeta),
+		UpdateExpression:          aws.String("SET unlockEmailsQueued = :yes"),
+		ConditionExpression:       aws.String("attribute_exists(PK)"),
+		ExpressionAttributeValues: map[string]av{":yes": &types.AttributeValueMemberBOOL{Value: true}},
+	})
+	if conditionFailed(err) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // --- host email sign-in ---
