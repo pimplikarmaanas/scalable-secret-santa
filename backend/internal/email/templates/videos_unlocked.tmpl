@@ -1,0 +1,9 @@
+{{define "subject"}}The Secret Santa videos for {{.EventName}} are here{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+The host of "{{.EventName}}" has unlocked the videos. You can now see who had whom, watch every Secret Santa video, and download them to keep.
+
+Open your invite link to watch: {{.SiteURL}}
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The host of <strong>{{.EventName}}</strong> has unlocked the videos. You can now see who had whom, watch every Secret Santa video, and download them to keep.</p><p>Open your invite link to watch.</p>{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

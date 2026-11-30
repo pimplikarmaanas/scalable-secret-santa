@@ -32,6 +32,27 @@ func TestEveryTemplateRenders(t *testing.T) {
 	}
 }
 
+func TestTimeAndCallLinkAppear(t *testing.T) {
+	d := Data{
+		RecipientName: "Alice", EventName: "Party", EventDate: "2026-12-18", EventTime: "18:30",
+		TimeZone: "America/New_York", Virtual: true, CallURL: "https://meet.example.com/abc?x=1&y=2",
+	}
+	for _, name := range []string{Invite, Draw} {
+		m, err := Render(name, "a@example.com", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(m.HTML, "18:30 (America/New_York)") || !strings.Contains(m.HTML, "Where: Online") ||
+			!strings.Contains(m.HTML, `href="https://meet.example.com/abc?x=1&amp;y=2"`) {
+			t.Errorf("%s HTML is missing the time or call link:\n%s", name, m.HTML)
+		}
+	}
+	m, _ := Render(Invite, "a@example.com", d)
+	if !strings.Contains(m.Text, "Date: 2026-12-18 at 18:30 (America/New_York)") || !strings.Contains(m.Text, "Call link: https://meet.example.com/abc?x=1&y=2") {
+		t.Errorf("invite text is missing the time or call link:\n%s", m.Text)
+	}
+}
+
 func TestLinksAndNamesAppear(t *testing.T) {
 	m, _ := Render(Invite, "a@example.com", Data{RecipientName: "Alice", EventName: "Party", Link: "https://flockmas.xyz/join?token=inv_abc"})
 	if !strings.Contains(m.Text, "https://flockmas.xyz/join?token=inv_abc") || !strings.Contains(m.HTML, "inv_abc") {

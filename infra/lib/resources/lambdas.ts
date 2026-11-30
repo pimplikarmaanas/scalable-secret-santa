@@ -30,10 +30,34 @@ export function createWorkerFunction(scope: Construct, options: GoFunctionOption
   });
 }
 
+export const TRANSCODE_TIMEOUT = cdk.Duration.minutes(15);
+
+export interface TranscodeFunctionOptions extends GoFunctionOptions {
+  readonly ffmpegLayer: lambda.ILayerVersion;
+}
+
+// A 2-minute 4K phone video takes a few minutes to convert. This account caps
+// Lambda memory at 3008 MB (about 1.75 vCPUs), so the timeout is Lambda's
+// 15-minute maximum to leave room. /tmp holds the original (up to 1 GB) and the MP4.
+export function createTranscodeFunction(scope: Construct, options: TranscodeFunctionOptions): lambda.Function {
+  return goFunction(scope, 'TranscodeFunction', {
+    ...options,
+    description: 'Converts uploaded videos to H.264 MP4 with ffmpeg (Go)',
+    mainPackage: './cmd/transcode',
+    timeout: TRANSCODE_TIMEOUT,
+    memorySize: 3008,
+    ephemeralStorageSize: cdk.Size.gibibytes(2),
+    layers: [options.ffmpegLayer],
+  });
+}
+
 interface GoFunctionProps extends GoFunctionOptions {
   readonly description: string;
   readonly mainPackage: string;
   readonly timeout: cdk.Duration;
+  readonly memorySize?: number;
+  readonly ephemeralStorageSize?: cdk.Size;
+  readonly layers?: lambda.ILayerVersion[];
 }
 
 function goFunction(scope: Construct, id: string, props: GoFunctionProps): lambda.Function {
@@ -43,7 +67,9 @@ function goFunction(scope: Construct, id: string, props: GoFunctionProps): lambd
     architecture: lambda.Architecture.ARM_64,
     handler: 'bootstrap',
     code: goLambdaCode(props.backendDir, props.mainPackage),
-    memorySize: 256,
+    memorySize: props.memorySize ?? 256,
+    ephemeralStorageSize: props.ephemeralStorageSize,
+    layers: props.layers,
     timeout: props.timeout,
     environment: props.environment,
     logGroup: new logs.LogGroup(scope, `${id}Logs`, {

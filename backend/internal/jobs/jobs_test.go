@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
@@ -85,5 +87,43 @@ func TestEnqueueReportsRejectedJobs(t *testing.T) {
 	err := (Queue{Client: &fakeSQS{fail: true}, URL: "q"}).Enqueue(context.Background(), New(Draw))
 	if err == nil {
 		t.Fatal("want error when SQS rejects a job")
+	}
+}
+
+func TestEnqueueDelays(t *testing.T) {
+	f := &fakeSQS{}
+	j := New(VideoUploadCheck)
+	j.EventID, j.ParticipantID, j.UploadID = "evt_1", "p_1", "vid_1"
+	j.Delay = 15 * time.Minute
+	if err := (Queue{Client: f, URL: "q"}).Enqueue(context.Background(), j, New(Draw)); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.batches[0][0].DelaySeconds; got != 900 {
+		t.Errorf("DelaySeconds = %d, want 900", got)
+	}
+	if got := f.batches[0][1].DelaySeconds; got != 0 {
+		t.Errorf("an undelayed job got DelaySeconds = %d", got)
+	}
+	if strings.Contains(aws.ToString(f.batches[0][0].MessageBody), "elay") {
+		t.Error("the delay leaked into the message body")
+	}
+
+	j.Delay = 16 * time.Minute
+	if err := (Queue{Client: f, URL: "q"}).Enqueue(context.Background(), j); err == nil {
+		t.Error("want an error for a delay SQS can't do")
+	}
+
+	// One bad job in the 2nd batch stops the whole call before anything is sent.
+	f.batches = nil
+	js := make([]Job, 11)
+	for i := range js {
+		js[i] = New(Draw)
+	}
+	js[10].Delay = -time.Second
+	if err := (Queue{Client: f, URL: "q"}).Enqueue(context.Background(), js...); err == nil || !strings.Contains(err.Error(), "between 0 and") {
+		t.Errorf("err = %v", err)
+	}
+	if len(f.batches) != 0 {
+		t.Errorf("sent %d batches before failing", len(f.batches))
 	}
 }

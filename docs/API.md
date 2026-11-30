@@ -27,6 +27,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | 409 | `EVENT_FULL` | The event has 99 participants |
 | 409 | `EVENT_LOCKED` | Names have already been drawn |
 | 409 | `NOT_ASSIGNED` | Names haven't been drawn yet |
+| 409 | `REVEAL_DONE` | Every pair has already been revealed |
 | 409 | `CONFLICT` | Someone else changed the event at the same moment. Try again. |
 | 500 | `INTERNAL` | Anything else (details are in the Lambda logs) |
 
@@ -43,12 +44,26 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | `GET /v1/auth/me` | | `200 {"host":{"hostId","email","name","provider"}}`. Call it after Google sign-in to save the profile. |
 | `POST /v1/auth/signout` | | `204`. Ends an email session (Google tokens just expire). |
 | `GET /v1/events` | | `200 {"events":[…]}`, newest first |
-| `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "location"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}` |
+| `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "time"?: "HH:MM", "timeZone"?, "location"?, "virtual"?, "callUrl"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}`. `time` is 24-hour local time in `timeZone`, an IANA name like `America/New_York`; it needs a `date` and a `timeZone`, and a `timeZone` needs a `time`. `callUrl` must be an `http(s)` link. Invite and draw emails show the time and call link, and say "Online" for a virtual event with no `location`. |
 | `GET /v1/events/{eventId}` | | `200 {"event","participants":[{"participantId","name","email","joined","invitedAt"}]}`. Never includes pairs. |
+| `PATCH /v1/events/{eventId}` | Any of the `POST /v1/events` fields | `200 {"event","emailsQueued"}`. Fields left out stay as they are; `""` clears one (except `name`). The result is checked as a whole, so clearing `date` under a `time` is `400`; clear all three together. Works before and after the draw and never changes pairs. If `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl` or `budget` actually changed, every participant already sent an invite gets `email.event_updated`. One PATCH sends at most one email per guest, so the host page should send the whole form in a single PATCH when the host presses Save, never a PATCH per field or as they type. Unchanged fields in that PATCH are fine: only real changes trigger the email. If the emails can't be queued the edit is still saved but it returns `500`. Invite links already sent keep their expiry. |
 | `POST /v1/events/{eventId}/participants` | `{"name","email"}` | `201 {"participant"}`. After the draw this is a redraw: one santa gets a new santee, and both they and the new person are emailed (`emailsQueued`). The new person also gets their invite link right away. |
 | `DELETE /v1/events/{eventId}/participants/{participantId}` | | `200 {"emailsQueued"}`. After the draw, the removed person's santa takes over their santee and is emailed. Can't go below 3. |
 | `POST /v1/events/{eventId}/invites` | `{"participantIds"?: [...]}`, everyone if left out | `200 {"invited"}`. Each gets a new link to `https://flockmas.xyz/join?token=inv_…`, and their old link stops working. |
 | `POST /v1/events/{eventId}/assign` | | `200 {"event","emailsQueued"}`. Draws names once and emails everyone their santee. |
+| `GET /v1/events/{eventId}/videos` | | `200 {"videos":[{"santeeName","status","playable","durationSec"?}]}`: a status board of which santees have a video. No links and no santa names, so the host (often a guest too) can't watch ahead or work out pairs. `playable` is true when an MP4 is ready, even while a newer upload is in progress. |
+
+### Party: reveal, then unlock
+At the party the host reveals the pairs one at a time, each with its video, then unlocks the videos for everyone. Nothing unlocks on its own: if the host never unlocks, guests never see the full list.
+
+| Endpoint | Body | Response |
+|---|---|---|
+| `POST /v1/events/{eventId}/reveal/next` | | `200 {"revealed","total","pair":{"santaName","santeeName","video":{"url","durationSec"}\|null}}`. The first call fixes a random order. One pair per call, so the host can't look ahead. `409 REVEAL_DONE` after the last; `409 CONFLICT` if two clicks raced (the page should disable the button while waiting). A "back" button is the page's job: it already has the earlier pairs. |
+| `GET /v1/events/{eventId}/reveal` | | `200 {"revealed","total","pairs":[…],"videosUnlockedAt"?}`: the pairs revealed so far, in order, for a page refresh mid-party. |
+| `POST /v1/events/{eventId}/unlock` | | `200 {"videosUnlockedAt","emailsQueued"}`. Immediate. Emails every participant (`email.videos_unlocked`) once; pressing it again sends nothing. If the emails can't be queued, the videos are still unlocked but it returns `500`, and pressing again queues them. Doesn't need the reveal first. |
+| `GET /v1/events/{eventId}/pairs` | | After the unlock: `200 {"pairs":[{"santaName","santeeName","video":{"url","downloadUrl","durationSec"}\|null}],"videosUnlockedAt"}`, sorted by santa. `404` before. |
+
+Reveal and unlock need the names drawn (`409 NOT_ASSIGNED`). Links are signed for 6 hours; `downloadUrl` saves the file as `Secret Santa video from <santa> to <santee>.mp4`.
 
 ## Participant
 | Endpoint | Body | Response |
@@ -57,6 +72,12 @@ A missing or bad token gives `401 UNAUTHORIZED`. Another host's event gives `404
 | `GET /v1/me/santee` | | `200 {"santee":{"name"},"wishlist":[…]}` |
 | `GET /v1/me/messages?with=santee\|santa` | | `200 {"messages":[{"messageId","from":"me"\|"them","body","sentAt"}]}`, oldest first. The santa is never named. |
 | `POST /v1/me/messages` | `{"with":"santee"\|"santa","body"}` (up to 2000 characters) | `201 {"message"}`. Emails the other person an alert without the message text. |
+| `POST /v1/me/video/upload` | `{"contentType": "video/mp4"\|"video/quicktime"\|"video/webm", "size"}` (bytes, up to 1 GB) | `201 {"upload":{"url","fields","maxBytes","expiresAt"},"video"}`. POST `fields` then the file (last) as `multipart/form-data` to `url` within 15 minutes. Replaces the santa's video for their santee once converted. |
+| `GET /v1/me/video` | | `200 {"video":{"status","error"?,"durationSec"?,"url"?,"updatedAt"}}`: the santa's own video. `status` is the latest upload's (`uploading`, `processing`, `ready`, `failed`); `url` is the MP4 that plays now, which may be an earlier upload's. `404` if none. |
+| `GET /v1/me/video/received` | | `200 {"video":{"url","durationSec"}}` once the host has unlocked the videos. Before that, or with no video, `404 NOT_FOUND`. |
+| `GET /v1/me/pairs` | | Once the host has unlocked the videos, the same as the host's `GET …/pairs`: every pair, with play and download links. `404 NOT_FOUND` before. |
+
+Videos are a surprise: before the unlock, a guest sees only the video they made and gets no hint of one made for them. The only video email before the unlock goes to the santa, when their upload fails. See ARCHITECTURE.md, Decision 4.
 
 ## Emails
 The API never sends email itself. It queues jobs, and the worker Lambda sends them (ARCHITECTURE.md, Decision 8).
@@ -68,3 +89,7 @@ The API never sends email itself. It queues jobs, and the worker Lambda sends th
 | `email.draw` | everyone; later, each person added after the draw | `POST …/assign`, add after the draw |
 | `email.redraw` | each santa whose santee changed | add or remove after the draw |
 | `email.message_alert` | the other person in the thread | `POST /v1/me/messages` |
+| `email.video_failed` | the santa, never the santee | the file isn't a video, won't convert, takes too long to convert, or never finishes uploading |
+| `email.videos_unlocked` | every participant | `POST …/unlock`, the first time. Doesn't name any pairs. |
+| `email.event_updated` | each participant already sent an invite | `PATCH /v1/events/{eventId}` that changes the date, time, location, call link or budget. Shows the details as they are when it's sent, so several quick edits all show the latest. |
+| `video.upload_check` (no email) | | `POST /v1/me/video/upload` queues it 15 min later; the worker re-checks every 15 min and, if the file still hasn't arrived 2 h after the upload started, marks it `failed` and queues `email.video_failed` |
