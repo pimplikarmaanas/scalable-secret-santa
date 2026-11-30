@@ -7,9 +7,6 @@ import Join from './pages/Join';
 import Landing from './pages/Landing';
 import RouteError from './pages/RouteError';
 
-// The landing page and /join (the invite link) load with the app; every other
-// page is its own file, fetched when first visited, so a guest's phone never
-// downloads the host's pages and the other way round.
 function page(load: () => Promise<{ default: ComponentType }>) {
   const Page = lazy(load);
   return (
@@ -20,12 +17,10 @@ function page(load: () => Promise<{ default: ComponentType }>) {
 }
 
 export const router = createBrowserRouter([{
-  // Any page that fails to load or render shows RouteError instead of the router's raw error.
   errorElement: <RouteError />,
   children: [
   { path: '/', element: <Landing /> },
 
-  // Host
   { path: '/signin', element: page(() => import('./pages/SignIn')) },
   {
     element: <RequireHost allowNoName />,
@@ -43,7 +38,6 @@ export const router = createBrowserRouter([{
     ],
   },
 
-  // Guest (invite link)
   { path: '/join', element: <Join /> },
   {
     element: <RequireGuest />,
@@ -56,7 +50,6 @@ export const router = createBrowserRouter([{
     ],
   },
 
-  // Dev only: every shared component on one page. Not in the production build.
   ...(import.meta.env.DEV ? [{ path: '/dev/kit', element: page(() => import('./pages/Kit')) }] : []),
   { path: '*', element: page(() => import('./pages/NotFound')) },
   ],

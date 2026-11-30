@@ -18,17 +18,12 @@ import { BackLink } from '../events/DeleteEvent';
 import { cn } from '../lib/cn';
 import { eventDay, firstName, people as peopleLabel, whenLabel } from '../lib/format';
 
-// CreateEvent.dc.html + Additions B. Creates the event, adds people one at a
-// time (there's no bulk endpoint), then, for "Create event & get links",
-// emails everyone their invite. "Save draft" stops before the invites.
-
 const MAX_PEOPLE = 99;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Row { id: number; name: string; email: string }
 type RowErrors = Record<number, { name?: string; email?: string }>;
 
-/** Passed to the dashboard, which shows what happened. */
 export interface CreatedState {
   created: { mode: 'links' | 'draft'; invited: boolean; added: number; failed: Array<{ name: string; reason: string }> };
 }
@@ -71,7 +66,6 @@ export default function CreateEvent() {
     setRowErrors((e) => ({ ...e, [id]: {} }));
   };
 
-  /** Checks every row: both fields or neither, a real address, no repeats. */
   const checkRows = (): RowErrors => {
     const errs: RowErrors = {};
     const seen = new Set<string>(includeMe && host ? [host.email.toLowerCase()] : []);
@@ -97,7 +91,6 @@ export default function CreateEvent() {
     setRowErrors(re);
     setFormError('');
     if (Object.keys(ev).length || Object.keys(re).length) {
-      // Take the host to the first problem.
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
@@ -117,7 +110,6 @@ export default function CreateEvent() {
       return;
     }
 
-    // From here the event exists, so carry on and report anything that failed.
     const toAdd = [
       ...(includeMe && host ? [{ name: host.name ?? firstName(host.email), email: host.email }] : []),
       ...filled.map((r) => ({ name: r.name.trim(), email: r.email.trim() })),
@@ -138,9 +130,7 @@ export default function CreateEvent() {
       try {
         await api('host', 'POST', `/v1/events/${event.eventId}/invites`, {});
         invited = true;
-      } catch {
-        // The dashboard offers "Send invites" for anyone not yet invited.
-      }
+      } catch {}
     }
     const created: CreatedState = { created: { mode, invited, added, failed } };
     navigate(`/events/${event.eventId}`, { replace: true, state: created });

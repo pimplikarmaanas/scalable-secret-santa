@@ -1,13 +1,10 @@
 import { cn } from '../lib/cn';
 import { initials } from '../lib/format';
 
-// The three avatar tints, cycled down a list (Dashboard).
 const tints = ['bg-gold-soft text-gold-text', 'bg-pine-soft text-pine', 'bg-primary-soft text-primary-text'];
 
-/** Initials in a circle. `label` is read out ("Signed in as Priya Shah"); without it the avatar is decorative. */
 export function Avatar({ name, index = 0, size = 40, label, className }: {
   name: string;
-  /** Position in a list, to pick the tint. */
   index?: number;
   size?: number;
   label?: string;

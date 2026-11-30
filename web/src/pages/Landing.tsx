@@ -7,9 +7,6 @@ import { Pigeon, PigeonGiftTag, PigeonNapping } from '../components/Mascot';
 import { cn } from '../lib/cn';
 import { ThemeToggle } from '../components/ThemeToggle';
 
-// Landing.dc.html. "Create an event" goes to /events/new, which sends a
-// signed-out visitor through sign-in and back.
-
 const PINE = '#2F5D3A';
 const GOLD = '#D69A2D';
 
@@ -35,7 +32,6 @@ export default function Landing() {
       </nav>
 
       <main>
-        {/* Hero */}
         <section className="relative mx-auto flex max-w-[1120px] flex-wrap items-center gap-14 px-6 pt-10 pb-20">
           <Doodle name="star" size={26} rotate={-12} at={{ left: '46%', top: 6 }} />
           <Doodle name="snowflake" size={22} rotate={10} at={{ left: 24, top: '94%' }} />
@@ -65,7 +61,6 @@ export default function Landing() {
           <HeroScene />
         </section>
 
-        {/* How it works */}
         <section id="how" aria-labelledby="how-h" className="relative mx-auto flex max-w-[1120px] scroll-mt-6 flex-col gap-8 px-6 pt-6 pb-20">
           <Doodle name="holly" size={36} rotate={8} at={{ left: 'calc(100% - 64px)', top: 20 }} />
           <Doodle name="snowflake" size={20} rotate={-8} at={{ left: 'calc(100% - 110px)', top: 64 }} />
@@ -86,7 +81,6 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Who sees what */}
         <section aria-labelledby="who-h" className="relative mx-auto max-w-[1120px] px-6 pb-20">
           <Doodle name="star" size={24} rotate={-6} at={{ left: 4, top: -14 }} />
           <Doodle name="gift" size={30} rotate={-10} at={{ left: '42%', bottom: 28 }} />
@@ -114,7 +108,6 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Call to action */}
         <section className="relative mx-auto max-w-[1120px] px-6 pb-16">
           <Doodle name="holly" size={34} rotate={8} at={{ left: 0, bottom: 12 }} />
           <Doodle name="squiggle" size={36} at={{ right: '30%', bottom: 18 }} />
@@ -123,7 +116,6 @@ export default function Landing() {
               <PigeonGiftTag size={120} label="The pigeon holding a gift tag in its beak" />
               <h2 className="m-0 font-head text-[34px] font-semibold">Ready to gather the flock?</h2>
             </div>
-            {/* Cream on cranberry in both themes, as designed. */}
             <Link to="/events/new"
               className="inline-flex min-h-14 items-center rounded-btn border-2 border-[#2A1E16] bg-[#FFFDF8] px-[30px] font-head text-[19px] font-semibold text-[#2A1E16] no-underline shadow-[3px_3px_0_#2A1E16]">
               Create an event
@@ -142,7 +134,6 @@ export default function Landing() {
   );
 }
 
-/** Three pigeons on a wire under the snow, with a gift tag. */
 function HeroScene() {
   const flakes: Array<[string, string, number, number]> = [
     ['8%', '10%', 6, 0.8], ['22%', '24%', 4, 0.6], ['40%', '8%', 5, 0.7], ['61%', '18%', 7, 0.8],
@@ -161,7 +152,6 @@ function HeroScene() {
         <Pigeon size={76} strokeWidth={2} scarf={PINE} hat="var(--fm-primary)" />
         <Pigeon size={76} strokeWidth={2} scarf={GOLD} hat="var(--fm-primary)" flip />
       </div>
-      {/* The tag stays cream in both themes, like a real gift tag. */}
       <div className="absolute bottom-10 left-1/2 -ml-[135px] flex w-[270px] -rotate-4 flex-col gap-1.5 rounded-card border-2 border-[#2A1E16] bg-[#FFFDF8] py-5 pr-[22px] pl-[34px] text-[#2A1E16] shadow-[4px_4px_0_#2A1E16]">
         <div className="absolute top-1/2 left-3 -mt-[5px] size-2.5 rounded-full border-2 border-[#E6D8C3]" />
         <span className="font-hand text-[28px] leading-none font-bold text-[#A3202A]">You're buying for</span>

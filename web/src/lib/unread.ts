@@ -1,15 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api, GUEST_SIGNED_OUT, tokens } from '../api/client';
 
-/**
- * Which of the guest's two message threads have messages they haven't opened, keyed
- * like the API's "with": `santa` is messages from their Secret Santa, `santee`
- * replies from their santee. Shown as dots on the Messages tab and inside Messages.
- *
- * One copy for every page: the guest layout polls `GET /v1/me/unread`, and the
- * Messages page updates it from each thread it loads (opening a thread clears its
- * dot on the server).
- */
 export interface Unread {
   santa: boolean;
   santee: boolean;
@@ -34,12 +25,9 @@ async function refresh() {
   try {
     const r = await api<{ unread: Unread }>('guest', 'GET', '/v1/me/unread');
     setUnread(r.unread);
-  } catch {
-    // Offline or signed out: keep what we had; the page shows its own errors.
-  }
+  } catch {}
 }
 
-// However many components poll, only one timer runs.
 let pollers = 0;
 let timer: number | undefined;
 
@@ -61,7 +49,6 @@ const subscribe = (l: () => void) => {
   return () => { listeners.delete(l); };
 };
 
-/** The unread dots. With `poll`, also keeps them fresh while the page is open. */
 export function useUnread(poll = false): Unread {
   useEffect(() => {
     if (!poll) return;

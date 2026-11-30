@@ -25,9 +25,6 @@ export function createVideoDistribution(
   });
   const keyGroup = new cloudfront.KeyGroup(scope, 'VideoKeyGroup', { items: [signingKey] });
 
-  // Like CachingOptimized, but passes response-content-disposition through to
-  // S3 (and caches on it), so a signed link can download a video under a
-  // readable filename. The value is inside the signed URL, so it can't be changed.
   const cachePolicy = new cloudfront.CachePolicy(scope, 'VideoCachePolicy', {
     comment: 'Secret Santa videos: cache on the download filename only',
     defaultTtl: cdk.Duration.days(1),
@@ -66,7 +63,6 @@ export function createSiteDistribution(scope: Construct, options: SiteDistributi
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
     },
     defaultRootObject: 'index.html',
-    // Unknown paths fall back to index.html for client-side routing.
     errorResponses: [403, 404].map((httpStatus) => ({
       httpStatus,
       responseHttpStatus: 200,

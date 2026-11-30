@@ -3,13 +3,9 @@ import { useLocation, useRouteError } from 'react-router';
 import { Button, ButtonLink } from '../components/Button';
 import { PigeonNapping } from '../components/Mascot';
 
-// Shown when a page fails to render. The usual cause: a tab opened before a
-// deploy asks for a page file that the deploy replaced (each build names its
-// files uniquely). Reloading picks up the new build, so that's tried once
-// automatically; anything else gets a friendly page instead of the raw error.
-
 const RELOAD_KEY = 'flockmas.reloadedFor';
 
+// A tab opened before a deploy asks for files the deploy replaced; one reload fixes it.
 function isStaleBuild(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to fetch/i.test(msg);
@@ -28,7 +24,7 @@ export default function RouteError() {
     }
   }, [stale, alreadyTried, pathname]);
 
-  if (stale && !alreadyTried) return null; // reloading
+  if (stale && !alreadyTried) return null;
   return (
     <div className="paper flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
       <PigeonNapping size={150} label="The pigeon napping on a gift" />

@@ -31,15 +31,9 @@ import { importSecureParameter } from './resources/ssm';
 export const VIDEO_SIGNING_KEY_PARAMETER = '/flockmas/video-signing-private-key';
 const VIDEO_SIGNING_PUBLIC_KEY = path.join(__dirname, '..', 'keys', 'video-signing-public.pem');
 
-// The SES sandbox allows 1 email/s. At most 2 worker copies run at once (the
-// lowest SQS allows), each waiting 2 s between sends.
 const WORKER_MAX_CONCURRENCY = 2;
 const SEND_GAP_MS = 2000;
-// Each copy takes up to 5 jobs (about 10 s of sending at the sandbox rate).
 const WORKER_BATCH_SIZE = 5;
-// At most 10 conversions run at once, one video each (about 1-2 cents per
-// video either way). The cap limits how fast a flood of uploads can spend;
-// more wait in the queue.
 const TRANSCODE_MAX_CONCURRENCY = 10;
 
 export class BackendStack extends cdk.Stack {
@@ -111,7 +105,6 @@ export class BackendStack extends cdk.Stack {
         SITE_URL: props.siteUrl,
         SEND_GAP_MS: String(SEND_GAP_MS),
         SES_CONFIGURATION_SET: emailEvents.configurationSet.configurationSetName,
-        // Some jobs queue a follow-up (video upload checks).
         JOBS_QUEUE_URL: jobs.queue.queueUrl,
       },
     });
@@ -120,9 +113,6 @@ export class BackendStack extends cdk.Stack {
     this.workerFunction.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['ses:SendEmail'],
-        // In the SES sandbox, SendEmail is also checked against each recipient's
-        // verified identity, so the sender domain alone isn't enough.
-        // Sending through a configuration set is also authorized against the set.
         resources: [
           this.formatArn({ service: 'ses', resource: 'identity', resourceName: '*' }),
           this.formatArn({
@@ -138,13 +128,10 @@ export class BackendStack extends cdk.Stack {
         batchSize: WORKER_BATCH_SIZE,
         maxBatchingWindow: cdk.Duration.seconds(2),
         maxConcurrency: WORKER_MAX_CONCURRENCY,
-        // Only failed jobs go back on the queue, not the whole batch.
         reportBatchItemFailures: true,
       }),
     );
 
-    // Video conversion: S3 reports each new original under uploads/ to a queue,
-    // and the transcode Lambda converts it (backend/internal/transcode).
     const videoUploads = createJobQueue(this, {
       name: 'VideoUploads',
       visibilityTimeout: cdk.Duration.seconds(TRANSCODE_TIMEOUT.toSeconds() * 6),
@@ -163,7 +150,6 @@ export class BackendStack extends cdk.Stack {
       environment: {
         TABLE_NAME: this.table.tableName,
         VIDEO_BUCKET: this.videoBucket.bucketName,
-        // A failed conversion queues an email to the santa.
         JOBS_QUEUE_URL: jobs.queue.queueUrl,
       },
     });
@@ -175,7 +161,6 @@ export class BackendStack extends cdk.Stack {
     this.videoBucket.grantDelete(this.transcodeFunction, `${VIDEO_OUTPUT_PREFIX}*`);
     this.transcodeFunction.addEventSource(
       new SqsEventSource(videoUploads.queue, {
-        // One video per run: each can take minutes and needs the whole /tmp.
         batchSize: 1,
         maxConcurrency: TRANSCODE_MAX_CONCURRENCY,
         reportBatchItemFailures: true,

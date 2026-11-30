@@ -2,7 +2,6 @@ import { useHost } from '../auth/host';
 import { Avatar } from '../components/Avatar';
 import { Link } from 'react-router';
 
-/** The right side of host headers inside an event: "My events" and the host's initials. */
 export function HostNav() {
   const { state } = useHost();
   const host = state.status === 'in' ? state.host : undefined;

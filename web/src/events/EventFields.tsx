@@ -12,9 +12,6 @@ import { Segmented, Switch } from "../components/Toggle";
 import { cn } from "../lib/cn";
 import { browserTimeZone, zoneLabel } from "../lib/format";
 
-// Sections 1 (The event) and 2 (Gifts) of CreateEvent.dc.html, with the time
-// zone line and video switch from Additions B. Edit event uses them too.
-
 export interface EventDraft {
   name: string;
   date: string;
@@ -62,11 +59,6 @@ export function draftFromEvent(ev: Event): EventDraft {
   };
 }
 
-/**
- * The body for POST or PATCH /v1/events. Every field is sent ("" clears), so
- * an edit can be one PATCH of the whole form. Only the place or the call link
- * is kept, depending on in person or virtual, and the time zone only goes with a time.
- */
 export function draftToInput(d: EventDraft): Required<EventInput> {
   const time = d.date ? d.time : "";
   return {
@@ -83,23 +75,16 @@ export function draftToInput(d: EventDraft): Required<EventInput> {
   };
 }
 
-/** Today as YYYY-MM-DD in the host's own time zone, for the date field's minimum. */
 export function todayISO(): string {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
 }
 
-/** The earliest date the field offers: today, or an event's saved date if that has passed, so it can be kept. */
 function minDate(savedDate?: string): string {
   const today = todayISO();
   return savedDate && savedDate < today ? savedDate : today;
 }
 
-/**
- * The same checks the API makes, in friendlier words, plus no dates in the
- * past. `savedDate` is the event's current date when editing: it may stay
- * even after it has passed.
- */
 export function checkDraft(d: EventDraft, savedDate?: string): DraftErrors {
   const e: DraftErrors = {};
   if (!d.name.trim()) e.name = "Give your event a name.";
@@ -112,9 +97,7 @@ export function checkDraft(d: EventDraft, savedDate?: string): DraftErrors {
     try {
       const u = new URL(link);
       ok = (u.protocol === "https:" || u.protocol === "http:") && !!u.host;
-    } catch {
-      /* not a URL */
-    }
+    } catch {}
     if (!ok) e.callUrl = "Paste the whole link, starting with https://";
   }
   return e;
@@ -122,12 +105,10 @@ export function checkDraft(d: EventDraft, savedDate?: string): DraftErrors {
 
 const budgets = ["$15", "$25", "$50"];
 
-/** The number shown in the budget box, which has its own "$" in front. */
 function budgetDigits(budget: string): string {
   return budget.replace(/\D/g, "");
 }
 
-/** What's typed into the budget box, kept to whole dollars ("$25"), at most 5 digits; "" clears it. */
 function budgetFromDigits(typed: string): string {
   const digits = typed.replace(/\D/g, "").replace(/^0+/, "").slice(0, 5);
   return digits ? `$${digits}` : "";
@@ -142,7 +123,6 @@ export function EventFields({
   value: EventDraft;
   onChange: (patch: Partial<EventDraft>) => void;
   errors: DraftErrors;
-  /** When editing, the event's current date (see checkDraft). */
   savedDate?: string;
 }) {
   const ids = {
@@ -321,7 +301,6 @@ export function EventFields({
   );
 }
 
-/** "Eastern Time (New York). Change": the browser's zone, or one picked from the list. */
 function TimeZoneLine({
   zone,
   onChange,

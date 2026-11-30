@@ -11,8 +11,6 @@ import { UnwrapFirst } from '../components/UnwrapFirst';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 
-// Santee.dc.html, without the wishlist for now (it's later work): who you're
-// buying for, the budget and date, and a way to ask them a question.
 export default function Santee() {
   const { data } = useGuest();
   const { event, me } = data;
@@ -41,7 +39,6 @@ export default function Santee() {
   } else if (!santee.data) {
     body = <Loading label="Finding your Secret Santee…" />;
   } else if (!isUnwrapped(event.eventId, me.participantId, santee.data.name)) {
-    // Keep the name for the unwrap on the home page.
     body = (
       <UnwrapFirst>Their name is still wrapped up on your home page. Open it somewhere nobody's peeking.</UnwrapFirst>
     );

@@ -1,6 +1,5 @@
 import type { ReactNode, SVGProps } from 'react';
 
-// Line icons from the Flockmas designs (24×24, round caps, stroke = currentColor).
 const paths = {
   alert: <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></>,
   arrowDown: <path d="M12 4v16M6 14l6 6 6-6" />,
@@ -52,7 +51,6 @@ export type IconName = keyof typeof paths;
 type Props = Omit<SVGProps<SVGSVGElement>, 'name'> & {
   name: IconName;
   size?: number;
-  /** Read out by screen readers. Without it the icon is hidden from them. */
   label?: string;
 };
 
@@ -79,8 +77,6 @@ export function Icon({ name, size = 20, strokeWidth = 2, label, ...rest }: Props
   );
 }
 
-// Hand-drawn doodles: muted ink at about half opacity, 2–4 per screen, tucked
-// in corners, never behind text (Main.dc.html, "Doodle kit").
 const doodles = {
   holly: <><path d="M12 13c-3-1-5-4-4-7 1 1 3 1 4 0 0 2 1 4 0 7zM12 13c3-1 5-4 4-7-1 1-3 1-4 0" /><circle cx="11" cy="15.5" r="1.4" /><circle cx="13.6" cy="16" r="1.4" /></>,
   snowflake: <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M10 4.5l2 2 2-2M10 19.5l2-2 2 2" />,
@@ -95,13 +91,10 @@ type DoodleProps = {
   name: DoodleName;
   size?: number;
   rotate?: number;
-  /** Where it sits inside a position: relative parent, e.g. { right: 24, top: 30 }. */
   at: { left?: number | string; right?: number | string; top?: number | string; bottom?: number | string };
 };
 
 export function Doodle({ name, size = 28, rotate = 0, at }: DoodleProps) {
-  // Each doodle floats on its own slow rhythm, picked from where it sits so it
-  // stays the same across renders.
   const seed = `${name}${JSON.stringify(at)}`.split('').reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 997, 7);
   return (
     <svg
