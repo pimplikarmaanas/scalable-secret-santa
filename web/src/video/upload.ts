@@ -1,15 +1,11 @@
 import type { Upload } from '../api/types';
 
-// Choosing and uploading a video. The API limits: mp4, mov or webm, up to 1 GB;
-// the converter cuts anything past 2 minutes.
-
 export const MAX_SECONDS = 120;
 export const MAX_BYTES = 1024 * 1024 * 1024;
 
 const TYPES: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
 const ALLOWED = new Set(Object.values(TYPES));
 
-/** The content type the API accepts for a file, or '' if it isn't one. */
 export function contentTypeOf(file: Blob & { name?: string }): string {
   const base = file.type.split(';')[0];
   if (ALLOWED.has(base)) return base;
@@ -17,7 +13,6 @@ export function contentTypeOf(file: Blob & { name?: string }): string {
   return TYPES[ext] ?? '';
 }
 
-/** The file's length in seconds, read from the file. Null if it doesn't say (some WebMs). */
 export function durationOf(file: Blob): Promise<number | null> {
   return new Promise((resolve) => {
     const el = document.createElement('video');
@@ -37,7 +32,6 @@ export function durationOf(file: Blob): Promise<number | null> {
   });
 }
 
-/** Why a file can't be sent, in words for the guest, or null if it's fine. */
 export async function checkFile(file: Blob & { name?: string }): Promise<{ type: string; seconds: number | null } | { problem: string }> {
   const type = contentTypeOf(file);
   if (!type) return { problem: "That file isn't a video we can use. Pick an MP4, MOV or WebM." };
@@ -52,10 +46,6 @@ export async function checkFile(file: Blob & { name?: string }): Promise<{ type:
   return { type, seconds };
 }
 
-/**
- * Sends the file to S3 with the presigned form from POST /v1/me/video/upload.
- * Returns the request so it can be cancelled.
- */
 export function postToS3(upload: Upload, file: Blob, fileName: string, onProgress: (fraction: number) => void): { done: Promise<void>; cancel: () => void } {
   const xhr = new XMLHttpRequest();
   const done = new Promise<void>((resolve, reject) => {
@@ -72,7 +62,6 @@ export function postToS3(upload: Upload, file: Blob, fileName: string, onProgres
   return { done, cancel: () => xhr.abort() };
 }
 
-/** "28.4 MB" */
 export function megabytes(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }

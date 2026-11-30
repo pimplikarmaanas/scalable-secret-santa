@@ -4,13 +4,10 @@ export interface Async<T> {
   data: T | undefined;
   error: unknown;
   loading: boolean;
-  /** Loads again, keeping the current data on screen meanwhile. */
   reload: () => Promise<void>;
-  /** Replaces the data without loading, e.g. after a save returns the new value. */
   setData: (d: T) => void;
 }
 
-/** Loads data for a screen and reloads when `deps` change. */
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Async<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<unknown>();

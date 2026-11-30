@@ -4,9 +4,6 @@ import { Notice } from '../components/Feedback';
 import { duration } from '../lib/format';
 import { MAX_SECONDS } from './upload';
 
-// Records from the camera with MediaRecorder. Safari records MP4, other
-// browsers WebM; both are accepted. Stops by itself at 2 minutes.
-
 function pickType(): string {
   for (const t of ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) {
     if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) return t;
@@ -38,7 +35,6 @@ export function Recorder({ onDone, onCancel }: { onDone: (file: File) => void; o
     );
     return () => {
       cancelled = true;
-      // Leaving mid-recording throws the clip away instead of handing it back.
       if (recorder.current?.state === 'recording') {
         recorder.current.onstop = null;
         recorder.current.stop();
@@ -87,7 +83,6 @@ export function Recorder({ onDone, onCancel }: { onDone: (file: File) => void; o
   return (
     <div className="flex flex-col gap-3">
       <div className="relative overflow-hidden rounded-[20px_8px_22px_10px/10px_22px_8px_20px] border-2 border-card-border bg-night">
-        {/* Mirrored like a selfie camera; the recording itself isn't. */}
         <video ref={live} autoPlay muted playsInline aria-label="Your camera" className="aspect-[3/4] w-full -scale-x-100 object-cover" />
         {phase === 'recording' && (
           <span role="timer" aria-live="off" className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-[#2A1E16]/80 px-3 py-1 text-[14px] font-extrabold text-white">

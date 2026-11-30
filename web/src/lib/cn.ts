@@ -1,8 +1,5 @@
 import { extendTailwindMerge } from 'tailwind-merge';
 
-// tailwind-merge lets a class passed in later win over a component's own
-// (cn(base, 'bg-gold-soft') really ends up gold). It's told about the
-// Flockmas theme names in app.css so it groups them correctly.
 const merge = extendTailwindMerge({
   extend: {
     theme: {
@@ -18,7 +15,6 @@ const merge = extendTailwindMerge({
   },
 });
 
-/** Joins class names, skipping empty ones; later classes win conflicts: cn('a', busy && 'b'). */
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return merge(parts.filter(Boolean).join(' '));
 }

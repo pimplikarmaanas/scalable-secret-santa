@@ -8,10 +8,6 @@ import { Doodle } from '../components/Icon';
 import { PigeonNapping } from '../components/Mascot';
 import { GuestLayout } from '../layouts/GuestLayout';
 
-// Guests have no account: their invite link (/join?token=inv_…) is their key.
-// /join saves the token; every guest page then loads GET /v1/me through
-// RequireGuest, which also shows the "This link has expired" screen.
-
 type State =
   | { status: 'loading' }
   | { status: 'expired' }
@@ -25,7 +21,6 @@ interface GuestApi {
 
 const Ctx = createContext<GuestApi | null>(null);
 
-/** The guest, their event and their host's name. Only inside RequireGuest. */
 export function useGuest(): GuestApi {
   const v = useContext(Ctx);
   if (!v) throw new Error('useGuest needs RequireGuest');
@@ -67,7 +62,6 @@ export function RequireGuest() {
   return <Ctx.Provider value={{ data: state.data, reload: load }}><Outlet /></Ctx.Provider>;
 }
 
-/** States.dc.html, "Link expired or invalid". */
 export function ExpiredLink() {
   return (
     <GuestLayout showTabs={false} className="items-center justify-center gap-4 px-[22px] py-7 text-center">

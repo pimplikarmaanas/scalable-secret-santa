@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Runs the API locally on http://127.0.0.1:8080 for manual testing.
-# DynamoDB Local runs in Docker and keeps its data until you remove the container
-# (docker rm -f flockmas-dynamodb-dev). Flags go to cmd/local, for example:
-#   scripts/dev.sh                # emails are printed in this terminal
-#   scripts/dev.sh -email ses     # emails really go out through SES (verified addresses only)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

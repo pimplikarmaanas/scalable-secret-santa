@@ -1,7 +1,7 @@
 # Data Model (DynamoDB)
 
 One table holds everything (single-table design). The key builders in
-`backend/internal/store/keys.go` are the source of truth. Keep this file in step with them.
+`backend/internal/clients/dynamodb_keys.go` are the source of truth. Keep this file in step with them.
 
 ## Table
 | Setting | Value |

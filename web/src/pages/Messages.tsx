@@ -18,10 +18,6 @@ import { setUnread, useUnread, type Unread } from '../lib/unread';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 
-// Messages.dc.html: two anonymous threads. "To <santee>" is this guest as a
-// santa (they appear as "Your Secret Santa"); "From my Santa" is their own
-// santa writing to them. The API never names the santa.
-
 type With = 'santee' | 'santa';
 const MAX = 2000;
 const POLL_MS = 15_000;
@@ -64,7 +60,6 @@ export default function Messages() {
     );
   }
 
-  // Until the santee is unwrapped on this device, don't show their name here either.
   const santeeName = santee.data && isUnwrapped(event.eventId, me.participantId, santee.data) ? santee.data : null;
   return <Threads which={which} setWhich={setWhich} santeeName={santeeName} meName={me.name} />;
 }
@@ -87,7 +82,6 @@ function Threads({ which, setWhich, santeeName, meName }: {
   const endRef = useRef<HTMLDivElement>(null);
   const count = thread.messages?.length ?? 0;
 
-  // Keep the newest note in view.
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [count, which]);
   useEffect(() => { setDraft(''); }, [which]);
 
@@ -196,7 +190,6 @@ function Threads({ which, setWhich, santeeName, meName }: {
   );
 }
 
-/** One thread's messages, checked every 15 seconds and when the guest comes back to the tab. */
 function useThread(which: With, enabled: boolean) {
   const [messages, setMessages] = useState<Message[] | undefined>();
   const [error, setError] = useState<unknown>();

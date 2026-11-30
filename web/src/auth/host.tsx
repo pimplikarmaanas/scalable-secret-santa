@@ -5,9 +5,6 @@ import type { Host } from '../api/types';
 import { Loading } from '../components/Feedback';
 import { Button } from '../components/Button';
 
-// Who the host is. Both sign-in methods end with a 30-day ses_ token, saved in
-// localStorage; GET /v1/auth/me turns it back into the host on each visit.
-
 type State =
   | { status: 'loading' }
   | { status: 'out' }
@@ -16,9 +13,7 @@ type State =
 
 interface HostApi {
   state: State;
-  /** After a sign-in: keep the session and the host. */
   signedIn: (sessionToken: string, host: Host) => void;
-  /** After the host changes, e.g. sets their name. */
   setHost: (host: Host) => void;
   signOut: () => Promise<void>;
 }
@@ -41,7 +36,6 @@ export function HostProvider({ children }: { children: ReactNode }) {
       const { host } = await api<{ host: Host }>('host', 'GET', '/v1/auth/me');
       setState({ status: 'in', host });
     } catch (e) {
-      // A 401 already dropped the token (see api()); anything else may pass.
       setState(e instanceof ApiError && e.status === 401 ? { status: 'out' } : { status: 'error', retry: () => void load() });
     }
   }, []);
@@ -64,9 +58,7 @@ export function HostProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await api('host', 'POST', '/v1/auth/signout');
-    } catch {
-      // Signing out locally is what matters; the session expires on its own.
-    }
+    } catch {}
     tokens.setHost(null);
     setState({ status: 'out' });
   }, []);
@@ -74,20 +66,14 @@ export function HostProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={{ state, signedIn, setHost, signOut }}>{children}</Ctx.Provider>;
 }
 
-/** Only lets an in-app path through, so ?next= can't send someone off-site. */
 export function safeNext(next: string | null | undefined, fallback = '/events'): string {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
 }
 
-/** Where to go after signing in: the name step first if the host has no name. */
 export function afterSignIn(host: Host, next: string): string {
   return host.name ? next : `/signin/name?next=${encodeURIComponent(next)}`;
 }
 
-/**
- * Wraps the host's pages: sends signed-out visitors to sign in (and back
- * afterwards), and hosts with no name to the name step.
- */
 export function RequireHost({ allowNoName = false }: { allowNoName?: boolean }) {
   const { state } = useHost();
   const { pathname, search } = useLocation();

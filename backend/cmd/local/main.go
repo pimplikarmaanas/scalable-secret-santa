@@ -1,7 +1,3 @@
-// Command local runs the API on your machine for manual testing: a plain HTTP
-// server in front of the same handlers the API Lambda uses, DynamoDB Local
-// for storage, and the worker running in-process instead of behind SQS.
-// Start it with scripts/dev.sh. It's never deployed.
 package main
 
 import (
@@ -24,13 +20,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/api"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/video"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/worker"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/clients"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/api"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/worker"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
 
 func main() {
@@ -51,18 +44,18 @@ func main() {
 		BaseEndpoint: aws.String(*endpoint),
 		Credentials:  credentials.NewStaticCredentialsProvider("local", "local", ""),
 	})
-	if err := store.CreateTable(ctx, db, *table); err != nil {
+	if err := clients.CreateTable(ctx, db, *table); err != nil {
 		fail(log, "create table in DynamoDB Local (is scripts/dev.sh running it?)", err)
 	}
-	st := store.New(db, *table)
+	st := clients.NewDynamoDB(db, *table)
 
-	var sender email.Sender = printSender{}
+	var sender models.Sender = printSender{}
 	if *mode == "ses" {
 		cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion("us-east-2"))
 		if err != nil {
 			fail(log, "load AWS config (run `aws login`)", err)
 		}
-		sender = email.SES{Client: sesv2.NewFromConfig(cfg), From: *from}
+		sender = clients.SES{Client: sesv2.NewFromConfig(cfg), From: *from}
 	} else if *mode != "print" {
 		fail(log, "bad -email", fmt.Errorf("%q: want print or ses", *mode))
 	}
@@ -72,10 +65,10 @@ func main() {
 		MinGap: time.Second, Now: time.Now, Sleep: worker.SleepContext,
 	}
 	queue := inProcessQueue{w, log}
-	w.Queue = queue // jobs the worker queues itself, like the next upload check
+	w.Queue = queue
 	srv := &api.Server{
-		Store: st, Queue: queue, Google: auth.NewGoogleVerifier(*clientID),
-		Videos: localVideos{}, SiteURL: *site, Now: time.Now, Log: log,
+		Store: st, Queue: queue, Google: clients.NewGoogle(*clientID),
+		Uploads: localVideos{}, Playback: localVideos{}, SiteURL: *site, Now: time.Now, Log: log,
 	}
 
 	log.Info("API ready", "url", "http://"+*addr+"/v1/health", "email", *mode, "table", *table)
@@ -89,7 +82,6 @@ func fail(log *slog.Logger, what string, err error) {
 	os.Exit(1)
 }
 
-// handler turns an HTTP request into the API Gateway event the Lambda gets.
 func handler(srv *api.Server, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
@@ -127,16 +119,12 @@ func handler(srv *api.Server, log *slog.Logger) http.Handler {
 	})
 }
 
-// inProcessQueue hands jobs straight to the worker in the background, the way
-// SQS would. There are no retries or dead-letter queue locally: failures are logged.
 type inProcessQueue struct {
 	w   *worker.Worker
 	log *slog.Logger
 }
 
-// Enqueue runs each job in the background, after its Delay like SQS would
-// (the video upload check waits 15 minutes between looks).
-func (q inProcessQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
+func (q inProcessQueue) Enqueue(_ context.Context, js ...models.Job) error {
 	for _, j := range js {
 		b, err := json.Marshal(j)
 		if err != nil {
@@ -158,16 +146,14 @@ func (q inProcessQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
 	return nil
 }
 
-// localVideos stands in for S3 and CloudFront: the upload form and playback
-// links it returns don't work, but the video routes and their checks do.
 type localVideos struct{}
 
-func (localVideos) PresignUpload(_ context.Context, key, contentType string) (video.Upload, error) {
-	return video.Upload{
+func (localVideos) PresignUpload(_ context.Context, key, contentType string) (models.VideoUpload, error) {
+	return models.VideoUpload{
 		URL:       "http://localhost/no-s3-locally",
 		Fields:    map[string]string{"key": key, "Content-Type": contentType},
-		MaxBytes:  video.MaxUploadBytes,
-		ExpiresAt: time.Now().UTC().Add(video.UploadExpiry).Format(time.RFC3339),
+		MaxBytes:  models.MaxUploadBytes,
+		ExpiresAt: time.Now().UTC().Add(models.UploadExpiry).Format(time.RFC3339),
 	}, nil
 }
 
@@ -176,14 +162,14 @@ func (localVideos) DeleteObjects(context.Context, []string) error { return nil }
 func (localVideos) PlaybackURL(_ context.Context, key, downloadAs string, _ time.Time) (string, error) {
 	u := "http://localhost/no-cloudfront-locally/" + key
 	if downloadAs != "" {
-		u += "?" + url.Values{video.DispositionParam: {video.Attachment(downloadAs)}}.Encode()
+		u += "?" + url.Values{clients.DispositionParam: {clients.Attachment(downloadAs)}}.Encode()
 	}
 	return u, nil
 }
 
 type printSender struct{}
 
-func (printSender) Send(_ context.Context, m email.Message) error {
+func (printSender) Send(_ context.Context, m models.EmailMessage) error {
 	fmt.Fprintf(os.Stdout, "\n===== email to %s =====\nSubject: %s\n\n%s=====\n\n", m.To, m.Subject, m.Text)
 	return nil
 }

@@ -16,8 +16,6 @@ import { HostMenu } from '../layouts/HostMenu';
 import { eventDay, eventPlace, firstName, people } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
-// Events.dc.html: the host's events, newest first (the API's order).
-
 type Stage = 'draft' | 'drawn' | 'unlocked';
 
 const stages: Record<Stage, { label: string; tone: 'plain' | 'gold' | 'pine'; cta: string }> = {
@@ -37,7 +35,6 @@ export default function Events() {
   const location = useLocation();
   const navigate = useNavigate();
   const [deleted] = useState(() => (location.state as Partial<DeletedState> | null)?.deleted?.name);
-  // Show the notice once; a refresh shouldn't repeat it.
   useEffect(() => { if (location.state) navigate(location.pathname, { replace: true, state: null }); }, [location.state, location.pathname, navigate]);
   const events = useAsync(() => api<{ events: Event[] }>('host', 'GET', '/v1/events').then((r) => r.events), []);
 

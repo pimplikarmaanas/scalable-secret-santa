@@ -6,7 +6,6 @@ import { PigeonNapping } from '../components/Mascot';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Brand } from '../layouts/Brand';
 
-/** A mistyped or old address. Offers the way back that fits who's visiting. */
 export default function NotFound() {
   const host = !!tokens.host();
   const guest = !!tokens.guest();

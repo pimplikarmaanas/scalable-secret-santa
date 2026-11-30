@@ -14,9 +14,6 @@ import { countdown, eventDay, eventPlace, eventStart, firstName, initials, short
 import { isUnwrapped, markUnwrapped, markWrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
 
-// The guest's home: Reveal.dc.html, States.dc.html ("Before the draw") and
-// Additions F (online events, other time zones, the host's note, the video request).
-
 export default function GuestHome() {
   const { data } = useGuest();
   const { event, me, host } = data;
@@ -86,7 +83,6 @@ function AfterDraw({ event, participantId, hostFirst }: { event: Event; particip
   );
 }
 
-/** When, where, budget and countdown (Reveal.dc.html), in the guest's own time zone (Additions F). */
 function EventDetails({ event }: { event: Event }) {
   const when = whenLabel(event);
   const start = event.date
@@ -122,7 +118,6 @@ function EventDetails({ event }: { event: Event }) {
   );
 }
 
-/** The host's rules or notes, signed by them (Additions F). */
 function HostNote({ event, hostFirst }: { event: Event; hostFirst?: string }) {
   if (!event.notes) return null;
   return (
@@ -136,10 +131,6 @@ function HostNote({ event, hostFirst }: { event: Event; hostFirst?: string }) {
 
 type Phase = 'wrapped' | 'opening' | 'revealed';
 
-/**
- * The wrapped gift, then the name. Unwrapping is remembered on this device
- * for this santee.
- */
 function Santee({ name, event, participantId, hostFirst }: { name: string; event: Event; participantId: string; hostFirst?: string }) {
   const [phase, setPhase] = useState<Phase>(() => (isUnwrapped(event.eventId, participantId, name) ? 'revealed' : 'wrapped'));
   const timer = useRef<number | undefined>(undefined);
@@ -210,7 +201,6 @@ function Santee({ name, event, participantId, hostFirst }: { name: string; event
   );
 }
 
-/** Additions F: shown when the host asked for videos, until this santa's video is in. */
 function VideoRequest({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: string; hostFirst?: string }) {
   const [needed, setNeeded] = useState(false);
   useEffect(() => {
