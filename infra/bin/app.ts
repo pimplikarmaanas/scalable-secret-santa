@@ -32,7 +32,7 @@ new BackendStack(app, 'SecretSantaBackend', {
 
 new GitHubDeployStack(app, 'SecretSantaGitHubDeploy', {
   env: { ...env, region: 'us-east-2' },
-  repo: 'pimplikarmaanas/scalable-secret-santa',
+  repo: 'pimplikarmaanas@101677967/scalable-secret-santa@1452136150',
   branch: 'main',
   existingProviderArn: app.node.tryGetContext('githubOidcProviderArn'),
 });
