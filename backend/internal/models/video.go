@@ -1,7 +1,11 @@
 package models
 
-// Video states describe the latest upload attempt. It starts as uploading; the
-// transcoder moves it to processing, then ready or failed.
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
 const (
 	VideoUploading  = "uploading"
 	VideoProcessing = "processing"
@@ -9,15 +13,10 @@ const (
 	VideoFailed     = "failed"
 )
 
-// Video is what a santa made for their santee. It holds the MP4 that plays now
-// (OutputKey) and the latest upload attempt (UploadID, Status, Error)
-// separately, so a re-upload that fails or is abandoned never loses the video
-// that already works.
 type Video struct {
 	SantaID  string `json:"-" dynamodbav:"santaId"`
 	SanteeID string `json:"-" dynamodbav:"santeeId"`
 
-	// The latest upload attempt.
 	UploadID    string `json:"-" dynamodbav:"uploadId"`
 	Status      string `json:"status" dynamodbav:"status"`
 	ContentType string `json:"-" dynamodbav:"contentType"`
@@ -25,21 +24,15 @@ type Video struct {
 	Error       string `json:"error,omitempty" dynamodbav:"error,omitempty"`
 	UpdatedAt   string `json:"updatedAt" dynamodbav:"updatedAt"`
 
-	// The MP4 that plays now, if any. It may come from an earlier upload than UploadID.
 	OutputKey   string  `json:"-" dynamodbav:"outputKey,omitempty"`
 	DurationSec float64 `json:"durationSec,omitempty" dynamodbav:"durationSec,omitempty"`
-	// PreviousKey is the MP4 that OutputKey replaced. The transcoder deletes it.
-	PreviousKey string `json:"-" dynamodbav:"previousKey,omitempty"`
+	PreviousKey string  `json:"-" dynamodbav:"previousKey,omitempty"`
 
-	// URL is a short-lived signed link to OutputKey, filled in per request.
 	URL string `json:"url,omitempty" dynamodbav:"-"`
 }
 
-// Playable is true when there is an MP4 to play, whatever the latest upload is doing.
 func (v Video) Playable() bool { return v.OutputKey != "" }
 
-// Files are the S3 keys this video names: the upload, the MP4 that plays, and
-// the MP4 that one replaced.
 func (v Video) Files() []string {
 	var keys []string
 	for _, k := range []string{v.SourceKey, v.OutputKey, v.PreviousKey} {
@@ -48,4 +41,84 @@ func (v Video) Files() []string {
 		}
 	}
 	return keys
+}
+
+type HostVideo struct {
+	SanteeName  string  `json:"santeeName"`
+	Status      string  `json:"status"`
+	Playable    bool    `json:"playable"`
+	DurationSec float64 `json:"durationSec,omitempty"`
+}
+
+type VideoUpdate struct {
+	Status        string
+	OutputKey     string
+	DurationSec   float64
+	Error         string
+	ClearPrevious bool
+	OnlyIfStatus  string
+}
+
+type Probe struct {
+	DurationSec   float64
+	HasVideo      bool
+	HasAudio      bool
+	AudioIndex    int
+	HDR           bool
+	Transfer      string
+	VideoCodec    string
+	Width, Height int
+	FPS           float64
+}
+
+const (
+	MaxUploadBytes = 1 << 30
+	UploadExpiry   = 15 * time.Minute
+
+	UploadCheckEvery  = 15 * time.Minute
+	UploadGiveUpAfter = 2 * time.Hour
+	MsgUploadNotDone  = "Your upload didn't finish. Open your invite link and try again."
+)
+
+var VideoContentTypes = map[string]bool{
+	"video/mp4":       true,
+	"video/quicktime": true,
+	"video/webm":      true,
+}
+
+const (
+	SourcePrefix = "uploads/"
+	OutputPrefix = "videos/"
+)
+
+func SourceKey(eventID, santaID, santeeID, uploadID string) string {
+	return SourcePrefix + strings.Join([]string{eventID, santaID, santeeID, uploadID}, "/")
+}
+
+// No participant IDs: the key shows up in playback links.
+func OutputKey(eventID, uploadID string) string {
+	return OutputPrefix + eventID + "/" + uploadID + ".mp4"
+}
+
+type VideoSource struct{ EventID, SantaID, SanteeID, UploadID string }
+
+func ParseSourceKey(key string) (VideoSource, error) {
+	rest, ok := strings.CutPrefix(key, SourcePrefix)
+	parts := strings.Split(rest, "/")
+	if !ok || len(parts) != 4 {
+		return VideoSource{}, fmt.Errorf("not an upload key: %q", key)
+	}
+	for _, p := range parts {
+		if p == "" {
+			return VideoSource{}, fmt.Errorf("not an upload key: %q", key)
+		}
+	}
+	return VideoSource{parts[0], parts[1], parts[2], parts[3]}, nil
+}
+
+type VideoUpload struct {
+	URL       string            `json:"url"`
+	Fields    map[string]string `json:"fields"`
+	MaxBytes  int64             `json:"maxBytes"`
+	ExpiresAt string            `json:"expiresAt"`
 }

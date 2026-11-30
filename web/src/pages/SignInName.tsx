@@ -11,8 +11,6 @@ import { Brand } from '../layouts/Brand';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Doodle } from '../components/Icon';
 
-// Additions A: asked after sign-in when the host has no name yet (every new
-// email host). Google hosts start with Google's name and skip it.
 export default function SignInName() {
   const { state, setHost, signOut } = useHost();
   const [params] = useSearchParams();
@@ -22,7 +20,7 @@ export default function SignInName() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  if (!host) return null; // RequireHost has already handled signed-out visitors
+  if (!host) return null;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();

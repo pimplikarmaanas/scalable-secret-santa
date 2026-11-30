@@ -1,6 +1,3 @@
-// Calls the Flockmas API (docs/API.md). Every error comes back as an ApiError
-// with the API's code, so screens can pick their copy by code.
-
 const base: string =
   import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : window.FLOCKMAS?.apiUrl ?? '');
 
@@ -15,9 +12,9 @@ export type ErrorCode =
   | 'REVEAL_DONE'
   | 'CONFLICT'
   | 'VIDEOS_UNLOCKED'
-  | 'RATE_LIMITED' // 429 from API Gateway's throttle, after retrying
+  | 'RATE_LIMITED'
   | 'INTERNAL'
-  | 'NETWORK'; // no response at all
+  | 'NETWORK';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -29,14 +26,11 @@ export class ApiError extends Error {
   }
 }
 
-// Who is calling. Hosts and guests keep separate tokens, so one browser can be both.
 const HOST_KEY = 'flockmas.hostToken';
 const GUEST_KEY = 'flockmas.guestToken';
 export type Who = 'host' | 'guest' | 'public';
 
-/** Fired when a host request comes back 401 and the saved session is dropped. */
 export const HOST_SIGNED_OUT = 'flockmas:host-signed-out';
-/** Fired when a guest request comes back 401: their link was replaced or the guest removed. */
 export const GUEST_SIGNED_OUT = 'flockmas:guest-signed-out';
 
 export const tokens = {
@@ -46,8 +40,6 @@ export const tokens = {
   setGuest: (t: string | null) => (t ? localStorage.setItem(GUEST_KEY, t) : localStorage.removeItem(GUEST_KEY)),
 };
 
-// A 429 comes from API Gateway's throttle, before the request reaches the API,
-// so any method is safe to send again. Waits about 0.5s, 1s, then 2s.
 const RATE_LIMIT_RETRIES = 3;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -77,8 +69,6 @@ export async function api<T>(
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && who === 'host' && token) {
-      // The session ended (expired or signed out elsewhere): forget it, and let
-      // the sign-in state send the host back to sign in.
       tokens.setHost(null);
       window.dispatchEvent(new Event(HOST_SIGNED_OUT));
     }

@@ -12,8 +12,6 @@ export class StaticSiteStack extends cdk.Stack {
 
     const bucket = createSiteBucket(this);
     const distribution = createSiteDistribution(this, { bucket, customDomain: props.customDomain });
-    // The site is the Vite build of web/. Deploying the source folder by mistake
-    // would publish an index.html that loads /src/main.tsx and shows nothing.
     const siteDir = props.siteDir ?? path.join(__dirname, '..', '..', 'web', 'dist');
     if (fs.existsSync(path.join(siteDir, 'index.html'))) {
       deploySite(this, { bucket, distribution, siteDir });

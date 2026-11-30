@@ -4,14 +4,7 @@ import { cn } from '../lib/cn';
 import { Icon, type IconName } from './Icon';
 import { Spinner } from './Feedback';
 
-// Buttons from the designs:
-// - primary:   cranberry, hand-drawn outline, ink shadow ("Draw names")
-// - secondary: surface, the mirrored outline, no shadow ("Not yet", "Edit event")
-// - outline:   small, card border ("Resend invite")
-// - text:      red text only ("Add person")
-// - link:      underlined ink text ("Use a different email")
 export type Variant = 'primary' | 'secondary' | 'outline' | 'text' | 'link';
-// Heights from the designs: lg 58 (draw), md 54 (most), sm 52 (dialogs), xs 44.
 export type Size = 'lg' | 'md' | 'sm' | 'xs';
 
 const base = 'inline-flex items-center justify-center gap-2 no-underline transition-transform active:translate-y-px';
@@ -40,13 +33,11 @@ interface Common {
   variant?: Variant;
   size?: Size;
   icon?: IconName;
-  /** Icon after the label, like the arrow on "Next pair". */
   iconAfter?: IconName;
   children?: ReactNode;
 }
 
 type ButtonProps = Common & ButtonHTMLAttributes<HTMLButtonElement> & {
-  /** Shows a spinner and blocks clicks while an action runs. */
   busy?: boolean;
 };
 
@@ -60,7 +51,6 @@ export function Button({ variant, size, icon, iconAfter, busy, disabled, classNa
   );
 }
 
-/** A link that looks like a button (navigation, not an action). */
 export function ButtonLink({ variant, size, icon, iconAfter, className, children, ...rest }: Common & LinkProps) {
   return (
     <Link className={buttonClass(variant, size, className)} {...rest}>
@@ -71,7 +61,6 @@ export function ButtonLink({ variant, size, icon, iconAfter, className, children
   );
 }
 
-/** A 44×44 icon-only button, like "Remove Dana". `label` is required: it's the only text. */
 export function IconButton({ icon, label, className, size = 20, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   icon: IconName;
   label: string;

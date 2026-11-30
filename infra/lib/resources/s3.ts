@@ -14,16 +14,12 @@ export function createSiteBucket(scope: Construct): s3.Bucket {
   });
 }
 
-// Key prefixes, matching backend/internal/video. Originals land in uploads/
-// (which triggers the transcoder); converted MP4s go to videos/.
 export const VIDEO_UPLOAD_PREFIX = 'uploads/';
 export const VIDEO_OUTPUT_PREFIX = 'videos/';
 
 export interface VideoBucketOptions {
   readonly allowedOrigins: string[];
   readonly expireAfter: cdk.Duration;
-  // Originals are deleted once converted; this catches any left behind
-  // (an upload whose conversion kept failing, say).
   readonly uploadsExpireAfter: cdk.Duration;
 }
 
@@ -43,7 +39,6 @@ export function createVideoBucket(scope: Construct, options: VideoBucketOptions)
     ],
     lifecycleRules: [
       { expiration: options.expireAfter, abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) },
-      // When rules overlap, S3 applies the earliest expiration.
       { id: 'ExpireOriginals', prefix: VIDEO_UPLOAD_PREFIX, expiration: options.uploadsExpireAfter },
     ],
   });

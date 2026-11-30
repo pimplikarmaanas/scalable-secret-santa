@@ -1,23 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 
-/**
- * The design's modal (Draw names, Add someone, Remove, Unlock). Built on the
- * native <dialog>, so focus stays inside, Escape closes it, and the page
- * behind can't be clicked. `alert` is for ones that confirm something that
- * can't be undone (role=alertdialog).
- */
 export function Dialog({ open, onClose, title, art, alert, busy, children, actions, className }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
-  /** Art beside the title, like the pigeon with a gift tag. */
   art?: ReactNode;
   alert?: boolean;
-  /** While an action runs, Escape and the backdrop don't close it. */
   busy?: boolean;
   children?: ReactNode;
-  /** The buttons, right-aligned: cancel first, then the action. */
   actions: ReactNode;
   className?: string;
 }) {
@@ -59,7 +50,6 @@ export function Dialog({ open, onClose, title, art, alert, busy, children, actio
   );
 }
 
-/** The icon-led bullet list inside a dialog. */
 export function DialogList({ children }: { children: ReactNode }) {
   return <ul className="m-0 flex list-none flex-col gap-2.5 p-0">{children}</ul>;
 }

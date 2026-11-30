@@ -7,14 +7,9 @@ import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 
-// Static ffmpeg build for Linux arm64 from johnvansickle.com (GPLv3). It was
-// tested with backend/internal/transcode TestRealFFmpeg on 2026-11-23: it has
-// libx264, zscale and tonemap, which the HDR conversion needs.
 export const FFMPEG = {
   version: '7.0.2',
   sha256: 'f4149bb2b0784e30e99bdda85471c9b5930d3402014e934a5098b41d0f7201b1',
-  // The current build is only at releases/ and moves to old-releases/ once a
-  // newer one comes out, so try both. The checksum makes sure we get this one.
   urls: [
     'https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz',
     'https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz',
@@ -23,15 +18,12 @@ export const FFMPEG = {
 
 const LAYER_DIR = path.join(__dirname, '..', '..', 'layers', 'ffmpeg');
 
-// The layer puts ffmpeg and ffprobe at /opt/bin.
 export function createFfmpegLayer(scope: Construct): lambda.LayerVersion {
   return new lambda.LayerVersion(scope, 'FfmpegLayer', {
     description: `ffmpeg ${FFMPEG.version} static arm64 (johnvansickle.com, GPLv3)`,
     compatibleArchitectures: [lambda.Architecture.ARM_64],
     compatibleRuntimes: [lambda.Runtime.PROVIDED_AL2023],
     code: lambda.Code.fromAsset(LAYER_DIR, {
-      // The download is pinned by checksum, so that is the asset's identity:
-      // CDK only rebuilds the layer when the checksum changes.
       assetHashType: cdk.AssetHashType.CUSTOM,
       assetHash: FFMPEG.sha256,
       bundling: {
@@ -43,7 +35,6 @@ export function createFfmpegLayer(scope: Construct): lambda.LayerVersion {
   });
 }
 
-// Used only when the machine has no curl or tar (CDK then bundles in Docker).
 function dockerScript(): string {
   return [
     'apk add --no-cache xz >/dev/null',
@@ -83,8 +74,6 @@ function bundleLocally(outputDir: string): boolean {
   return true;
 }
 
-// downloadVerified returns a cached archive that matches the pinned checksum,
-// downloading it if needed. A file that doesn't match is never used.
 function downloadVerified(): string {
   const cached = path.join(os.tmpdir(), `ffmpeg-${FFMPEG.version}-arm64-static.tar.xz`);
   if (fs.existsSync(cached) && sha256(cached) === FFMPEG.sha256) {

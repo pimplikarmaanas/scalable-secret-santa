@@ -6,15 +6,16 @@ Go code for the Lambdas. CDK builds and deploys it from `infra/`.
 |---|---|
 | `cmd/api` | API Lambda entry point (behind API Gateway) |
 | `cmd/worker` | Worker Lambda entry point (reads the SQS jobs queue, sends email) |
-| `cmd/draw` | Try the draw by hand: `go run ./cmd/draw -remove Bob -add Erin Alice Bob Carol Dave` |
-| `internal/api` | Request routing, sign-in checks and handlers (endpoints: `docs/API.md`) |
-| `internal/auth` | Tokens, host IDs and Google ID token checks |
-| `internal/jobs` | Background job types, shared by the API (queues them) and the worker (runs them) |
-| `internal/worker` | Runs a batch of jobs and reports only the failed ones back to SQS |
-| `internal/email` | Email templates (`templates/*.tmpl`) and the SES sender |
+| `cmd/transcode` | Transcode Lambda entry point (reads S3 upload notifications from SQS) |
+| `cmd/local` | The API on your machine for manual testing (`scripts/dev.sh`) |
+| `internal/handler/api` | Request routing, sign-in checks and handlers (endpoints: `docs/API.md`) |
+| `internal/handler/worker` | Runs a batch of jobs and reports only the failed ones back to SQS |
+| `internal/handler/transcode` | Converts uploaded videos to MP4 and records the result |
+| `internal/clients` | One file per external system: DynamoDB (key layout in `docs/DATA_MODEL.md`), SQS, SES, S3, CloudFront, SSM, Google, ffmpeg |
+| `internal/models` | Shared shapes, job types, errors and the interfaces handlers depend on |
+| `internal/auth` | Tokens and host IDs |
+| `internal/email` | Email templates (`templates/*.tmpl`) and rendering |
 | `internal/draw` | Santa → santee draw (no AWS calls) |
-| `internal/models` | Shared shapes: API bodies, stored records |
-| `internal/store` | DynamoDB reads and writes; key layout in `docs/DATA_MODEL.md` |
 
 ## Commands
 ```sh

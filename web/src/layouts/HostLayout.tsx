@@ -4,13 +4,8 @@ import { Brand } from './Brand';
 import { Doodle } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 
-/**
- * Host pages (desktop first): the header with the logo and `right` (My events,
- * avatar, sign out), then the page in a centered column.
- */
 export function HostLayout({ right, width = 'wide', className, children }: {
   right?: ReactNode;
-  /** wide 1120px (dashboard, events), narrow 720px (edit). */
   width?: 'wide' | 'narrow';
   className?: string;
   children: ReactNode;

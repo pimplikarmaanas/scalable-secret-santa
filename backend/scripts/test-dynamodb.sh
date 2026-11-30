@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs all Go tests, including the API tests that need DynamoDB, against
-# DynamoDB Local in Docker. Usage: scripts/test-dynamodb.sh [go test args]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

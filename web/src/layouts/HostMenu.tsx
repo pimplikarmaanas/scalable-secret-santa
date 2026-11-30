@@ -10,10 +10,6 @@ import { TextField } from '../components/Form';
 import { Icon } from '../components/Icon';
 import { errorText } from '../components/Toast';
 
-/**
- * The right side of the My events header (Events.dc.html + Additions A): the
- * host's name, which opens a dialog to change it, and Sign out.
- */
 export function HostMenu() {
   const { state, setHost, signOut } = useHost();
   const navigate = useNavigate();

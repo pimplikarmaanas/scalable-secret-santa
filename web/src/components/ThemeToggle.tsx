@@ -9,26 +9,18 @@ const options: Array<{ value: ThemeChoice; label: string; icon: IconName }> = [
   { value: 'dark', label: 'Dark', icon: 'moon' },
 ];
 
-const MENU_WIDTH = 160; // w-40
+const MENU_WIDTH = 160;
 const EDGE_GAP = 8;
 
-/**
- * The sun/moon button in every header. Opens a small menu: System (follow
- * the device, the default), Light, Dark.
- */
 export function ThemeToggle({ className }: { className?: string }) {
   const [choice, setChoice] = useThemeChoice();
   const [open, setOpen] = useState(false);
-  // Which edge the menu lines up with. It opens leftwards from the button's
-  // right edge, unless that would run off the screen (the button sits at the
-  // left when a phone-width header wraps), then rightwards instead.
   const [alignLeft, setAlignLeft] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const items = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
   const current = options.find((o) => o.value === choice) ?? options[0];
 
-  // Close on a click elsewhere.
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
@@ -36,7 +28,6 @@ export function ThemeToggle({ className }: { className?: string }) {
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
 
-  // Focus the chosen option when the menu opens.
   useEffect(() => {
     if (open) items.current[options.findIndex((o) => o.value === choice)]?.focus();
   }, [open, choice]);

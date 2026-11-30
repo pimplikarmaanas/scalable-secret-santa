@@ -22,16 +22,12 @@ import { useAsync } from '../lib/useAsync';
 import type { CreatedState } from './CreateEvent';
 import { BackLink } from '../events/DeleteEvent';
 
-// Dashboard.dc.html (+ Confirm, Drawn, Add, Remove) and Additions C–E.
-
 const MIN_PEOPLE = 3;
 
 interface EventData { event: Event; participants: Participant[] }
 type DialogState = { kind: 'none' } | { kind: 'draw' } | { kind: 'add' } | { kind: 'remove'; person: Participant };
-/** `emailed`: guests were just emailed, so add where to look if it isn't in their inbox. */
 type NoticeState = { tone: 'pine' | 'gold' | 'red'; text: ReactNode; emailed?: boolean } | null;
 
-/** Set by Edit event when it saves. */
 export interface SavedState { saved: { emailsQueued: number } }
 
 export default function Dashboard() {
@@ -51,10 +47,9 @@ export default function Dashboard() {
 
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [notice, setNotice] = useState<NoticeState>(() => noticeFromNavigation(location.state));
-  const [sending, setSending] = useState<string | null>(null); // participantId, or 'all'
+  const [sending, setSending] = useState<string | null>(null);
   const [justSent, setJustSent] = useState<string | null>(null);
 
-  // A notice handed over by Create or Edit shows once; clear it so a refresh doesn't repeat it.
   useEffect(() => {
     if (location.state) navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate]);
@@ -90,7 +85,6 @@ export default function Dashboard() {
   const playable = (videos.data ?? []).filter((v) => v.playable).length;
   const reload = async () => { await Promise.all([data.reload(), drawn ? videos.reload() : Promise.resolve()]); };
 
-  // Names are drawn but the draw emails didn't queue: drawing again only sends them.
   const sendDrawEmails = async () => {
     setSending('draw');
     try {
@@ -326,7 +320,6 @@ function Stat({ value, label }: { value: ReactNode; label: string }) {
   );
 }
 
-/** After the draw: start or continue the reveal, or, once unlocked, see every pair. */
 function PartyCard({ event }: { event: Event }) {
   const day = eventDay(event);
   const base = `/events/${event.eventId}`;
@@ -360,7 +353,6 @@ function PartyCard({ event }: { event: Event }) {
   );
 }
 
-/** Additions E: only the santees the API lists (those with a video on the way). */
 function VideosBoard({ videos, loading, failed, retry }: { videos?: SanteeVideo[]; loading: boolean; failed: boolean; retry: () => void }) {
   return (
     <section aria-labelledby="vids-h" className="flex flex-col gap-2 rounded-card border-2 border-card-border bg-surface p-[18px]">
@@ -407,11 +399,9 @@ function DrawDialog({ open, event, total, notInvited, onClose, onDone }: {
   const draw = async () => {
     setBusy(true);
     try {
-      // The draw email has no personal link, so anyone not yet invited gets theirs first.
       if (notInvited.length) {
         const r = await api<InviteResult>('host', 'POST', `/v1/events/${event.eventId}/invites`, { participantIds: notInvited.map((p) => p.participantId) });
         if (r.failed.length) {
-          // Don't draw until everyone has a link: the draw email has none.
           const missed = notInvited.filter((p) => r.failed.includes(p.participantId)).map((p) => firstName(p.name));
           toast.show({ title: `Couldn't send ${missed.join(', ')} their link.`, detail: 'Names weren’t drawn. Try again.' });
           return;
@@ -474,7 +464,6 @@ function AddDialog({ open, eventId, onClose, onDone }: {
     setBusy(true);
     try {
       const r = await api<{ participant: Participant }>('host', 'POST', `/v1/events/${eventId}/participants`, { name: name.trim(), email: email.trim() });
-      // Adding someone doesn't email them; send their invite now.
       let invited = true;
       try {
         await api('host', 'POST', `/v1/events/${eventId}/invites`, { participantIds: [r.participant.participantId] });

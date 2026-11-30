@@ -5,11 +5,6 @@ import { Notice } from '../components/Feedback';
 import { cn } from '../lib/cn';
 import { duration } from '../lib/format';
 
-/**
- * Every pair with its video, after the unlock (AllVideos.dc.html, Additions G).
- * Guests' own pairs are highlighted from the API's mine / forMe flags (never by
- * name, since two guests can share one). Play opens the video in place.
- */
 export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | 'grid' }) {
   const [playing, setPlaying] = useState<number | null>(null);
   return (

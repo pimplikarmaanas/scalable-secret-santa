@@ -13,10 +13,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/jobs"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/store"
-	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/worker"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/clients"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/worker"
 )
 
 func main() {
@@ -26,20 +24,19 @@ func main() {
 		log.Error("load aws config", "error", err)
 		os.Exit(1)
 	}
-	// SEND_GAP_MS spaces out this instance's emails. With 2 instances at most,
-	// 2000 ms keeps us at 1 email/s, the SES sandbox limit.
+	// 2 worker copies x 2000 ms stays under the SES sandbox's 1 email/s.
 	gap, err := strconv.Atoi(os.Getenv("SEND_GAP_MS"))
 	if err != nil {
 		gap = 2000
 	}
 	w := &worker.Worker{
-		Store: store.New(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
-		Sender: email.SES{
+		Store: clients.NewDynamoDB(dynamodb.NewFromConfig(cfg), mustEnv(log, "TABLE_NAME")),
+		Sender: clients.SES{
 			Client:           sesv2.NewFromConfig(cfg),
 			From:             mustEnv(log, "FROM_ADDRESS"),
 			ConfigurationSet: mustEnv(log, "SES_CONFIGURATION_SET"),
 		},
-		Queue:   jobs.Queue{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
+		Queue:   clients.SQS{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
 		SiteURL: mustEnv(log, "SITE_URL"),
 		Log:     log,
 		MinGap:  time.Duration(gap) * time.Millisecond,

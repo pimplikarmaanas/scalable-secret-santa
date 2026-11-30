@@ -20,10 +20,6 @@ import { useAsync } from '../lib/useAsync';
 import { canRecord, Recorder } from '../video/Recorder';
 import { checkFile, megabytes, postToS3 } from '../video/upload';
 
-// Video.dc.html (+ VideoReceive, VideoStates) and States.dc.html's upload
-// states. "For <santee>": make or replace this guest's video. "From my
-// Santa": the one made for them, only after the host unlocks the videos.
-
 type Tab = 'send' | 'receive';
 const POLL_MS = 4000;
 const POLL_FOR_MS = 10 * 60 * 1000;
@@ -70,9 +66,6 @@ function NotYet() {
   );
 }
 
-// --- sending ---
-
-/** What this guest is doing right now; the server's video fills in the rest. */
 type Local =
   | { mode: 'idle' }
   | { mode: 'recording' }
@@ -87,9 +80,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   const [local, setLocal] = useState<Local>({ mode: 'idle' });
   const [problem, setProblem] = useState('');
   const [lastName, setLastName] = useState<string | null>(null);
-  // Showing Record / Upload over an existing or failed video ("Replace video").
   const [replacing, setReplacing] = useState(false);
-  // "Delete video": the confirmation, the call, and the notice after it.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -109,7 +100,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  // While an upload is arriving or converting, check every few seconds (for up to 10 minutes).
   const busyOnServer = mine?.status === 'uploading' || mine?.status === 'processing';
   useEffect(() => {
     if (!busyOnServer || local.mode !== 'idle') return;
@@ -119,7 +109,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     return () => window.clearTimeout(t);
   }, [busyOnServer, local.mode, mine, load]);
 
-  // Free the preview's memory when it's replaced.
   const previewUrl = local.mode === 'preview' || local.mode === 'stopped' ? local.url : null;
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   useEffect(() => () => cancelUpload.current?.(), []);
@@ -148,7 +137,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
       await job.done;
       cancelUpload.current = null;
       pollUntil.current = Date.now() + POLL_FOR_MS;
-      // The converter picks it up from here; show "converting" straight away.
       setMine((m) => ({ ...(m ?? { updatedAt: new Date().toISOString() }), status: 'processing', error: undefined }));
       setLocal({ mode: 'idle' });
       setReplacing(false);
@@ -156,15 +144,12 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     } catch (err) {
       cancelUpload.current = null;
       if (err instanceof DOMException && err.name === 'AbortError') {
-        // Tell the server to forget it; otherwise it waits 2 hours for the file
-        // and emails "your upload didn't finish".
         try {
           await api('guest', 'DELETE', '/v1/me/video/upload');
           setLocal({ mode: 'preview', file, type, seconds, url });
           void load();
         } catch (cancelErr) {
           if (cancelErr instanceof ApiError && cancelErr.code === 'CONFLICT') {
-            // Too late: the file arrived and is converting.
             setLocal({ mode: 'idle' });
             setReplacing(false);
             void load();
@@ -186,7 +171,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     try {
       await api('guest', 'DELETE', '/v1/me/video');
     } catch (err) {
-      // NOT_FOUND: it's already gone, which is what they wanted.
       if (!(err instanceof ApiError && err.code === 'NOT_FOUND')) {
         toast.show(err);
         return;
@@ -200,7 +184,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     setLastName(null);
     setDeleted(true);
   };
-  // Not after the unlock: by then everyone may have seen or downloaded it.
   const deleteButton = !event.videosUnlockedAt && (
     <Button variant="text" size="sm" icon="trash" className="self-center" onClick={() => setConfirmDelete(true)}>Delete video</Button>
   );
@@ -257,7 +240,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
       ? <LoadFailed error={loadError} retry={() => { setLoadError(undefined); void load(); }} />
       : <Loading label="Checking your video…" />;
   } else if (busyOnServer) {
-    // Right after an upload from this page the converter may not have picked it up yet; that's still "getting it ready".
     const waiting = mine?.status === 'uploading' && !lastName;
     body = (
       <div className="flex flex-col items-center gap-3 rounded-card border-2 border-card-border bg-surface px-[18px] py-5 text-center" role="status">
@@ -310,7 +292,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
       </>
     );
   }
-  // Nothing yet, or "Replace video": the two ways to make one.
   const choosing = local.mode === 'idle' && mine !== undefined && (mine === null || replacing);
 
   return (
@@ -381,7 +362,6 @@ function ChoiceButton({ icon, tint, title, sub, onClick, disabled }: {
   );
 }
 
-/** A video in the design's frame, with the browser's own controls. */
 function Player({ src, label }: { src: string; label: string }) {
   return (
     <div role="group" aria-label={label}
@@ -390,8 +370,6 @@ function Player({ src, label }: { src: string; label: string }) {
     </div>
   );
 }
-
-// --- receiving ---
 
 function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
   const unlocked = !!event.videosUnlockedAt;

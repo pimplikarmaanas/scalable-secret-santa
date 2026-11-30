@@ -36,9 +36,6 @@ export interface TranscodeFunctionOptions extends GoFunctionOptions {
   readonly ffmpegLayer: lambda.ILayerVersion;
 }
 
-// A 2-minute 4K phone video takes a few minutes to convert. This account caps
-// Lambda memory at 3008 MB (about 1.75 vCPUs), so the timeout is Lambda's
-// 15-minute maximum to leave room. /tmp holds the original (up to 1 GB) and the MP4.
 export function createTranscodeFunction(scope: Construct, options: TranscodeFunctionOptions): lambda.Function {
   return goFunction(scope, 'TranscodeFunction', {
     ...options,
@@ -87,8 +84,6 @@ function goLambdaCode(moduleDir: string, mainPackage: string): lambda.Code {
 
   return lambda.Code.fromAsset(moduleDir, {
     exclude: ['**/*_test.go', 'scripts'],
-    // Both functions build from the same folder. The asset hash includes the
-    // bundling command (which names mainPackage), so each still gets its own zip.
     bundling: {
       image: cdk.DockerImage.fromRegistry('public.ecr.aws/docker/library/golang:1.27'),
       environment: { ...goEnv, GOCACHE: '/tmp/go-cache', GOPATH: '/tmp/go' },

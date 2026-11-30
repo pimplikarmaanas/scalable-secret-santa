@@ -15,9 +15,6 @@ import { useAsync } from '../lib/useAsync';
 import type { SavedState } from './Dashboard';
 import { BackLink, DeleteEvent } from '../events/DeleteEvent';
 
-// Additions C: the event details, before or after the draw. People are
-// managed on the dashboard. Save sends the whole form as one PATCH, so each
-// guest gets at most one "details changed" email.
 export default function EditEvent() {
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
@@ -77,7 +74,6 @@ export default function EditEvent() {
       setSaving(false);
       if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') setFormError(errorText(err).title);
       else if (err instanceof ApiError && err.code === 'INTERNAL') {
-        // The API saves the edit even when the emails can't be queued.
         toast.show({ title: "Saved, but the emails didn't send.", detail: 'Press Save again to resend them.' });
       } else toast.show(err);
     }

@@ -17,14 +17,11 @@ export function Label({ htmlFor, optional, children }: { htmlFor?: string; optio
 interface FieldProps {
   label: ReactNode;
   optional?: boolean;
-  /** Muted line under the input. */
   help?: ReactNode;
-  /** Red line under the input; also marks it invalid for screen readers. */
   error?: string;
   className?: string;
 }
 
-/** Wires a label, help and error to one input by id. */
 function useFieldIds(id?: string) {
   const auto = useId();
   const inputId = id ?? auto;

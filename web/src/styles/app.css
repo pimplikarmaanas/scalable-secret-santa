@@ -1,13 +1,5 @@
 @import "tailwindcss";
 
-/*
- * Flockmas design tokens (flockmas-design/HANDOFF.md) as Tailwind's theme.
- * Colors are CSS variables that flip with <html data-theme="dark">, so one
- * class (bg-surface, text-ink…) is right in both themes. data-theme is set
- * before first paint by the script in index.html, from the visitor's choice
- * (System / Light / Dark, see src/lib/theme.ts). Tailwind's own palette is
- * switched off so nothing off-brand slips in.
- */
 :root {
   --fm-paper: #FBF5EA;
   --fm-surface: #FFFDF8;
@@ -75,7 +67,6 @@
   --color-skeleton: var(--fm-skeleton);
   --color-night: var(--fm-night);
   --color-night-border: var(--fm-night-border);
-  /* Text on the night-sky cards, same in both themes. */
   --color-night-ink: #F5EADB;
   --color-night-muted: #DCE2EE;
   --color-night-gold: #F8E8C6;
@@ -84,13 +75,11 @@
   --font-body: Nunito, system-ui, sans-serif;
   --font-hand: Caveat, cursive;
 
-  /* Hand-drawn radii */
   --radius-btn: 255px 18px 225px 18px / 18px 225px 18px 255px;
   --radius-btn2: 18px 255px 18px 225px / 225px 18px 255px 18px;
   --radius-card: 22px 8px 24px 10px / 10px 24px 8px 22px;
   --radius-input: 14px 6px 16px 8px;
 
-  /* Offset "ink" shadows */
   --shadow-btn: 3px 3px 0 var(--fm-ink);
   --shadow-card: 4px 4px 0 var(--fm-shadow);
   --shadow-dialog: 6px 6px 0 var(--fm-ink);
@@ -128,14 +117,11 @@
   a:hover { opacity: .85; }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   button:disabled { opacity: .4; cursor: default; }
-  /* A clear focus ring for keyboard users (not on mouse clicks), in the theme's red. */
   :focus-visible { outline: 3px solid var(--fm-primary-text); outline-offset: 2px; }
   input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
-  /* The native <dialog> backdrop, matching the design's overlay. */
   dialog::backdrop { background: rgba(18, 12, 10, .6); }
 }
 
-/* Paper texture: light theme only. */
 @utility paper {
   background-color: var(--fm-paper);
   :root:not([data-theme="dark"]) & {
@@ -150,7 +136,6 @@
   }
 }
 
-/* The gift box lid on the guest home (Reveal.dc.html). */
 .fm-lid {
   transform-box: fill-box;
   transform-origin: center;
@@ -158,22 +143,18 @@
 }
 .fm-lid.open { transform: translate(34px, -96px) rotate(26deg); opacity: 0; }
 
-/* Doodles: muted ink, about half opacity, never in the way. They float and
-   sway gently (each on its own rhythm, set inline). */
 .fm-doodle { position: absolute; opacity: .55; pointer-events: none; animation: fm-float ease-in-out infinite; }
 @keyframes fm-float {
   0%, 100% { transform: translateY(0) rotate(calc(var(--fm-rot, 0deg) - 12deg)) scale(.94); }
   50% { transform: translateY(-4px) rotate(calc(var(--fm-rot, 0deg) + 12deg)) scale(1.06); }
 }
 
-/* The party's night sky (src/components/NightSky.tsx). */
 .fm-snow { animation: fm-fall linear infinite; will-change: transform; }
 @keyframes fm-fall {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(var(--fm-drift, 0px), 105vh, 0); }
 }
 .fm-twinkle { animation: fm-twinkle ease-in-out infinite; }
-/* The bigger star shapes: brighten, grow and turn a little, with a soft glow. */
 .fm-sparkle {
   animation: fm-sparkle ease-in-out infinite;
   filter: drop-shadow(0 0 4px rgba(248, 232, 198, .85));
@@ -190,7 +171,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-wiggle, .animate-pop, .animate-shimmer, .animate-spin { animation: none; }
-  /* A still sky: flakes and stars stay put, softly lit. */
   .fm-snow { animation: none; transform: translateY(calc(var(--fm-still, 40) * 1vh)); }
   .fm-twinkle { animation: none; opacity: .5; }
   .fm-sparkle { animation: none; opacity: .75; }

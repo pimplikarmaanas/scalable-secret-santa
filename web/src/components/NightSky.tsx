@@ -1,9 +1,5 @@
 import { useMemo } from 'react';
 
-// Light snow falling and stars twinkling, for the night-sky screens (the
-// party reveal). Pure CSS; still for anyone who prefers reduced motion.
-// Positions come from a fixed seed, so they don't jump on re-render.
-
 function seeded(seed: number) {
   let s = seed;
   return () => {
@@ -20,10 +16,10 @@ export function NightSky({ flakes = 46, stars = 22, sparkles = 14 }: { flakes?: 
         left: r() * 100,
         size: 2 + r() * 4,
         duration: 9 + r() * 12,
-        delay: -r() * 20, // start mid-fall, so the sky isn't empty at first
+        delay: -r() * 20,
         drift: (r() - 0.5) * 60,
         opacity: 0.35 + r() * 0.5,
-        still: 5 + r() * 90, // where it rests with reduced motion
+        still: 5 + r() * 90,
       })),
       twinkles: Array.from({ length: stars }, () => ({
         left: r() * 100,
@@ -32,7 +28,6 @@ export function NightSky({ flakes = 46, stars = 22, sparkles = 14 }: { flakes?: 
         duration: 2.5 + r() * 3.5,
         delay: -r() * 6,
       })),
-      // Four-pointed stars, gathered across the top of the sky.
       bright: Array.from({ length: sparkles }, (_, i) => ({
         left: (i + 0.15 + r() * 0.7) * (100 / sparkles),
         top: 2 + r() * 34,

@@ -11,15 +11,8 @@ import { NightSky } from '../components/NightSky';
 import { errorText, useToast } from '../components/Toast';
 import { duration, firstName, people } from '../lib/format';
 
-// Party.dc.html (+ PartyStart, PartyUnlock): the host reveals the pairs one at
-// a time, each with its video, then unlocks the videos for everyone. The API
-// hands out one pair per call, so nobody (the host included) can look ahead;
-// going back only shows pairs already revealed. Always on the night sky.
-
 interface Reveal { revealed: number; total: number; pairs: Pair[]; videosUnlockedAt?: string }
 
-// The pair on screen, kept for this tab so a refresh comes back to it (the
-// server only knows how many have been revealed, not which one is showing).
 const shownKey = (eventId: string) => `flockmas.party.${eventId}`;
 
 export default function Party() {
@@ -30,7 +23,6 @@ export default function Party() {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [total, setTotal] = useState(0);
   const [unlockedAt, setUnlockedAt] = useState<string>();
-  /** The pair on screen: -1 before the start, total once they're all shown. */
   const [idx, setIdx] = useState(-1);
   const [loadError, setLoadError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -46,8 +38,6 @@ export default function Party() {
       setPairs(rv.pairs);
       setTotal(rv.total);
       setUnlockedAt(rv.videosUnlockedAt);
-      // Pick up where the party left off: the pair that was on screen if this
-      // tab remembers it, else the last one revealed (or the end).
       const fallback = rv.revealed === 0 ? -1 : rv.revealed >= rv.total ? rv.total : rv.revealed - 1;
       const saved = Number(sessionStorage.getItem(shownKey(eventId)));
       const valid = sessionStorage.getItem(shownKey(eventId)) !== null && Number.isInteger(saved)
@@ -73,7 +63,7 @@ export default function Party() {
       setIdx(r.revealed - 1);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'REVEAL_DONE') setIdx(total);
-      else if (e instanceof ApiError && e.code === 'CONFLICT') await load(); // another click (or screen) got there first
+      else if (e instanceof ApiError && e.code === 'CONFLICT') await load();
       else toast.show(e);
     } finally {
       setBusy(false);
@@ -85,7 +75,6 @@ export default function Party() {
     if (event) sessionStorage.setItem(shownKey(eventId), String(idx));
   }, [event, eventId, idx]);
 
-  // Arrow keys, for presenting on a big screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (unlockOpen || unlockedAt || e.target instanceof HTMLInputElement || e.target instanceof HTMLVideoElement) return;
@@ -202,7 +191,6 @@ export default function Party() {
     );
   }
 
-  // Where the room is: the pair on screen, not how many the server has handed out.
   const position = idx < 0 ? 0 : idx >= total ? total : idx + 1;
   const showProgress = !!event && !unlockedAt && loadError === undefined;
   const progressLabel = idx < 0 ? `${total} pairs` : idx >= total ? `All ${total} revealed` : `Pair ${position} of ${total}`;
@@ -244,7 +232,6 @@ function Center({ children }: { children: ReactNode }) {
   return <div className="flex flex-col items-center gap-4 text-center">{children}</div>;
 }
 
-/** The cream secondary button on the night sky (same in both themes). */
 const cream = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-btn2 border-2 border-[#2A1E16] bg-[#FFFDF8] px-6 font-head text-[18px] font-semibold text-[#2A1E16] no-underline';
 
 function CreamButton({ onClick, disabled, icon, children }: { onClick: () => void; disabled?: boolean; icon?: 'arrowLeft'; children: ReactNode }) {
@@ -265,7 +252,6 @@ function UnlockDialog({ open, event, onClose, onUnlocked }: { open: boolean; eve
       onUnlocked(r.videosUnlockedAt);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'INTERNAL') {
-        // The videos are unlocked even when the emails couldn't be queued; pressing again resends them.
         toast.show({ title: "Unlocked, but the emails didn't send.", detail: 'Press Unlock again to resend them.' });
       } else toast.show(e);
     } finally {
