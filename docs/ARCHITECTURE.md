@@ -44,7 +44,7 @@ The diagram image still shows ECS. It was drawn before Decision 1 was settled in
 | **S3 (blob)** | Stores uploaded videos |
 | **DynamoDB** | Event status; Santa → Santee assignments; hashed participant tokens. Key layout: [DATA_MODEL.md](DATA_MODEL.md) |
 | **Amazon API** | Wishlist integration (see Decision 2) |
-| **SES** | Sign-in links, invites, draw and redraw emails, new-message alerts. Sent only by the worker. |
+| **SES** | Sign-in links, invites, draw emails, new-message alerts. Sent only by the worker. |
 
 ## Design Notes / Goals
 1. **Easy signups:** Only the host signs in, with Google or an emailed link (Decision 7). Other participants get unique tokens or signed URLs instead of signing up.
@@ -98,7 +98,7 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 ### 5. Santa → Santee assignment ✅ Primary built (`backend/internal/draw`)
 - **Primary:** Shuffle participants randomly, then assign each person to the next one in the list (last → first), forming a single cycle. Guarantees nobody draws themselves, with no retry loop. With 3+ people, no two people draw each other either.
   - The shuffle uses a ChaCha8 generator seeded from `crypto/rand`, so draws can't be guessed.
-  - **Redraw** keeps the cycle and changes as few pairs as possible, so most message threads and videos survive. A removed person's santa takes over their santee (1 pair changes). A new person goes between a random santa and that santa's santee (1 existing pair changes). Fewer than 3 people left → `VALIDATION_ERROR`.
+  - **No redraw.** Once names are drawn nobody can be added or removed (`409 EVENT_LOCKED`), so the pairs, their notes and videos, and the party's reveal order never change. (A redraw feature existed and was removed on 2026-11-25.)
 - **Alt A (with exclusions, e.g. couples or last year's pairs):** Shuffle + validate, retrying up to N times; or model as a constraint/matching problem if exclusions are heavy.
 - Store assignments in DynamoDB; make assignment a one-time, host-triggered action that locks the event.
 
@@ -124,7 +124,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
 - **Job shape:** `{"v":1,"id":…,"type":"email.invite",…}` (`backend/internal/jobs`).
   - Jobs carry IDs, not names or addresses, so a retry uses current data.
   - Sign-in and invite links are the exception. Only their hash is stored, so the job carries the link, as the email body does. The queues are encrypted (SQS-managed).
-- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.redraw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, `email.event_updated`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).
+- **Types:** `email.signin`, `email.invite`, `email.draw`, `email.message_alert`, `email.video_failed`, `email.videos_unlocked`, `email.event_updated`, plus `video.upload_check` (no email; it can re-queue itself with an SQS delay of up to 15 min, so the worker may send to its own queue).
 - **Retries:** the worker reports only failed jobs (`ReportBatchItemFailures`), so if Bob's email fails, only Bob's job comes back. After `maxReceiveCount: 3` receives, the job moves to the dead-letter queue and stays 14 days. A CloudWatch alarm fires as soon as the DLQ isn't empty; deploy with `-c alarmEmail=…` to get it by email.
 - **Resending from the DLQ:** `aws sqs start-message-move-task --source-arn <DLQ arn>` moves the jobs back to the main queue.
 - **Duplicates:** SQS can deliver a message twice. The worker records `JOB#<id>` after sending and skips jobs it has already sent.
@@ -132,7 +132,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
 - **SES rate:** the sandbox allows 1 email/s and 200/day. At most 2 worker copies run at once (the lowest SQS allows), 5 jobs each, 2 s apart. After production access, lower `SEND_GAP_MS` in `infra/lib/backend-stack.ts`.
 - **Timeouts:** the worker times out after 60 s and the queue's visibility timeout is 360 s (6x, per AWS guidance).
 - **Video uploads** use their own queue (`VideoUploads`) and the transcode Lambda, not this worker: they need minutes, 3 GB and `/tmp`. Its dead-letter alarm shares the same alarm topic.
-- **Not yet:** cleaning up old pairs' videos after a redraw, and throttling new-message alerts.
+- **Not yet:** throttling new-message alerts.
 
 ## Task Breakdown
 1. **UI**
@@ -141,7 +141,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - API layer setup and connection (see Decision 1)
 2. **Backend**
    1. **Static asset hosting** (owner: James). ✅ **Done.** Live at https://flockmas.xyz (CloudFront `d1zncbps00mmi4.cloudfront.net`, stack `SecretSantaStaticSite` in us-east-2).
-      - ✅ Generate and upload HTML to S3 (`BucketDeployment` uploads `web/` on each deploy)
+      - ✅ Generate and upload HTML to S3 (`BucketDeployment` uploads the Vite build in `web/dist/` on each deploy)
       - ✅ Private bucket + CloudFront (OAC, HTTPS redirect, fallback to `index.html` for unknown paths). The static bucket needs no CORS. CORS matters for the API and the video upload bucket.
       - ✅ Custom domain `flockmas.xyz` + `www`: ACM certificate issued in us-east-1 and attached in CDK. DNS stays at Namecheap instead of Route 53.
       - ✅ Namecheap DNS: `ALIAS @` and `CNAME www` → `d1zncbps00mmi4.cloudfront.net`. Leave the ACM validation CNAMEs in place for renewals.
@@ -150,15 +150,14 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - ✅ Presigned POST upload endpoint (Decision 3)
       - ✅ CloudFront signed-URL playback endpoints for santa, host and santee (Decision 4)
       - ✅ Upload-done event → SQS → transcode Lambda converts and marks the video ready (Decision 3)
-      - ✅ Test page `web/video.html?token=inv_…`: upload with progress, status, preview, received video after the unlock
-      - Clean up old pairs' videos after a redraw (they're hidden already; S3 expires them after 60 days)
+      - ✅ Video page in the site (`/me/video`): record or upload with progress, converting/failed/ready, cancel, and the received video after the unlock (replaced the old `video.html` test page)
       - ✅ Party API: reveal pairs one by one with their videos, host-only unlock (emails everyone), all pairs with download links after the unlock
-      - Host party page and guest "all videos" page (frontend, once the main UI is ready)
+      - ✅ Host party page and guest "all videos" page
       - Frontend: tell people videos are kept for 60 days after upload (the bucket's expiry rule), e.g. next to the upload and download buttons, so guests download the ones they want to keep
    3. **Main logic** (split between both, depending on what's in progress and what's left). Endpoints: [API.md](API.md)
       - ✅ Host sign-in: Google or email link (Decision 7)
       - ✅ Event creation and details: location, date, budget, notes
-      - ✅ Participants: add and remove, before or after the draw (after = redraw)
+      - ✅ Participants: add and remove before the draw; fixed after it
       - ✅ Santee assignment (Decision 5)
       - ✅ Invite tokens for participants (Decision 6)
       - ✅ Messages between santa and santee

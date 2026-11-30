@@ -68,6 +68,7 @@ func googleHost(email string) models.Host {
 var google = fakeGoogle{
 	"google.host.token":  googleHost("host@example.com"),
 	"google.other.token": googleHost("other@example.com"),
+	"google.named.token": {ID: auth.HostID("named@example.com"), Email: "named@example.com", Name: "Google Name", Provider: models.ProviderGoogle},
 }
 
 func newServer(st *store.Store) (*Server, *fakeQueue) {
@@ -185,7 +186,7 @@ const hostToken = "google.host.token"
 
 func newEvent(t *testing.T, s *Server) string {
 	t.Helper()
-	r := expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Office Party", "date": "2026-12-18", "budget": "$25"}), 201)
+	r := expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Office Party", "date": "2099-12-18", "budget": "$25"}), 201)
 	return field(t, r, "event", "eventId")
 }
 
@@ -445,6 +446,56 @@ func TestDrawInvitesAndMessages(t *testing.T) {
 	}
 	expect(t, do(t, s, "GET", "/v1/me/messages?with=host", alice, nil), 400)
 
+	// One email per batch of unread notes: the santee read the thread above,
+	// so the next note emails them, and the ones after don't until they look again.
+	ctx := context.Background()
+	sendToSantee := func(body string) []jobs.Job {
+		expect(t, do(t, s, "POST", "/v1/me/messages", alice, map[string]string{"with": "santee", "body": body}), 201)
+		return jobsOf(q.take(), jobs.MessageAlert)
+	}
+	first := sendToSantee("Size?")
+	if len(first) != 1 || first[0].Delay != 0 || first[0].NotBefore != "" {
+		t.Fatalf("first unread note: alerts %+v, want 1 sent straight away", first)
+	}
+	if n := len(sendToSantee("Colour?")); n != 0 {
+		t.Errorf("second unread note: %d alerts, want 0", n)
+	}
+	// The santee sees the unread dot for notes from their santa only, and Alice
+	// none: the santee's reply was read when she opened that thread above.
+	unreadOf := func(r result) map[string]any { return r.body["unread"].(map[string]any) }
+	if u := unreadOf(expect(t, do(t, s, "GET", "/v1/me/unread", santee, nil), 200)); u["santa"] != true || u["santee"] != false {
+		t.Errorf("santee's unread = %v, want santa only", u)
+	}
+	if u := unreadOf(expect(t, do(t, s, "GET", "/v1/me/unread", alice, nil), 200)); u["santa"] != false || u["santee"] != false {
+		t.Errorf("alice's unread = %v, want none", u)
+	}
+	// Reading the other thread doesn't count as reading this one.
+	if u := unreadOf(expect(t, do(t, s, "GET", "/v1/me/messages?with=santee", santee, nil), 200)); u["santa"] != true {
+		t.Errorf("after reading the other thread, unread = %v, want santa still", u)
+	}
+	if n := len(sendToSantee("Shoes?")); n != 0 {
+		t.Errorf("after reading the other thread: %d alerts, want 0", n)
+	}
+
+	// The worker sends it (recording the time), the santee reads the thread,
+	// and Alice writes again within the cooldown: the alert waits for it to end.
+	sentAt := time.Now().Add(-10 * time.Minute)
+	if ok, err := st.MarkNoteAlertSent(ctx, eventID, santeeID, jobs.FromSanta, first[0].ID, sentAt); err != nil || !ok {
+		t.Fatalf("mark sent: %v %v", ok, err)
+	}
+	if u := unreadOf(expect(t, do(t, s, "GET", "/v1/me/messages?with=santa", santee, nil), 200)); u["santa"] != false {
+		t.Errorf("opening the thread should clear its dot in the same response: %v", u)
+	}
+	held := sendToSantee("Thanks!")
+	if len(held) != 1 || held[0].NotBefore != sentAt.Add(NoteAlertCooldown).UTC().Format(time.RFC3339) || held[0].Delay != jobs.MaxDelay {
+		t.Fatalf("note within the cooldown: alerts %+v, want one held until the cooldown ends", held)
+	}
+	// The santee reads it before then: the held alert is no longer theirs to send.
+	expect(t, do(t, s, "GET", "/v1/me/messages?with=santa", santee, nil), 200)
+	if ok, _ := st.MarkNoteAlertSent(ctx, eventID, santeeID, jobs.FromSanta, held[0].ID, time.Now()); ok {
+		t.Error("held alert still pending after the santee read the thread")
+	}
+
 	// Re-inviting replaces the link: the old one stops working.
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/invites", hostToken, map[string]any{"participantIds": []string{ids["Alice"]}}), 200)
 	newAlice := tokenFrom(t, q.take()[0].Link)
@@ -452,52 +503,33 @@ func TestDrawInvitesAndMessages(t *testing.T) {
 	expect(t, do(t, s, "GET", "/v1/me", newAlice, nil), 200)
 }
 
-func TestChangingPeopleAfterTheDrawRedraws(t *testing.T) {
+func TestThePeopleAreFixedOnceNamesAreDrawn(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)
 	eventID := newEvent(t, s)
 	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dave")
-	tokens := inviteAll(t, s, q, eventID)
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	q.take()
 	before := requireOneCircle(t, st, eventID, 4)
-
-	// Adding Erin changes one pair: one santa gets a redraw email, Erin gets a draw email.
-	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Erin", "email": "erin@example.com"}), 201)
-	erin := field(t, r, "participant", "participantId")
-	sent := q.take()
-	redraws, draws := jobsOf(sent, jobs.Redraw), jobsOf(sent, jobs.Draw)
-	after := requireOneCircle(t, st, eventID, 5)
-	if len(redraws) != 1 || len(draws) != 1 || draws[0].ParticipantID != erin {
-		t.Fatalf("after add: redraws %+v, draws %+v", redraws, draws)
-	}
-	if santa := redraws[0].ParticipantID; after[santa].SanteeID != erin || before[santa].SanteeID != after[erin].SanteeID {
-		t.Errorf("Erin wasn't put between %s and their old santee", santa)
-	}
-
-	// Removing Bob: Bob's santa takes over Bob's santee and gets a redraw email.
-	bobSanta := after[ids["Bob"]].SantaID
-	r = expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 200)
-	redraws = jobsOf(q.take(), jobs.Redraw)
-	final := requireOneCircle(t, st, eventID, 4)
-	if len(redraws) != 1 || redraws[0].ParticipantID != bobSanta || final[bobSanta].SanteeID != after[ids["Bob"]].SanteeID {
-		t.Fatalf("after remove: redraws %+v", redraws)
-	}
-	expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Bob"]], nil), 401)
-
-	ev, _ := st.GetEvent(context.Background(), eventID)
-	if ev.ParticipantCount != 4 || ev.Status != models.StatusAssigned {
-		t.Errorf("event = %+v", ev)
-	}
-
-	// Can't go below 3 people.
-	for _, name := range []string{"Alice"} {
-		expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids[name], hostToken, nil), 200)
-	}
 	q.take()
-	requireOneCircle(t, st, eventID, 3)
-	if r := do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Carol"], hostToken, nil); r.status != 400 {
-		t.Errorf("removing down to 2: status %d, want 400", r.status)
+
+	// Nobody can join or leave, and nothing is emailed.
+	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Erin", "email": "erin@example.com"}), 409)
+	if errCode(r) != "EVENT_LOCKED" {
+		t.Errorf("add after the draw = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+ids["Bob"], hostToken, nil), 409)
+	if errCode(r) != "EVENT_LOCKED" {
+		t.Errorf("remove after the draw = %s", r.raw)
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("queued %+v", js)
+	}
+	// The pairs are exactly as drawn.
+	after := requireOneCircle(t, st, eventID, 4)
+	for id, p := range before {
+		if after[id].SanteeID != p.SanteeID || after[id].SantaID != p.SantaID {
+			t.Errorf("%s changed: %+v → %+v", id, p, after[id])
+		}
 	}
 }
 
@@ -539,25 +571,6 @@ func TestDrawFailsIfSomeoneJoinedAfterItReadTheList(t *testing.T) {
 	}
 }
 
-func TestPersonAddedAfterTheDrawGetsAWorkingInvite(t *testing.T) {
-	st := testStore(t)
-	s, q := newServer(st)
-	eventID := newEvent(t, s)
-	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	q.take()
-
-	r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": "Dave", "email": "dave@example.com"}), 201)
-	dave := field(t, r, "participant", "participantId")
-	invites := jobsOf(q.take(), jobs.Invite)
-	if len(invites) != 1 || invites[0].ParticipantID != dave {
-		t.Fatalf("invites = %+v", invites)
-	}
-	if got := field(t, expect(t, do(t, s, "GET", "/v1/me", tokenFrom(t, invites[0].Link), nil), 200), "me", "name"); got != "Dave" {
-		t.Errorf("me = %q", got)
-	}
-}
-
 func TestFailedSignInEmailCanBeRequestedAgainRightAway(t *testing.T) {
 	s, q := newServer(testStore(t))
 	q.fail = errors.New("sqs: throttled")
@@ -581,6 +594,108 @@ func TestEmailSignInKeepsTheGoogleName(t *testing.T) {
 	h, err := st.GetHost(ctx, auth.HostID("host@example.com"))
 	if err != nil || h.Name != "Host Person" || h.Provider != models.ProviderEmail {
 		t.Errorf("host = %+v, %v", h, err)
+	}
+}
+
+func TestHostChoosesTheNameGuestsSee(t *testing.T) {
+	s, q := newServer(testStore(t))
+
+	// An email sign-in has no name, so the page asks for one.
+	expect(t, do(t, s, "POST", "/v1/auth/email/start", "", map[string]string{"email": "priya@example.com"}), 202)
+	r := expect(t, do(t, s, "POST", "/v1/auth/email/verify", "", map[string]string{"token": tokenFrom(t, q.take()[0].Link)}), 200)
+	session := field(t, r, "sessionToken")
+	if _, ok := r.body["host"].(map[string]any)["name"]; ok {
+		t.Errorf("new email host has a name: %s", r.raw)
+	}
+	for _, body := range []map[string]any{{"name": "  "}, {"name": strings.Repeat("x", 101)}} {
+		expect(t, do(t, s, "PATCH", "/v1/auth/me", session, body), 400)
+	}
+	r = expect(t, do(t, s, "PATCH", "/v1/auth/me", session, map[string]string{"name": " Priya Shah "}), 200)
+	if field(t, r, "host", "name") != "Priya Shah" || field(t, r, "host", "provider") != "email" {
+		t.Errorf("after setting the name = %s", r.raw)
+	}
+	// The session was made before the name; the name still shows.
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 200); field(t, r, "host", "name") != "Priya Shah" {
+		t.Errorf("auth/me = %s", r.raw)
+	}
+
+	// Google's name fills in at first, and a name the host picks then sticks.
+	const named = "google.named.token"
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", named, nil), 200); field(t, r, "host", "name") != "Google Name" {
+		t.Errorf("google auth/me = %s", r.raw)
+	}
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", named, map[string]string{"name": "Gee"}), 200)
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", named, nil), 200); field(t, r, "host", "name") != "Gee" {
+		t.Errorf("google name replaced the chosen one: %s", r.raw)
+	}
+}
+
+func TestGoogleSignInStartsASession(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	eventID := newEvent(t, s) // made with the Google token directly
+
+	expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "not-a-jwt"}), 401)
+	expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "a.b.c"}), 401) // Google rejects it
+
+	r := expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "google.named.token"}), 200)
+	session := field(t, r, "sessionToken")
+	if !strings.HasPrefix(session, auth.SessionPrefix) || field(t, r, "host", "name") != "Google Name" || field(t, r, "host", "provider") != "google" {
+		t.Fatalf("google sign-in = %s", r.raw)
+	}
+	// The session works like the Google token did, for the same host.
+	if r = expect(t, do(t, s, "GET", "/v1/auth/me", session, nil), 200); field(t, r, "host", "email") != "named@example.com" {
+		t.Errorf("auth/me = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": hostToken}), 200)
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, field(t, r, "sessionToken"), nil), 200)
+
+	// A name chosen later still shows on the next Google sign-in.
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", session, map[string]string{"name": "Gee"}), 200)
+	r = expect(t, do(t, s, "POST", "/v1/auth/google", "", map[string]string{"idToken": "google.named.token"}), 200)
+	if field(t, r, "host", "name") != "Gee" {
+		t.Errorf("second google sign-in = %s", r.raw)
+	}
+}
+
+func TestRenamingTheHostRenamesTheirOwnEntries(t *testing.T) {
+	st := testStore(t)
+	s, _ := newServer(st)
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Shah"}), 200)
+	first, second := newEvent(t, s), newEvent(t, s)
+	add := func(eventID, name, email string) string {
+		r := expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/participants", hostToken, map[string]string{"name": name, "email": email}), 201)
+		return field(t, r, "participant", "participantId")
+	}
+	me1 := add(first, "Priya Shah", "host@example.com")
+	bob := add(first, "Bob", "bob@example.com")
+	me2 := add(second, "Mom", "host@example.com") // a name chosen for this event
+
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Patel"}), 200)
+	for _, c := range []struct{ event, id, want string }{
+		{first, me1, "Priya Patel"}, {first, bob, "Bob"}, {second, me2, "Mom"},
+	} {
+		p, err := st.GetParticipant(context.Background(), c.event, c.id)
+		if err != nil || p.Name != c.want {
+			t.Errorf("%s = %q (%v), want %q", c.id, p.Name, err, c.want)
+		}
+	}
+}
+
+func TestGuestsSeeTheHostsName(t *testing.T) {
+	s, q := newServer(testStore(t))
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+
+	// No name set yet: the guest page shows none.
+	r := expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Alice"]], nil), 200)
+	if h, ok := r.body["host"].(map[string]any); !ok || len(h) != 0 {
+		t.Errorf("host before a name = %s", r.raw)
+	}
+	expect(t, do(t, s, "PATCH", "/v1/auth/me", hostToken, map[string]string{"name": "Priya Shah"}), 200)
+	r = expect(t, do(t, s, "GET", "/v1/me", tokens[ids["Alice"]], nil), 200)
+	if field(t, r, "host", "name") != "Priya Shah" || strings.Contains(r.raw, "host@example.com") {
+		t.Errorf("guest sees host = %s", r.raw)
 	}
 }
 
@@ -609,6 +724,25 @@ func TestInvitingSomeoneJustRemovedIsNotFound(t *testing.T) {
 	}
 }
 
+func TestEventDateNotInPast(t *testing.T) {
+	s, _ := newServer(testStore(t))
+	now := time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC) // 23:00 on the 24th in UTC-12
+	s.Now = func() time.Time { return now }
+
+	expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Past", "date": "2026-11-23"}), 400)
+	// Today, and yesterday's date while it's still yesterday somewhere (UTC-12), are fine.
+	expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Today", "date": "2026-11-25"}), 201)
+	r := expect(t, do(t, s, "POST", "/v1/events", hostToken, map[string]any{"name": "Party", "date": "2026-11-24"}), 201)
+	path := "/v1/events/" + field(t, r, "event", "eventId")
+
+	// Weeks later the party's date has passed: it can stay while other
+	// details change, but can't move to another past date.
+	now = now.AddDate(0, 1, 0)
+	expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"date": "2026-11-24", "notes": "Thanks, all!"}), 200)
+	expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"date": "2026-12-01"}), 400)
+	expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"date": "2026-12-26"}), 200)
+}
+
 func TestUpdateEvent(t *testing.T) {
 	s, _ := newServer(testStore(t))
 	eventID := newEvent(t, s)
@@ -619,7 +753,7 @@ func TestUpdateEvent(t *testing.T) {
 		"callUrl": "https://meet.example.com/abc", "budget": "",
 	}), 200)
 	ev := r.body["event"].(map[string]any)
-	if ev["name"] != "Office Party" || ev["date"] != "2026-12-18" {
+	if ev["name"] != "Office Party" || ev["date"] != "2099-12-18" {
 		t.Errorf("fields left out changed: %s", r.raw)
 	}
 	if ev["time"] != "18:30" || ev["timeZone"] != "America/New_York" || ev["virtual"] != true || ev["callUrl"] != "https://meet.example.com/abc" {
@@ -673,12 +807,12 @@ func TestUpdateEventAfterTheDrawKeepsPairs(t *testing.T) {
 func TestEventDetailsValidate(t *testing.T) {
 	s, _ := newServer(testStore(t))
 	for _, body := range []map[string]any{
-		{"name": "Party", "date": "2026-12-18", "time": "6:30pm", "timeZone": "UTC"},
-		{"name": "Party", "date": "2026-12-18", "time": "18:30"},
+		{"name": "Party", "date": "2099-12-18", "time": "6:30pm", "timeZone": "UTC"},
+		{"name": "Party", "date": "2099-12-18", "time": "18:30"},
 		{"name": "Party", "time": "18:30", "timeZone": "UTC"},
-		{"name": "Party", "date": "2026-12-18", "timeZone": "UTC"},
-		{"name": "Party", "date": "2026-12-18", "time": "18:30", "timeZone": "Mars/Base"},
-		{"name": "Party", "date": "2026-12-18", "time": "18:30", "timeZone": "Local"},
+		{"name": "Party", "date": "2099-12-18", "timeZone": "UTC"},
+		{"name": "Party", "date": "2099-12-18", "time": "18:30", "timeZone": "Mars/Base"},
+		{"name": "Party", "date": "2099-12-18", "time": "18:30", "timeZone": "Local"},
 		{"name": "Party", "callUrl": "javascript:alert(1)"},
 		{"name": "Party", "callUrl": "meet.example.com/abc"},
 	} {
@@ -718,7 +852,7 @@ func TestChangingDetailsEmailsInvitedGuests(t *testing.T) {
 	}
 
 	for _, body := range []map[string]any{
-		{"date": "2026-12-19"},
+		{"date": "2099-12-19"},
 		{"time": "18:30", "timeZone": "America/New_York"},
 		{"location": "Room 4"},
 		{"virtual": true},

@@ -60,7 +60,10 @@ export function createHttpApi(scope: Construct, options: HttpApiOptions): HttpAp
 
   const stage = api.addStage('DefaultStage', {
     autoDeploy: true,
-    throttle: { rateLimit: 20, burstLimit: 50 },
+    // A cap on runaway traffic (and the bill), shared by every user. An open
+    // guest page makes about one request every 4-30s, so 200/s covers a few
+    // thousand guests at once; the site retries a 429 with a short backoff.
+    throttle: { rateLimit: 200, burstLimit: 400 },
     ...(domainName && { domainMapping: { domainName } }),
   });
 

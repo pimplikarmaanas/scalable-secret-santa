@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 )
@@ -144,5 +146,43 @@ func TestParsePrivateKeyAcceptsPKCS1(t *testing.T) {
 	}
 	if _, err := ParsePrivateKey([]byte("nope")); err == nil {
 		t.Error("accepted non-PEM")
+	}
+}
+
+type fakeS3 struct {
+	batches [][]string
+	failKey string
+}
+
+func (f *fakeS3) DeleteObjects(_ context.Context, in *s3.DeleteObjectsInput, _ ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error) {
+	var keys []string
+	out := &s3.DeleteObjectsOutput{}
+	for _, o := range in.Delete.Objects {
+		keys = append(keys, aws.ToString(o.Key))
+		if aws.ToString(o.Key) == f.failKey {
+			out.Errors = append(out.Errors, s3types.Error{Key: o.Key, Code: aws.String("AccessDenied")})
+		}
+	}
+	f.batches = append(f.batches, keys)
+	return out, nil
+}
+
+func TestDeleteObjectsBatchesAndReportsFailures(t *testing.T) {
+	keys := make([]string, 2500)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("videos/evt_1/vid_%d.mp4", i)
+	}
+	f := &fakeS3{}
+	svc := &Service{S3: f, Bucket: "b"}
+	if err := svc.DeleteObjects(context.Background(), keys); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.batches) != 3 || len(f.batches[0]) != 1000 || len(f.batches[2]) != 500 {
+		t.Errorf("batches of %d, %d, %d; want 1000, 1000, 500", len(f.batches[0]), len(f.batches[1]), len(f.batches[2]))
+	}
+	f = &fakeS3{failKey: keys[3]}
+	svc.S3 = f
+	if err := svc.DeleteObjects(context.Background(), keys[:10]); err == nil || !strings.Contains(err.Error(), "AccessDenied") {
+		t.Errorf("err = %v, want the S3 error", err)
 	}
 }

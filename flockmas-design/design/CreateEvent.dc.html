@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create event</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-stats>*,.fm-row>*{flex:1 1 170px}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+
+</style>
+</helmet>
+<div class="{{t.paper}}" style="min-height: 100vh; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif">
+<header style="border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<a href="Landing.dc.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: {{t.ink}}"><svg width="38" height="38" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas home"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 22px">Flockmas</span></a>
+<div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 700; color: {{t.muted}}">Host</span><span aria-label="Signed in as Priya Shah" style="width: 40px; height: 40px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; font: 600 16px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">PS</span></div>
+</div>
+</header>
+<div style="position: relative; max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; display: flex; flex-direction: column; gap: 24px">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: calc(100% - 80px); top: 28px; transform: rotate(8deg); opacity: .55; pointer-events: none"><path d="M12 13c-3-1-5-4-4-7 1 1 3 1 4 0 0 2 1 4 0 7zM12 13c3-1 5-4 4-7-1 1-3 1-4 0"></path><circle cx="11" cy="15.5" r="1.4"></circle><circle cx="13.6" cy="16" r="1.4"></circle></svg><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: calc(100% - 130px); top: 70px; transform: rotate(-10deg); opacity: .55; pointer-events: none"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M10 4.5l2 2 2-2M10 19.5l2-2 2 2"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 28px; line-height: 1; color: {{t.primaryText}}">let's gather the flock</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: clamp(32px, 5vw, 44px); line-height: 1.05">Create your event</h1>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+<form onSubmit="{{noSubmit}}" style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section aria-labelledby="s1" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px"><h2 id="s1" style="margin: 0; display: flex; align-items: center; gap: 10px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px"><span style="width: 34px; height: 34px; border-radius: 50%; background: {{t.primary}}; color: #FFFFFF; border: 2px solid {{t.ink}}; font-size: 17px; display: flex; align-items: center; justify-content: center">1</span>The event</h2></div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0"><label for="ev-name" style="font-size: 15px; font-weight: 800">Event name</label><input id="ev-name" type="text" value="Studio Flockmas 2026" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<div class="fm-row" style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0"><label for="ev-date" style="font-size: 15px; font-weight: 800">Date</label><input id="ev-date" type="date" value="2026-12-18" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0"><label for="ev-time" style="font-size: 15px; font-weight: 800">Time</label><input id="ev-time" type="time" value="18:30" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+</div>
+<fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px">
+<legend style="font-size: 15px; font-weight: 800; padding: 0; margin-bottom: 8px">Where</legend>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: 999px; background: {{t.surface2}}; max-width: 360px">
+<button type="button" aria-pressed="{{inPerson}}" onClick="{{setInPerson}}" style="min-height: 46px; border-radius: 999px; font: 800 15px Nunito, sans-serif; color: {{t.ink}}; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; border: {{segA.border}}; background: {{segA.bg}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>In person</button>
+<button type="button" aria-pressed="{{virtual}}" onClick="{{setVirtual}}" style="min-height: 46px; border-radius: 999px; font: 800 15px Nunito, sans-serif; color: {{t.ink}}; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; border: {{segB.border}}; background: {{segB.bg}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg>Virtual</button>
+</div>
+<sc-if value="{{inPerson}}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 6px; min-width: 0"><label for="ev-place" style="font-size: 15px; font-weight: 800">Address or room</label><input id="ev-place" type="text" value="Room 4B, 200 Main St" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div></sc-if>
+<sc-if value="{{virtual}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 6px; min-width: 0"><label for="ev-link" style="font-size: 15px; font-weight: 800">Video call link</label><input id="ev-link" type="url" placeholder="https://meet…" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"><span style="font-size: 13px; color: {{t.muted}}">Shared with everyone in the exchange.</span></div></sc-if>
+</fieldset>
+</section>
+
+<section aria-labelledby="s2" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px"><h2 id="s2" style="margin: 0; display: flex; align-items: center; gap: 10px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px"><span style="width: 34px; height: 34px; border-radius: 50%; background: {{t.primary}}; color: #FFFFFF; border: 2px solid {{t.ink}}; font-size: 17px; display: flex; align-items: center; justify-content: center">2</span>Gifts</h2></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="ev-budget" style="font-size: 15px; font-weight: 800">Gift budget</label>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<input id="ev-budget" inputmode="decimal" value="{{budgetLabel}}" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%; width: 140px">
+<sc-for list="{{budgets}}" as="b" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{b.on}}" onClick="{{b.pick}}" style="min-height: 44px; padding: 0 16px; font: 800 15px Nunito, sans-serif; color: {{t.ink}}; background: {{b.bg}}; border: 2px solid {{b.border}}; border-radius: 999px; cursor: pointer">{{b.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ev-rules" style="font-size: 15px; font-weight: 800">Rules or notes <span style="font-weight: 600; color: {{t.muted}}">(optional)</span></label>
+<textarea id="ev-rules" rows="3" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%; padding: 12px 14px; min-height: 96px; resize: vertical; font-family: Nunito, sans-serif">Homemade gifts welcome. Wrap it so nobody can guess by the shape!</textarea>
+</div>
+</section>
+
+<section aria-labelledby="s3" style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px"><h2 id="s3" style="margin: 0; display: flex; align-items: center; gap: 10px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 24px"><span style="width: 34px; height: 34px; border-radius: 50%; background: {{t.primary}}; color: #FFFFFF; border: 2px solid {{t.ink}}; font-size: 17px; display: flex; align-items: center; justify-content: center">3</span>Your flock</h2><p style="margin: 0; font-size: 15px; color: {{t.muted}}">Add everyone by name and email. They each get their own link, no sign-up needed.</p></div>
+<label style="display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; font-weight: 700; cursor: pointer"><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: {{t.primary}}">Include me (Priya) in the draw</label>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{people}}" as="p" hint-placeholder-count="5">
+<li style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px dashed {{t.line}}">
+<span aria-hidden="true" style="width: 28px; min-height: 50px; display: flex; align-items: center; font: 600 16px Fredoka, sans-serif; color: {{t.muted}}">{{p.n}}</span>
+<div style="flex: 1 1 160px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><label for="{{p.nameId}}" style="font-size: 13px; font-weight: 800; color: {{t.muted}}">Name</label><input id="{{p.nameId}}" value="{{p.name}}" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<div style="flex: 2 1 220px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><label for="{{p.emailId}}" style="font-size: 13px; font-weight: 800; color: {{t.muted}}">Email</label><input id="{{p.emailId}}" type="email" value="{{p.email}}" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%"></div>
+<button type="button" onClick="{{p.remove}}" aria-label="Remove {{p.name}}" style="width: 50px; height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: {{t.primaryText}}; background: none; border: 2px solid transparent; border-radius: 12px; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button>
+</li>
+</sc-for>
+</ol>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<button type="button" onClick="{{addPerson}}" style="min-height: 50px; padding: 0 20px; display: flex; align-items: center; gap: 8px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add person</button>
+<span style="font-size: 15px; font-weight: 700; color: {{t.muted}}">{{countLabel}}</span>
+</div>
+</section>
+
+
+
+<div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center">
+<a href="Dashboard.dc.html" style="min-height: 58px; padding: 0 28px; display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer; font-size: 19px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>Create event &amp; get links</a>
+<button type="button" style="min-height: 58px; padding: 0 24px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Save draft</button>
+<span style="font-size: 14px; color: {{t.muted}}">You can add or remove people any time, even after the draw.</span>
+</div>
+</form>
+<aside aria-label="Summary" style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="background: {{t.night}}; color: #F5EADB; border: 2px solid {{t.nightBorder}}; border-radius: {{t.cardR}}; padding: 22px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden">
+<div style="align-self: center"><svg width="150" height="136" viewBox="0 0 88 80" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon waving from a mailbox, ready to send invites"><rect x="42" y="68" width="8" height="12" fill="#6B5A4A"></rect><path d="M28 68 V52 Q28 40 46 40 Q64 40 64 52 V68 Z" fill="#2F5D3A"></path><path d="M36 57 H56" stroke="#FFFDF8"></path><rect x="64" y="46" width="2" height="14" fill="#2A1E16"></rect><rect x="66" y="46" width="9" height="5" fill="#A3202A"></rect><g transform="translate(30 4.6) scale(0.6)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><path d="M24 36 Q19 20 29 13 Q32 25 35 34 Z" fill="#DCE7F2"></path><path d="M17 14 l-4 -2 M16 20 l-5 0"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g></svg></div>
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 26px; color: #F8E8C6; line-height: 1">invites go out to</span>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 34px; line-height: 1">{{countLabel}}</span>
+<span style="font-size: 15px; color: #DCE2EE; line-height: 1.5">Studio Flockmas 2026 · Fri, Dec 18 · 6:30 PM · up to {{budgetLabel}}</span>
+</div>
+<div style="background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.cardR}}; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 8px; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>What you'll see as host</h2>
+<ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45">
+<li>Who opened their link</li><li>Which santees have a video waiting</li><li>A resend button for anyone's invite</li>
+</ul>
+<h3 style="margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>What you won't see</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: {{t.muted}}">Who drew whom, until you reveal the pairs at the party. Until then each person sees only their own santee, you included.</p>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"$preview":{"width":1280,"height":2000}}'>
+class Component extends DCLogic {
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const st = this.state || {};
+const where = st.where || 'person';
+const budget = st.budget || 25;
+const seed = [
+{ id: 1, name: 'Priya Shah', email: 'priya@example.com' },
+{ id: 2, name: 'Maya Chen', email: 'maya@example.com' },
+{ id: 3, name: 'Jordan Lee', email: 'jordan@example.com' },
+{ id: 4, name: 'Sam Rivera', email: 'sam@example.com' },
+{ id: 5, name: 'Alex Kim', email: 'alex@example.com' },
+{ id: 6, name: '', email: '' }
+];
+const list = st.people || seed;
+const pseed = [{ id: 1, a: 'Sam Rivera', b: 'Alex Kim' }];
+const plist = st.pairs || pseed;
+const on = { border: '2px solid ' + t.ink, bg: t.surface };
+const off = { border: '2px solid transparent', bg: 'transparent' };
+const named = list.filter((p) => p.name).length;
+let nextId = 100;
+return { t: t, inPerson: where === 'person', virtual: where === 'virtual', segA: where === 'person' ? on : off, segB: where === 'virtual' ? on : off,
+setInPerson: () => this.setState({ where: 'person' }), setVirtual: () => this.setState({ where: 'virtual' }),
+budgetLabel: '$' + budget,
+budgets: [15, 25, 50].map((v) => ({ label: '$' + v, on: v === budget, bg: v === budget ? t.goldSoft : t.surface, border: v === budget ? t.ink : t.line, pick: () => this.setState({ budget: v }) })),
+people: list.map((p, i) => ({ ...p, n: i + 1, nameId: 'pn' + p.id, emailId: 'pe' + p.id, remove: () => this.setState({ people: list.filter((x) => x.id !== p.id) }) })),
+addPerson: () => this.setState({ people: list.concat([{ id: Date.now(), name: '', email: '' }]) }),
+countLabel: named + (named === 1 ? ' person' : ' people'),
+names: list.filter((p) => p.name).map((p) => p.name),
+pairs: plist.map((x) => ({ ...x, aId: 'pa' + x.id, bId: 'pb' + x.id, remove: () => this.setState({ pairs: plist.filter((y) => y.id !== x.id) }) })),
+addPair: () => this.setState({ pairs: plist.concat([{ id: Date.now(), a: 'Pick someone', b: 'Pick someone' }]) }),
+noSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); } };
+}
+}
+</script>
+</body>
+</html>

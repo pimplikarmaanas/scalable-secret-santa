@@ -12,6 +12,7 @@ import * as s3n from 'aws-cdk-lib/aws-s3-notifications';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { BackendStackProps } from './models/stack-props';
 import { createHttpApi } from './resources/apigateway';
+import { createCostBudget } from './resources/budget';
 import { createVideoDistribution } from './resources/cloudfront';
 import { createTable } from './resources/dynamodb';
 import { createFfmpegLayer } from './resources/ffmpeg';
@@ -72,6 +73,7 @@ export class BackendStack extends cdk.Stack {
     const backendDir = props.backendDir ?? path.join(__dirname, '..', '..', 'backend');
 
     const alarmTopic = createAlarmTopic(this, props.alarmEmail);
+    if (props.alarmEmail) createCostBudget(this, props.monthlyBudgetUsd ?? 25, props.alarmEmail);
     const jobs = createJobQueue(this, {
       name: 'Jobs',
       visibilityTimeout: cdk.Duration.seconds(WORKER_TIMEOUT.toSeconds() * 6),

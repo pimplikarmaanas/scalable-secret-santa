@@ -27,10 +27,14 @@ new BackendStack(app, 'SecretSantaBackend', {
   // Pinned: the SSM video-signing key, the SES identity and the API certificate
   // were all created by hand in us-east-2 and don't exist in other regions.
   env: { ...env, region: 'us-east-2' },
-  allowedOrigins: ['https://flockmas.xyz', 'https://www.flockmas.xyz'],
+  // localhost:5173 lets `npm run dev` use this backend (API calls and video
+  // uploads to S3); remove it if you'd rather the deployed API only serve the site.
+  allowedOrigins: ['https://flockmas.xyz', 'https://www.flockmas.xyz', 'http://localhost:5173'],
   googleClientId: app.node.tryGetContext('googleClientId') ?? '',
   siteUrl: 'https://flockmas.xyz',
   emailDomain: 'flockmas.xyz',
   // Kept out of the repo: deploy with `-c alarmEmail=you@example.com` to get DLQ alarm emails.
   alarmEmail: app.node.tryGetContext('alarmEmail'),
+  // `-c monthlyBudgetUsd=50` to change the cost alert (needs alarmEmail).
+  monthlyBudgetUsd: Number(app.node.tryGetContext('monthlyBudgetUsd') ?? 25),
 });

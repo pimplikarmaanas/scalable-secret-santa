@@ -18,7 +18,6 @@ const (
 	SignIn       = "signin"
 	Invite       = "invite"
 	Draw         = "draw"
-	Redraw       = "redraw"
 	MessageAlert = "message_alert"
 	VideoFailed  = "video_failed"
 	// VideosUnlocked tells a guest the host has unlocked every pair's video.
@@ -40,7 +39,7 @@ var templates = map[string]template{}
 // Each file defines "subject" and "text" (plain text) and "html". The HTML
 // part shares layout.tmpl and is escaped by html/template.
 func init() {
-	for _, name := range []string{SignIn, Invite, Draw, Redraw, MessageAlert, VideoFailed, VideosUnlocked, EventUpdated} {
+	for _, name := range []string{SignIn, Invite, Draw, MessageAlert, VideoFailed, VideosUnlocked, EventUpdated} {
 		file := "templates/" + name + ".tmpl"
 		templates[name] = template{
 			text: texttemplate.Must(texttemplate.ParseFS(files, file)),

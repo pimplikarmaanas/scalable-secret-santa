@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,7 +14,15 @@ import (
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/video"
 )
 
-type fakeVideos struct{}
+// fakeVideos stands in for S3 and CloudFront. If deleted is set, it records deleted keys.
+type fakeVideos struct{ deleted *[]string }
+
+func (f fakeVideos) DeleteObjects(_ context.Context, keys []string) error {
+	if f.deleted != nil {
+		*f.deleted = append(*f.deleted, keys...)
+	}
+	return nil
+}
 
 func (fakeVideos) PresignUpload(_ context.Context, key, contentType string) (video.Upload, error) {
 	return video.Upload{URL: "https://bucket.s3.test/", Fields: map[string]string{"key": key, "Content-Type": contentType}}, nil
@@ -73,7 +82,7 @@ func TestVideoSurpriseRules(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)
 	s.Videos = fakeVideos{}
-	eventID := newEvent(t, s) // dated 2026-12-18
+	eventID := newEvent(t, s) // dated 2099-12-18
 	// "Host" gets host@example.com: the host is also playing.
 	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Host")
 	tokens := inviteAll(t, s, q, eventID)
@@ -198,37 +207,186 @@ func TestReceivedVideoNeedsAReadyVideo(t *testing.T) {
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
 	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 404) // still uploading
 	markReady(t, st, eventID, santa, santee)
-	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+	r := expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+	want := "download=" + url.QueryEscape("Secret Santa video from "+people[santa].Name+" to "+people[santee].Name+".mp4")
+	if field(t, r, "video", "url") == "" || !strings.Contains(field(t, r, "video", "downloadUrl"), want) {
+		t.Errorf("received = %s", r.raw)
+	}
 }
 
-func TestRedrawHidesTheOldPairsVideo(t *testing.T) {
+func TestCancellingAnUploadForgetsIt(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)
-	s.Videos = fakeVideos{}
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
 	eventID := newEvent(t, s)
-	addPeople(t, s, eventID, "Alice", "Bob", "Carol", "Dan")
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
 	tokens := inviteAll(t, s, q, eventID)
 	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
-	people := requireOneCircle(t, st, eventID, 4)
-
+	people := requireOneCircle(t, st, eventID, 3)
 	var santa string
 	for id := range people {
 		santa = id
 		break
 	}
 	santee := people[santa].SanteeID
-	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
-	markReady(t, st, eventID, santa, santee)
-	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 1 {
-		t.Fatalf("%d videos before the redraw, want 1", n)
+	tok := tokens[santa]
+	upload := func() string {
+		r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+		return field(t, r, "upload", "fields", "key")
 	}
 
-	// Removing the santee gives the santa someone new; the old video is for nobody here.
-	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID+"/participants/"+santee, hostToken, nil), 200)
-	if n := len(videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))); n != 0 {
-		t.Fatalf("%d videos after the redraw, want 0", n)
+	// Nothing to cancel yet.
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 404)
+
+	// A first upload, cancelled: no video at all, and its file is deleted.
+	first := upload()
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 204)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 404)
+	if len(deleted) != 1 || deleted[0] != first {
+		t.Errorf("deleted %v, want %s", deleted, first)
 	}
-	expect(t, do(t, s, "GET", "/v1/me/video", tokens[santa], nil), 404)
+
+	// With a video that plays, cancelling a replacement keeps that one, ready.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	upload()
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 204)
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "status") != models.VideoReady || field(t, r, "video", "url") == "" {
+		t.Errorf("after cancelling a replacement = %s", r.raw)
+	}
+	// The upload check and the transcoder match on the upload ID, which is gone.
+	if v, err := st.GetVideo(context.Background(), eventID, santa, santee); err != nil || v.UploadID != "" || v.SourceKey != "" {
+		t.Errorf("video after cancel = %+v, %v", v, err)
+	}
+
+	// Once the file has arrived and is converting, it's too late.
+	upload()
+	v, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	if err := st.UpdateVideo(context.Background(), eventID, santa, santee, v.UploadID, store.VideoUpdate{Status: models.VideoProcessing}); err != nil {
+		t.Fatal(err)
+	}
+	r = expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 409)
+	if errCode(r) != "CONFLICT" {
+		t.Errorf("late cancel = %s", r.raw)
+	}
+}
+
+func TestDeletingMyVideo(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+
+	// Before the draw there's no santee.
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tokens[ids["Alice"]], nil), 409)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	tok := tokens[santa]
+	upload := func() string {
+		r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+		return field(t, r, "upload", "fields", "key")
+	}
+
+	// Nothing to delete yet.
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 404)
+
+	// A ready video, with a replacement on its way: both go, files and all.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	ready, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	replacement := upload()
+	inFlight, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	deleted = nil
+	expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 204)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 404)
+	if len(deleted) != 2 || deleted[0] != replacement || deleted[1] != ready.OutputKey {
+		t.Errorf("deleted %v, want %s and %s", deleted, replacement, ready.OutputKey)
+	}
+	if vs := videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200)); len(vs) != 0 {
+		t.Errorf("host board after delete = %v", vs)
+	}
+	// The transcoder finishing the replacement now finds nothing to save.
+	err := st.UpdateVideo(context.Background(), eventID, santa, santee, inFlight.UploadID, store.VideoUpdate{Status: models.VideoReady, OutputKey: "late.mp4"})
+	if !errors.Is(err, store.ErrStaleVideo) {
+		t.Errorf("late transcoder update = %v, want ErrStaleVideo", err)
+	}
+
+	// A new one after that works as usual.
+	upload()
+	markReady(t, st, eventID, santa, santee)
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+
+	// Once the host unlocks the videos it's too late.
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	r := expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 409)
+	if errCode(r) != "VIDEOS_UNLOCKED" {
+		t.Errorf("delete after unlock = %s", r.raw)
+	}
+	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+}
+
+func TestDeleteEventRemovesEverything(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Videos = fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	keep := newEvent(t, s) // another event of the same host, untouched
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	expect(t, do(t, s, "POST", "/v1/me/messages", tokens[santa], map[string]string{"with": "santee", "body": "hi"}), 201)
+	r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	source := field(t, r, "upload", "fields", "key")
+	markReady(t, st, eventID, santa, people[santa].SanteeID)
+	q.take()
+
+	// Not someone else's to delete.
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, "google.other.token", nil), 404)
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, hostToken, nil), 204)
+
+	// The video's files are deleted: the upload and the MP4.
+	v := strings.Join(deleted, " ")
+	if !strings.Contains(v, source) || !strings.Contains(v, "videos/"+eventID+"/") {
+		t.Errorf("deleted files %v, want the upload %s and its MP4", deleted, source)
+	}
+	// The event is gone for the host, and every guest link stops working.
+	expect(t, do(t, s, "GET", "/v1/events/"+eventID, hostToken, nil), 404)
+	expect(t, do(t, s, "DELETE", "/v1/events/"+eventID, hostToken, nil), 404)
+	r = expect(t, do(t, s, "GET", "/v1/events", hostToken, nil), 200)
+	if strings.Contains(r.raw, eventID) || !strings.Contains(r.raw, keep) {
+		t.Errorf("events after delete = %s", r.raw)
+	}
+	for _, tok := range tokens {
+		expect(t, do(t, s, "GET", "/v1/me", tok, nil), 401)
+	}
+	// Nothing is left under the event, and guests aren't emailed.
+	if _, err := st.GetParticipant(context.Background(), eventID, santa); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("participant after delete: %v", err)
+	}
+	if vs, err := st.ListVideos(context.Background(), eventID); err != nil || len(vs) != 0 {
+		t.Errorf("videos after delete = %v, %v", vs, err)
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("deleting queued %+v", js)
+	}
 }
 
 func TestReuploadKeepsTheOldVideoPlaying(t *testing.T) {

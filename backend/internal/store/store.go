@@ -33,6 +33,7 @@ type Client interface {
 	DeleteItem(context.Context, *dynamodb.DeleteItemInput, ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error)
 	Query(context.Context, *dynamodb.QueryInput, ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
 	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+	BatchWriteItem(context.Context, *dynamodb.BatchWriteItemInput, ...func(*dynamodb.Options)) (*dynamodb.BatchWriteItemOutput, error)
 }
 
 type Store struct {
@@ -135,13 +136,14 @@ func (s *Store) expired(ttl int64) bool { return ttl <= s.Now().Unix() }
 
 // --- hosts ---
 
-// PutHost saves the host profile. A sign-in without a name (email links) keeps
-// the name saved by an earlier Google sign-in.
+// PutHost saves the host profile at sign-in. A name only fills in a missing
+// one, so a name the host chose (SetHostName) isn't replaced by Google's on
+// the next sign-in, and an email sign-in (no name) keeps the saved one.
 func (s *Store) PutHost(ctx context.Context, h models.Host) error {
 	set := "SET hostId = :id, email = :email, provider = :provider"
 	values := map[string]av{":id": str(h.ID), ":email": str(h.Email), ":provider": str(h.Provider)}
 	if h.Name != "" {
-		set += ", #name = :name"
+		set += ", #name = if_not_exists(#name, :name)"
 		values[":name"] = str(h.Name)
 	}
 	in := &dynamodb.UpdateItemInput{
@@ -155,6 +157,29 @@ func (s *Store) PutHost(ctx context.Context, h models.Host) error {
 	}
 	_, err := s.db.UpdateItem(ctx, in)
 	return err
+}
+
+// SetHostName sets the name guests see for this host. The profile must exist
+// (every sign-in saves it).
+func (s *Store) SetHostName(ctx context.Context, hostID, name string) (models.Host, error) {
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(HostPK(hostID), SKProfile),
+		UpdateExpression:          aws.String("SET #name = :name"),
+		ConditionExpression:       aws.String("attribute_exists(hostId)"),
+		ExpressionAttributeNames:  map[string]string{"#name": "name"},
+		ExpressionAttributeValues: map[string]av{":name": str(name)},
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	var h models.Host
+	if conditionFailed(err) {
+		return h, ErrNotFound
+	}
+	if err != nil {
+		return h, err
+	}
+	err = attributevalue.UnmarshalMap(res.Attributes, &h)
+	return h, err
 }
 
 func (s *Store) GetHost(ctx context.Context, hostID string) (models.Host, error) {
@@ -245,6 +270,84 @@ func (s *Store) ListEvents(ctx context.Context, hostID string) ([]models.Event, 
 		ScanIndexForward:          aws.Bool(false),
 	}, &evs)
 	return evs, err
+}
+
+// DeleteEvent removes an event and everything filed under it: participants,
+// their emails, messages, wishes and video records, plus each guest's invite
+// link. The links go first, so guests are locked out at once, and the event
+// itself goes last, so a failure part way leaves it listed for the host to
+// delete again. Video files in S3 are the caller's to delete.
+func (s *Store) DeleteEvent(ctx context.Context, eventID string) error {
+	var items []struct {
+		PK        string `dynamodbav:"PK"`
+		SK        string `dynamodbav:"SK"`
+		TokenHash string `dynamodbav:"tokenHash"`
+	}
+	err := s.queryAll(ctx, &dynamodb.QueryInput{
+		TableName:                 s.table,
+		KeyConditionExpression:    aws.String("PK = :pk"),
+		ExpressionAttributeValues: map[string]av{":pk": str(EventPK(eventID))},
+		ProjectionExpression:      aws.String("PK, SK, tokenHash"),
+		ConsistentRead:            aws.Bool(true),
+	}, &items)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return ErrNotFound
+	}
+	var links, rest []map[string]av
+	var meta map[string]av
+	for _, it := range items {
+		if strings.HasPrefix(it.SK, PrefixParticipant) && it.TokenHash != "" {
+			links = append(links, key(TokenPKForHash(it.TokenHash), SKToken))
+		}
+		if it.SK == SKMeta {
+			meta = key(it.PK, it.SK)
+		} else {
+			rest = append(rest, key(it.PK, it.SK))
+		}
+	}
+	for _, keys := range [][]map[string]av{links, rest} {
+		if err := s.deleteKeys(ctx, keys); err != nil {
+			return err
+		}
+	}
+	if meta == nil {
+		return nil
+	}
+	return s.deleteKeys(ctx, []map[string]av{meta})
+}
+
+// deleteKeys deletes items 25 at a time (BatchWriteItem's limit), retrying
+// any that DynamoDB hands back unprocessed.
+func (s *Store) deleteKeys(ctx context.Context, keys []map[string]av) error {
+	for start := 0; start < len(keys); start += 25 {
+		batch := keys[start:min(start+25, len(keys))]
+		reqs := make([]types.WriteRequest, len(batch))
+		for i, k := range batch {
+			reqs[i] = types.WriteRequest{DeleteRequest: &types.DeleteRequest{Key: k}}
+		}
+		pending := map[string][]types.WriteRequest{aws.ToString(s.table): reqs}
+		for attempt := 0; len(pending) > 0; attempt++ {
+			if attempt == 8 {
+				return errors.New("delete event: DynamoDB kept items unprocessed")
+			}
+			if attempt > 0 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Duration(50<<attempt) * time.Millisecond):
+				}
+			}
+			res, err := s.db.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{RequestItems: pending})
+			if err != nil {
+				return err
+			}
+			pending = res.UnprocessedItems
+		}
+	}
+	return nil
 }
 
 // --- participants ---
@@ -351,30 +454,23 @@ func (s *Store) RemoveParticipant(ctx context.Context, p models.Participant) err
 
 type Pair struct{ SanteeID, SantaID string }
 
-// DrawCommit saves a draw or redraw in one transaction. Event is the event
-// as it was read; the save fails with ErrConflict if its version changed since.
+// DrawCommit saves the draw in one transaction. Event is the event as it was
+// read; the save fails with ErrConflict if it changed since (someone joined or
+// left, or another draw got there first). Names are drawn once: after that
+// nobody can be added or removed, so the pairs never change.
 type DrawCommit struct {
 	Event      models.Event
-	Changed    map[string]Pair // existing participants whose santee or santa changed
-	Add        *models.Participant
-	Remove     *models.Participant
-	AssignedAt string // set on the first draw only
+	Pairs      map[string]Pair // every participant's santee and santa
+	AssignedAt string
 }
 
 func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 	ev := c.Event
-	set := "SET version = :next, #status = :assigned"
+	set := "SET version = :next, #status = :assigned, assignedAt = :at, drawEmailsPending = :yes"
 	values := map[string]av{
 		":v": num(int64(ev.Version)), ":next": num(int64(ev.Version + 1)),
-		":from": str(ev.Status), ":assigned": str(models.StatusAssigned),
-	}
-	if c.AssignedAt != "" {
-		set += ", assignedAt = :at"
-		values[":at"] = str(c.AssignedAt)
-	}
-	if delta := boolInt(c.Add != nil) - boolInt(c.Remove != nil); delta != 0 {
-		set += ", participantCount = participantCount + :delta"
-		values[":delta"] = num(int64(delta))
+		":from": str(ev.Status), ":assigned": str(models.StatusAssigned), ":at": str(c.AssignedAt),
+		":yes": &types.AttributeValueMemberBOOL{Value: true},
 	}
 	writes := []types.TransactWriteItem{{Update: &types.Update{
 		TableName:                 s.table,
@@ -385,7 +481,7 @@ func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 		ExpressionAttributeValues: values,
 	}}}
 
-	for pid, pair := range c.Changed {
+	for pid, pair := range c.Pairs {
 		writes = append(writes, types.TransactWriteItem{Update: &types.Update{
 			TableName:                 s.table,
 			Key:                       key(EventPK(ev.ID), ParticipantSK(pid)),
@@ -394,39 +490,15 @@ func (s *Store) CommitDraw(ctx context.Context, c DrawCommit) error {
 			ExpressionAttributeValues: map[string]av{":santee": str(pair.SanteeID), ":santa": str(pair.SantaID)},
 		}})
 	}
-	emailGuard := -1
-	if c.Add != nil {
-		adds, err := s.participantWrites(*c.Add)
-		if err != nil {
-			return err
-		}
-		emailGuard = len(writes) + 1
-		writes = append(writes, adds...)
-	}
-	if c.Remove != nil {
-		writes = append(writes, s.participantDeletes(*c.Remove)...)
-	}
 	if len(writes) > 100 {
 		return fmt.Errorf("draw needs %d writes, over the 100-item transaction limit", len(writes))
 	}
 
 	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
-	failed := cancelReasons(err)
-	switch {
-	case failed == nil:
-		return err
-	case emailGuard >= 0 && failed[emailGuard]:
-		return ErrDuplicateEmail
-	default:
+	if cancelReasons(err) != nil {
 		return ErrConflict
 	}
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+	return err
 }
 
 // --- invite tokens ---
@@ -479,6 +551,33 @@ func (s *Store) LookupInvite(ctx context.Context, rawToken string) (eventID, par
 	return tok.EventID, tok.ParticipantID, nil
 }
 
+// RenameParticipantByEmail renames whoever has this email in the event, but
+// only if their name is still `from`, so a name chosen for that one event
+// stays. Reports whether it renamed anyone.
+func (s *Store) RenameParticipantByEmail(ctx context.Context, eventID, email, from, to string) (bool, error) {
+	var ref struct {
+		ParticipantID string `dynamodbav:"participantId"`
+	}
+	if err := s.get(ctx, EventPK(eventID), EmailSK(email), &ref); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(ref.ParticipantID)),
+		UpdateExpression:          aws.String("SET #name = :to"),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND #name = :from"),
+		ExpressionAttributeNames:  map[string]string{"#name": "name"},
+		ExpressionAttributeValues: map[string]av{":to": str(to), ":from": str(from)},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) MarkJoined(ctx context.Context, eventID, participantID string) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 s.table,
@@ -494,6 +593,81 @@ func (s *Store) MarkJoined(ctx context.Context, eventID, participantID string) e
 }
 
 // --- messages and wishlists ---
+
+// noteAlertAttrs are the participant attributes for one thread's alerts
+// (see models.Participant): the pending alert job, and the last email's time.
+func noteAlertAttrs(from string) (alert, sentAt string) {
+	if from == models.NotesFromSanta {
+		return "noteAlertFromSanta", "noteAlertedFromSantaAt"
+	}
+	return "noteAlertFromSantee", "noteAlertedFromSanteeAt"
+}
+
+// ClaimNoteAlert makes jobID the alert for a participant's unread notes from
+// `from`, unless one is already pending (they haven't opened the thread since
+// it was queued), so a burst of notes sends one email. It returns whether
+// jobID won, and when they were last emailed about the thread.
+func (s *Store) ClaimNoteAlert(ctx context.Context, eventID, participantID, from, jobID string) (bool, string, error) {
+	alert, sentAt := noteAlertAttrs(from)
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:          aws.String("SET #a = :job"),
+		ConditionExpression:       aws.String("attribute_exists(PK) AND attribute_not_exists(#a)"),
+		ExpressionAttributeNames:  map[string]string{"#a": alert},
+		ExpressionAttributeValues: map[string]av{":job": str(jobID)},
+		ReturnValues:              types.ReturnValueAllOld,
+	})
+	if conditionFailed(err) {
+		return false, "", nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	var last string
+	if v, ok := res.Attributes[sentAt].(*types.AttributeValueMemberS); ok {
+		last = v.Value
+	}
+	return true, last, nil
+}
+
+// ClearNoteAlert drops the pending alert when they open the thread, so the
+// next note emails them again. An alert job still queued then finds it isn't
+// the pending one any more and sends nothing.
+func (s *Store) ClearNoteAlert(ctx context.Context, eventID, participantID, from string) error {
+	alert, _ := noteAlertAttrs(from)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                s.table,
+		Key:                      key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:         aws.String("REMOVE #a"),
+		ConditionExpression:      aws.String("attribute_exists(PK)"),
+		ExpressionAttributeNames: map[string]string{"#a": alert},
+	})
+	if conditionFailed(err) {
+		return nil
+	}
+	return err
+}
+
+// MarkNoteAlertSent records that the alert job jobID is emailing them now,
+// for the cooldown. It returns false, and records nothing, if jobID isn't the
+// pending alert any more (they've opened the thread since), so the worker
+// sends nothing.
+func (s *Store) MarkNoteAlertSent(ctx context.Context, eventID, participantID, from, jobID string, at time.Time) (bool, error) {
+	alert, sentAt := noteAlertAttrs(from)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), ParticipantSK(participantID)),
+		UpdateExpression:          aws.String("SET #s = :at"),
+		ConditionExpression:       aws.String("#a = :job"),
+		ExpressionAttributeNames:  map[string]string{"#a": alert, "#s": sentAt},
+		ExpressionAttributeValues: map[string]av{":job": str(jobID), ":at": str(at.UTC().Format(time.RFC3339))},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 func (s *Store) PutMessage(ctx context.Context, eventID string, m models.Message) error {
 	it, err := item(EventPK(eventID), MessageSK(m.SantaID, m.SanteeID, m.SentAt, m.ID), m, nil)
@@ -545,14 +719,74 @@ func (s *Store) StartVideoUpload(ctx context.Context, eventID string, v models.V
 	return err
 }
 
+// CancelVideoUpload forgets the upload in progress for this pair, so the
+// upload check and the transcoder both skip it (they match on the upload ID).
+// With an earlier MP4 the video goes back to ready, still playing that one;
+// without, the record is removed. Returns the cancelled upload's source key so
+// any part of it already in S3 can be deleted. ErrStaleVideo if the file has
+// already arrived (or there's no upload in progress); ErrNotFound with no video.
+func (s *Store) CancelVideoUpload(ctx context.Context, eventID, santaID, santeeID string) (sourceKey string, err error) {
+	v, err := s.GetVideo(ctx, eventID, santaID, santeeID)
+	if err != nil {
+		return "", err
+	}
+	if v.Status != models.VideoUploading {
+		return "", ErrStaleVideo
+	}
+	k := key(EventPK(eventID), VideoSK(santaID, santeeID))
+	cond := aws.String("uploadId = :id AND #status = :up")
+	names := map[string]string{"#status": "status"}
+	values := map[string]av{":id": str(v.UploadID), ":up": str(models.VideoUploading)}
+	if v.OutputKey == "" {
+		_, err = s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: s.table, Key: k, ConditionExpression: cond,
+			ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+		})
+	} else {
+		values[":ready"] = str(models.VideoReady)
+		values[":at"] = str(s.Now().UTC().Format(time.RFC3339))
+		names["#error"] = "error"
+		_, err = s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+			TableName: s.table, Key: k, ConditionExpression: cond,
+			UpdateExpression:         aws.String("SET #status = :ready, updatedAt = :at REMOVE uploadId, sourceKey, #error"),
+			ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+		})
+	}
+	if conditionFailed(err) {
+		return "", ErrStaleVideo // it arrived (or was replaced) just now
+	}
+	return v.SourceKey, err
+}
+
+// DeleteVideo removes a pair's video record, whatever it's doing, and returns
+// it so its files can be deleted. An upload check or transcoder still working
+// on it finds no record and drops its work (they match on the upload ID).
+// ErrNotFound with no video.
+func (s *Store) DeleteVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
+	var v models.Video
+	res, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName:           s.table,
+		Key:                 key(EventPK(eventID), VideoSK(santaID, santeeID)),
+		ConditionExpression: aws.String("attribute_exists(PK)"),
+		ReturnValues:        types.ReturnValueAllOld,
+	})
+	if conditionFailed(err) {
+		return v, ErrNotFound
+	}
+	if err != nil {
+		return v, err
+	}
+	err = attributevalue.UnmarshalMap(res.Attributes, &v)
+	return v, err
+}
+
 func (s *Store) GetVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
 	var v models.Video
 	err := s.get(ctx, EventPK(eventID), VideoSK(santaID, santeeID), &v)
 	return v, err
 }
 
-// ListVideos returns every video item in the event, including ones for pairs
-// that a redraw has since changed.
+// ListVideos returns every video item in the event.
 func (s *Store) ListVideos(ctx context.Context, eventID string) ([]models.Video, error) {
 	vs := []models.Video{}
 	err := s.queryPrefix(ctx, EventPK(eventID), PrefixVideo, &vs)
@@ -684,6 +918,33 @@ func (s *Store) UnlockVideos(ctx context.Context, eventID, at string) (bool, err
 		return false, nil
 	}
 	return false, ErrEventLocked
+}
+
+// ClearDrawEmailsPending records that the draw emails are on the queue.
+func (s *Store) ClearDrawEmailsPending(ctx context.Context, eventID string) error {
+	return s.clearPending(ctx, eventID, "drawEmailsPending", &types.AttributeValueMemberBOOL{Value: true})
+}
+
+// ClearDetailEmailsPending records that the emails for the edit `id` are on
+// the queue. A newer edit's ID is left alone: its emails are still to come.
+func (s *Store) ClearDetailEmailsPending(ctx context.Context, eventID, id string) error {
+	return s.clearPending(ctx, eventID, "detailEmailsPending", str(id))
+}
+
+// clearPending removes an event attribute if it still has this value.
+func (s *Store) clearPending(ctx context.Context, eventID, attr string, value av) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKMeta),
+		UpdateExpression:          aws.String("REMOVE #a"),
+		ConditionExpression:       aws.String("#a = :v"),
+		ExpressionAttributeNames:  map[string]string{"#a": attr},
+		ExpressionAttributeValues: map[string]av{":v": value},
+	})
+	if conditionFailed(err) {
+		return nil
+	}
+	return err
 }
 
 // MarkUnlockEmailsQueued records that the unlock emails are on the queue.

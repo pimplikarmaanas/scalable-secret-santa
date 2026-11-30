@@ -12,7 +12,7 @@ Go code for the Lambdas. CDK builds and deploys it from `infra/`.
 | `internal/jobs` | Background job types, shared by the API (queues them) and the worker (runs them) |
 | `internal/worker` | Runs a batch of jobs and reports only the failed ones back to SQS |
 | `internal/email` | Email templates (`templates/*.tmpl`) and the SES sender |
-| `internal/draw` | Santa → santee draw and redraw (no AWS calls) |
+| `internal/draw` | Santa → santee draw (no AWS calls) |
 | `internal/models` | Shared shapes: API bodies, stored records |
 | `internal/store` | DynamoDB reads and writes; key layout in `docs/DATA_MODEL.md` |
 
