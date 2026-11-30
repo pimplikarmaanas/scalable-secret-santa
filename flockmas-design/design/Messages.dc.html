@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Anonymous messages</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+.fm-paper{background-image:radial-gradient(rgba(110,80,45,.10) 0.8px,transparent 1.4px),radial-gradient(rgba(110,80,45,.07) 0.8px,transparent 1.4px),repeating-linear-gradient(7deg,rgba(120,90,55,.035) 0 1px,transparent 1px 6px),repeating-linear-gradient(-83deg,rgba(120,90,55,.025) 0 1px,transparent 1px 9px),repeating-linear-gradient(-14deg,rgba(255,255,255,.45) 0 2px,transparent 2px 13px);background-size:17px 17px,29px 29px,auto,auto,auto;background-position:0 0,9px 13px,0 0,0 0,0 0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+
+</style>
+</helmet>
+<div class="{{t.paper}}" style="width: 390px; height: 844px; display: flex; flex-direction: column; background-color: {{t.bg}}; color: {{t.ink}}; font-family: Nunito, system-ui, sans-serif; overflow: hidden">
+<header style="height: 60px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{t.line}}; background: {{t.surface}}">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="34" height="34" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Flockmas</span>
+</div>
+<span aria-label="You are Maya Chen" style="width: 40px; height: 40px; border-radius: 50%; background: {{t.goldSoft}}; color: {{t.goldText}}; font: 600 16px Fredoka, sans-serif; display: flex; align-items: center; justify-content: center">MC</span>
+</header>
+<main style="position: relative; flex: 1; overflow-y: auto; padding: 16px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div role="tablist" aria-label="Which conversation" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: {{t.surface2}}">
+<button type="button" role="tab" aria-selected="{{isA}}" onClick="{{toA}}" style="min-height: 44px; border-radius: 999px; border: {{segA.border}}; background: {{segA.bg}}; color: {{t.ink}}; font: 800 15px Nunito, sans-serif; cursor: pointer">To Jordan</button>
+<button type="button" role="tab" aria-selected="{{isB}}" onClick="{{toB}}" style="min-height: 44px; border-radius: 999px; border: {{segB.border}}; background: {{segB.bg}}; color: {{t.ink}}; font: 800 15px Nunito, sans-serif; cursor: pointer">From my Santa</button>
+</div>
+<sc-if value="{{isA}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>You appear as <strong>Your Secret Santa</strong>. Jordan won't see your name until the party reveal.</span></p></sc-if>
+<sc-if value="{{isB}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: {{t.surface2}}; font-size: 14px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>You're chatting with <strong>your Secret Santa</strong>. They see your name; you'll find out theirs at the party reveal.</span></p></sc-if>
+<ol aria-label="Messages" aria-live="polite" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="3">
+<li style="display: flex; flex-direction: column; gap: 4px; align-items: {{m.align}}">
+<span style="font-size: 12px; font-weight: 800; color: {{t.muted}}">{{m.who}} · {{m.time}}</span>
+<p style="margin: 0; max-width: 78%; padding: 10px 14px; font-size: 15px; line-height: 1.45; background: {{m.bg}}; color: {{m.fg}}; border: 2px solid {{t.cardBorder}}; border-radius: {{m.radius}}">{{m.text}}</p>
+</li>
+</sc-for>
+</ol>
+<sc-if value="{{isEmpty}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 8px 0; text-align: center">
+<svg width="110" height="110" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon flying with an empty envelope"><path d="M14 35 L5 31 L7 40 Z" fill="#FFFFFF"></path><ellipse cx="30" cy="36" rx="17" ry="9" fill="#FFFFFF"></ellipse><path d="M22 32 Q19 12 36 7 Q34 22 34 33 Z" fill="#DCE7F2"></path><circle cx="46" cy="29" r="9" fill="#FFFFFF"></circle><path d="M54 28 L61 30 L54 32 Z" fill="#D69A2D"></path><circle cx="49" cy="28" r="1.5" fill="#2A1E16" stroke="none"></circle><g transform="translate(46 29) scale(0.9) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M38 35 Q45 39 52 34 L52 37 Q45 42 38 38 Z" fill="#A3202A"></path><path d="M28 44 L27 47 M34 44 L35 47"></path><rect x="21" y="47" width="20" height="13" rx="1" fill="#FFFDF8"></rect><path d="M21 47 L31 54 L41 47"></path><path d="M4 20 h6 M2 26 h5"></path></svg>
+<strong style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">{{emptyTitle}}</strong>
+<span style="font-size: 15px; line-height: 1.5; color: {{t.muted}}">{{emptyBody}}</span>
+<sc-if value="{{isA}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 4px">
+<sc-for list="{{ideas}}" as="q" hint-placeholder-count="3">
+<button type="button" onClick="{{q.pick}}" style="min-height: 44px; padding: 0 14px; font: 700 14px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px dashed {{t.muted}}; border-radius: 999px; cursor: pointer">{{q.text}}</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+</main>
+<form onSubmit="{{submit}}" style="flex-shrink: 0; padding: 10px 12px; display: flex; gap: 8px; align-items: center; border-top: 1px solid {{t.line}}; background: {{t.surface}}">
+<label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">{{composeLabel}}</label>
+<input id="msg" value="{{draft}}" onChange="{{onDraft}}" placeholder="{{placeholder}}" autocomplete="off" style="min-height: 50px; padding: 0 14px; font: 600 16px Nunito, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.cardBorder}}; border-radius: {{t.inputR}}; box-sizing: border-box; width: 100%; flex: 1; min-height: 48px; background: {{t.bg}}">
+<button type="submit" aria-label="Send" style="width: 52px; height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg></button>
+</form>
+<nav aria-label="Sections" style="height: 72px; flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid {{t.line}}; background: {{t.surface}}">
+<a href="Reveal.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a href="Wishlist.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>My list</a>
+<a href="Santee.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg>Santee</a>
+<a href="Video.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.muted}}; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M16 10l6-3v10l-6-3z"></path></svg>Video</a>
+<a href="Messages.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{t.primaryText}}; font-size: 12px; font-weight: 800"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Notes</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"empty":{"editor":"boolean","default":false,"section":"State"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const st = this.state || {};
+const which = st.which || 'A';
+const empty = this.props.empty ?? false;
+const seedA = [
+{ mine: true, text: 'Hi Jordan! Quick question: dark or milk chocolate?', time: 'Mon 7:12 PM' },
+{ mine: false, text: 'Ooh, dark! The saltier the better.', time: 'Mon 7:40 PM' },
+{ mine: true, text: 'Noted. Anything you definitely do NOT want?', time: 'Tue 9:03 AM' },
+{ mine: false, text: 'No more mugs please, my cabinet is full', time: 'Tue 9:15 AM' }
+];
+const seedB = [
+{ mine: false, text: 'Hey Maya! Is your desk more plants or gadgets?', time: 'Sun 4:20 PM' },
+{ mine: true, text: 'Plants, definitely. Running out of shelf space though!', time: 'Sun 5:02 PM' },
+{ mine: false, text: 'Ha, noted. Shelf-friendly it is.', time: 'Sun 5:10 PM' }
+];
+const A = st.A || (empty ? [] : seedA);
+const B = st.B || (empty ? [] : seedB);
+const list = which === 'A' ? A : B;
+const meName = which === 'A' ? 'You, as Your Secret Santa' : 'You';
+const themName = which === 'A' ? 'Jordan' : 'Your Secret Santa';
+const msgs = list.map((m) => ({
+text: m.text, time: m.time,
+who: m.mine ? meName : themName,
+align: m.mine ? 'flex-end' : 'flex-start',
+bg: m.mine ? t.primary : t.surface,
+fg: m.mine ? '#FFFFFF' : t.ink,
+radius: m.mine ? '18px 6px 18px 18px' : '6px 18px 18px 18px'
+}));
+const on = { border: '2px solid ' + t.ink, bg: t.surface };
+const off = { border: '2px solid transparent', bg: 'transparent' };
+const draft = st.draft || '';
+const ideas = ['Dark or milk chocolate?', 'Any allergies?', 'Cozy or practical?'].map((q) => ({ text: q, pick: () => this.setState({ draft: q }) }));
+const send = () => {
+const text = (this.state && this.state.draft || '').trim();
+if (!text) return;
+const next = list.concat([{ mine: true, text: text, time: 'Just now' }]);
+this.setState(which === 'A' ? { A: next, draft: '' } : { B: next, draft: '' });
+};
+return { t: t, isA: which === 'A', isB: which === 'B', segA: which === 'A' ? on : off, segB: which === 'B' ? on : off,
+toA: () => this.setState({ which: 'A' }), toB: () => this.setState({ which: 'B' }),
+msgs: msgs, isEmpty: list.length === 0, ideas: ideas, draft: draft,
+emptyTitle: which === 'A' ? 'No notes yet' : 'Nothing from your Santa yet',
+emptyBody: which === 'A' ? 'Ask Jordan something. You will show up as “Your Secret Santa”.' : 'When your Secret Santa writes, it lands here. You can reply without knowing who they are.',
+placeholder: which === 'A' ? 'Message Jordan anonymously…' : 'Reply to your Secret Santa…',
+composeLabel: which === 'A' ? 'Message to Jordan, sent as Your Secret Santa' : 'Reply to your Secret Santa',
+onDraft: (e) => this.setState({ draft: e.target.value }),
+submit: (e) => { if (e && e.preventDefault) e.preventDefault(); send(); } };
+}
+}
+</script>
+</body>
+</html>

@@ -3,7 +3,6 @@ package draw
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -43,17 +42,6 @@ func requireOneCircle(t *testing.T, pairs models.SanteeBySanta, want []string) {
 	if !isOneCircle(pairs) {
 		t.Fatalf("pairs are not one circle: %v", pairs)
 	}
-}
-
-func changedSantas(before, after models.SanteeBySanta) []string {
-	var changed []string
-	for santa, santee := range after {
-		if old, ok := before[santa]; ok && old != santee {
-			changed = append(changed, santa)
-		}
-	}
-	slices.Sort(changed)
-	return changed
 }
 
 func TestAssignMakesOneCircle(t *testing.T) {
@@ -115,102 +103,4 @@ func TestNewRandWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireOneCircle(t, pairs, ids)
-}
-
-func TestRedrawRemoveChangesOnlyTheirSanta(t *testing.T) {
-	ids := people(8)
-	before, _ := Assign(seeded(3), ids)
-	gone := "p4"
-	santaOfGone := ""
-	for santa, santee := range before {
-		if santee == gone {
-			santaOfGone = santa
-		}
-	}
-
-	after, err := Redraw(seeded(3), before, []string{gone}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireOneCircle(t, after, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == gone }))
-	if got := changedSantas(before, after); !slices.Equal(got, []string{santaOfGone}) {
-		t.Fatalf("changed santas %v, want only %s", got, santaOfGone)
-	}
-	if after[santaOfGone] != before[gone] {
-		t.Fatalf("%s should now give to %s", santaOfGone, before[gone])
-	}
-}
-
-func TestRedrawAddChangesOneSantaEach(t *testing.T) {
-	ids := people(6)
-	before, _ := Assign(seeded(5), ids)
-
-	after, err := Redraw(seeded(5), before, nil, []string{"new1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireOneCircle(t, after, append(slices.Clone(ids), "new1"))
-	if got := changedSantas(before, after); len(got) != 1 {
-		t.Fatalf("changed santas %v, want exactly one", got)
-	}
-}
-
-func TestRedrawRemoveAndAdd(t *testing.T) {
-	for seed := range uint64(50) {
-		ids := people(5)
-		before, _ := Assign(seeded(seed), ids)
-		after, err := Redraw(seeded(seed), before, []string{"p0", "p1"}, []string{"x", "y", "z"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		requireOneCircle(t, after, []string{"p2", "p3", "p4", "x", "y", "z"})
-	}
-}
-
-func TestRedrawEveryoneReplaced(t *testing.T) {
-	before, _ := Assign(seeded(1), people(3))
-	after, err := Redraw(seeded(1), before, people(3), []string{"x", "y", "z"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireOneCircle(t, after, []string{"x", "y", "z"})
-}
-
-func TestRedrawLeavesInputAlone(t *testing.T) {
-	before, _ := Assign(seeded(1), people(5))
-	snapshot := maps.Clone(before)
-	if _, err := Redraw(seeded(1), before, []string{"p0"}, []string{"x"}); err != nil {
-		t.Fatal(err)
-	}
-	if !maps.Equal(before, snapshot) {
-		t.Fatalf("input changed: %v", before)
-	}
-}
-
-func TestRedrawErrors(t *testing.T) {
-	current, _ := Assign(seeded(1), people(4))
-	broken := models.SanteeBySanta{"a": "b", "b": "a", "c": "d", "d": "c"}
-
-	cases := []struct {
-		name    string
-		current models.SanteeBySanta
-		remove  []string
-		add     []string
-		want    error
-	}{
-		{"too few left", current, []string{"p0", "p1"}, nil, ErrTooFewParticipants},
-		{"unknown id", current, []string{"nobody"}, nil, ErrUnknownID},
-		{"add someone already in", current, nil, []string{"p0"}, ErrDuplicateID},
-		{"remove twice", current, []string{"p0", "p0"}, nil, ErrDuplicateID},
-		{"add twice", current, nil, []string{"x", "x"}, ErrDuplicateID},
-		{"two circles", broken, nil, []string{"x"}, ErrBrokenAssignment},
-		{"empty", models.SanteeBySanta{}, nil, []string{"x", "y", "z"}, ErrBrokenAssignment},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if _, err := Redraw(seeded(1), c.current, c.remove, c.add); !errors.Is(err, c.want) {
-				t.Fatalf("got %v, want %v", err, c.want)
-			}
-		})
-	}
 }

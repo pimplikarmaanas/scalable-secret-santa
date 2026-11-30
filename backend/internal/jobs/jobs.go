@@ -24,7 +24,6 @@ const (
 	SignIn       Type = "email.signin"        // Email, Link
 	Invite       Type = "email.invite"        // EventID, ParticipantID, Link
 	Draw         Type = "email.draw"          // EventID, ParticipantID
-	Redraw       Type = "email.redraw"        // EventID, ParticipantID
 	MessageAlert Type = "email.message_alert" // EventID, ParticipantID (recipient), From
 	// VideoFailed tells a santa their video upload didn't work.
 	VideoFailed Type = "email.video_failed" // EventID, ParticipantID (santa), UploadID
@@ -56,6 +55,10 @@ type Job struct {
 	Link          string `json:"link,omitempty"`
 	From          string `json:"from,omitempty"`
 	UploadID      string `json:"uploadId,omitempty"`
+	// NotBefore (RFC 3339) holds a job back longer than SQS can: the worker
+	// queues it again, with the same ID, until then. Used for the cooldown
+	// between new-note emails.
+	NotBefore string `json:"notBefore,omitempty"`
 
 	// Delay holds the job back before the worker sees it (SQS allows up to 15 minutes).
 	Delay time.Duration `json:"-"`
@@ -98,7 +101,7 @@ func (j Job) validate() error {
 		return need(j.Email, j.Link)
 	case Invite:
 		return need(j.EventID, j.ParticipantID, j.Link)
-	case Draw, Redraw, VideosUnlocked, EventUpdated:
+	case Draw, VideosUnlocked, EventUpdated:
 		return need(j.EventID, j.ParticipantID)
 	case MessageAlert:
 		if j.From != FromSanta && j.From != FromSantee {

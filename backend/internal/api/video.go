@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -26,6 +27,8 @@ type VideoService interface {
 	PresignUpload(ctx context.Context, key, contentType string) (video.Upload, error)
 	// PlaybackURL signs a link to key. A downloadAs filename makes it a download.
 	PlaybackURL(ctx context.Context, key, downloadAs string, expires time.Time) (string, error)
+	// DeleteObjects deletes video files, for a deleted event.
+	DeleteObjects(ctx context.Context, keys []string) error
 }
 
 // unlocked is true once the host has unlocked the videos. Nothing unlocks by date.
@@ -101,6 +104,64 @@ func getMyVideo(s *Server, ctx context.Context, c *call) (Response, error) {
 	return jsonResponse(http.StatusOK, map[string]any{"video": v}), nil
 }
 
+// cancelVideoUpload is the page's Cancel during an upload. Without it the
+// server would wait 2 hours for the file and then email the santa that their
+// upload didn't finish.
+func cancelVideoUpload(s *Server, ctx context.Context, c *call) (Response, error) {
+	if c.me.SanteeID == "" {
+		return Response{}, errNotAssigned
+	}
+	source, err := s.Store.CancelVideoUpload(ctx, c.event.ID, c.me.ID, c.me.SanteeID)
+	if errors.Is(err, store.ErrStaleVideo) {
+		return Response{}, apiErr(http.StatusConflict, "CONFLICT", "the upload already arrived, so it can't be cancelled")
+	}
+	if err != nil {
+		return Response{}, err
+	}
+	// Whatever part of the file reached S3. The transcoder would also drop it
+	// if it arrives later, so a failure here is only logged.
+	if source != "" {
+		s.deleteVideoFiles(ctx, []string{source}, false)
+	}
+	return noContent(), nil
+}
+
+// deleteMyVideo is the santa changing their mind: their video for their santee
+// goes for good, files included, so the reveal shows no video for that pair.
+// Only before the unlock: after it, everyone may already have seen or
+// downloaded it.
+func deleteMyVideo(s *Server, ctx context.Context, c *call) (Response, error) {
+	if c.me.SanteeID == "" {
+		return Response{}, errNotAssigned
+	}
+	if unlocked(c.event) {
+		return Response{}, apiErr(http.StatusConflict, "VIDEOS_UNLOCKED", "the videos are unlocked, so it can't be deleted")
+	}
+	v, err := s.Store.DeleteVideo(ctx, c.event.ID, c.me.ID, c.me.SanteeID)
+	if err != nil {
+		return Response{}, err
+	}
+	// The record is gone, so nothing plays these any more; a file left behind
+	// is only logged (the bucket's lifecycle rule removes it in the end).
+	s.deleteVideoFiles(ctx, v.Files(), false)
+	return noContent(), nil
+}
+
+// deleteVideoFiles deletes these files from the video bucket. When the caller
+// can't do anything about a failure (the record is already gone), it's only
+// logged and nil returned; with mustSucceed it's returned instead.
+func (s *Server) deleteVideoFiles(ctx context.Context, keys []string, mustSucceed bool) error {
+	if len(keys) == 0 || s.Videos == nil {
+		return nil
+	}
+	err := s.Videos.DeleteObjects(ctx, keys)
+	if err != nil && !mustSucceed {
+		s.Log.WarnContext(ctx, "could not delete video files", "keys", keys, "error", err)
+		return nil
+	}
+	return err
+}
+
 // getReceivedVideo is the video from the santee's santa. Until the host
 // unlocks the videos it is a plain 404, the same as when there is no video, so
 // nothing is given away.
@@ -115,10 +176,20 @@ func getReceivedVideo(s *Server, ctx context.Context, c *call) (Response, error)
 	if !v.Playable() {
 		return Response{}, store.ErrNotFound
 	}
-	if v, err = s.withURL(ctx, v); err != nil {
+	santa, err := s.Store.GetParticipant(ctx, c.event.ID, c.me.SantaID)
+	if err != nil {
 		return Response{}, err
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"video": map[string]any{"url": v.URL, "durationSec": v.DurationSec}}), nil
+	// The same links as GET /v1/me/pairs: after the unlock the pairs aren't secret.
+	expires := s.now().Add(playbackTTL)
+	out := pairVideo{DurationSec: v.DurationSec}
+	if out.URL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
+		return Response{}, err
+	}
+	if out.DownloadURL, err = s.Videos.PlaybackURL(ctx, v.OutputKey, downloadName(santa.Name, c.me.Name), expires); err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"video": out}), nil
 }
 
 type hostVideo struct {
@@ -155,7 +226,7 @@ func listEventVideos(s *Server, ctx context.Context, c *call) (Response, error) 
 	for _, v := range vs {
 		santa, ok := byID[v.SantaID]
 		if !ok || santa.SanteeID != v.SanteeID {
-			continue // a redraw changed this pair; the video is no longer for anyone here
+			continue // not a current pair (pairs are fixed after the draw, so this is only a guard)
 		}
 		out = append(out, hostVideo{
 			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(), DurationSec: v.DurationSec,

@@ -32,6 +32,7 @@ func main() {
 		Queue:  jobs.Queue{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
 		Google: auth.NewGoogleVerifier(mustEnv(log, "GOOGLE_CLIENT_ID")),
 		Videos: &video.Service{
+			S3:        s3.NewFromConfig(cfg),
 			Presign:   s3.NewPresignClient(s3.NewFromConfig(cfg)),
 			Bucket:    mustEnv(log, "VIDEO_BUCKET"),
 			CDNDomain: mustEnv(log, "VIDEO_CDN_DOMAIN"),

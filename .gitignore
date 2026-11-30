@@ -35,3 +35,6 @@ CLAUDE.md
 
 *.pem
 !infra/keys/*-public.pem
+
+# Playwright MCP screenshots and logs
+.playwright-mcp/

@@ -71,8 +71,10 @@ func main() {
 		Store: st, Sender: sender, SiteURL: *site, Log: log,
 		MinGap: time.Second, Now: time.Now, Sleep: worker.SleepContext,
 	}
+	queue := inProcessQueue{w, log}
+	w.Queue = queue // jobs the worker queues itself, like the next upload check
 	srv := &api.Server{
-		Store: st, Queue: inProcessQueue{w, log}, Google: auth.NewGoogleVerifier(*clientID),
+		Store: st, Queue: queue, Google: auth.NewGoogleVerifier(*clientID),
 		Videos: localVideos{}, SiteURL: *site, Now: time.Now, Log: log,
 	}
 
@@ -132,24 +134,27 @@ type inProcessQueue struct {
 	log *slog.Logger
 }
 
+// Enqueue runs each job in the background, after its Delay like SQS would
+// (the video upload check waits 15 minutes between looks).
 func (q inProcessQueue) Enqueue(_ context.Context, js ...jobs.Job) error {
-	if len(js) == 0 {
-		return nil
-	}
-	ev := events.SQSEvent{Records: make([]events.SQSMessage, len(js))}
-	for i, j := range js {
+	for _, j := range js {
 		b, err := json.Marshal(j)
 		if err != nil {
 			return err
 		}
-		ev.Records[i] = events.SQSMessage{MessageId: j.ID, Body: string(b)}
-	}
-	go func() {
-		resp, _ := q.w.Handle(context.Background(), ev)
-		for _, f := range resp.BatchItemFailures {
-			q.log.Error("job failed (in AWS, SQS would retry it)", "jobId", f.ItemIdentifier)
+		ev := events.SQSEvent{Records: []events.SQSMessage{{MessageId: j.ID, Body: string(b)}}}
+		run := func() {
+			resp, _ := q.w.Handle(context.Background(), ev)
+			for _, f := range resp.BatchItemFailures {
+				q.log.Error("job failed (in AWS, SQS would retry it)", "jobId", f.ItemIdentifier)
+			}
 		}
-	}()
+		if j.Delay > 0 {
+			time.AfterFunc(j.Delay, run)
+		} else {
+			go run()
+		}
+	}
 	return nil
 }
 
@@ -165,6 +170,8 @@ func (localVideos) PresignUpload(_ context.Context, key, contentType string) (vi
 		ExpiresAt: time.Now().UTC().Add(video.UploadExpiry).Format(time.RFC3339),
 	}, nil
 }
+
+func (localVideos) DeleteObjects(context.Context, []string) error { return nil }
 
 func (localVideos) PlaybackURL(_ context.Context, key, downloadAs string, _ time.Time) (string, error) {
 	u := "http://localhost/no-cloudfront-locally/" + key

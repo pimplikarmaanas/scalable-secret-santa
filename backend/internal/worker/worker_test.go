@@ -75,6 +75,20 @@ func (f *fakeStore) GetParticipant(_ context.Context, _, id string) (models.Part
 	return p, nil
 }
 
+func (f *fakeStore) MarkNoteAlertSent(_ context.Context, _, id, from, jobID string, at time.Time) (bool, error) {
+	p, ok := f.participants[id]
+	if pending, _ := p.NoteAlert(from); !ok || pending != jobID {
+		return false, nil
+	}
+	if from == models.NotesFromSanta {
+		p.AlertedFromSantaAt = at.UTC().Format(time.RFC3339)
+	} else {
+		p.AlertedFromSanteeAt = at.UTC().Format(time.RFC3339)
+	}
+	f.participants[id] = p
+	return true, nil
+}
+
 func (f *fakeStore) JobDone(_ context.Context, id string) (bool, error) { return f.done[id], nil }
 
 func (f *fakeStore) MarkJobDone(_ context.Context, id string, _ time.Duration) error {
@@ -203,11 +217,14 @@ func TestDatabaseErrorsAreRetried(t *testing.T) {
 }
 
 func TestSignInAndAlertEmails(t *testing.T) {
-	w, _, sender := setup()
+	w, st, sender := setup()
 	signin := jobs.New(jobs.SignIn)
 	signin.Email, signin.Link = "host@example.com", "https://flockmas.xyz/signin?token=lgn_x"
 	alert := job(jobs.MessageAlert, "bob")
 	alert.From = jobs.FromSanta
+	bob := st.participants["bob"]
+	bob.AlertFromSanta = alert.ID // the API claimed it when the note was sent
+	st.participants["bob"] = bob
 	resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "s", signin), record(t, "a", alert)}})
 	if len(resp.BatchItemFailures) != 0 || len(sender.sent) != 2 {
 		t.Fatalf("failures %v, sent %d", failedIDs(resp), len(sender.sent))
@@ -256,5 +273,54 @@ func TestEventUpdatedEmailShowsTheDetailsAsTheyAreNow(t *testing.T) {
 	}
 	if m.To != "bob@example.com" || !strings.Contains(m.Subject, "Office Party") || strings.Contains(m.Text, "Carol") {
 		t.Errorf("unexpected email: %+v", m)
+	}
+}
+
+func TestNoteAlertWaitsForCooldownAndSkipsOnceRead(t *testing.T) {
+	w, st, sender := setup()
+	q := w.Queue.(*fakeQueue)
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	w.Now = func() time.Time { return now }
+
+	alert := job(jobs.MessageAlert, "bob")
+	alert.From = jobs.FromSanta
+	alert.NotBefore = now.Add(25 * time.Minute).Format(time.RFC3339)
+	bob := st.participants["bob"]
+	bob.AlertFromSanta = alert.ID
+	st.participants["bob"] = bob
+	handle := func(j jobs.Job) events.SQSEventResponse {
+		resp, _ := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m", j)}})
+		return resp
+	}
+
+	// Too early: queued again with the same ID, for as long as SQS allows.
+	if resp := handle(alert); len(resp.BatchItemFailures) != 0 || len(sender.sent) != 0 {
+		t.Fatalf("early: failures %v, sent %d", failedIDs(resp), len(sender.sent))
+	}
+	if len(q.jobs) != 1 || q.jobs[0].ID != alert.ID || q.jobs[0].Delay != jobs.MaxDelay {
+		t.Fatalf("requeued %+v, want the same job after %s", q.jobs, jobs.MaxDelay)
+	}
+	// Still early: the rest of the wait.
+	now = now.Add(jobs.MaxDelay)
+	handle(q.jobs[0])
+	if len(q.jobs) != 2 || q.jobs[1].Delay != 10*time.Minute || len(sender.sent) != 0 {
+		t.Fatalf("second wait: %+v, sent %d", q.jobs, len(sender.sent))
+	}
+	// Cooldown over and still unread: sent, and the time is recorded.
+	now = now.Add(10 * time.Minute)
+	handle(q.jobs[1])
+	if len(sender.sent) != 1 || st.participants["bob"].AlertedFromSantaAt != now.Format(time.RFC3339) {
+		t.Fatalf("sent %d, alertedAt %q", len(sender.sent), st.participants["bob"].AlertedFromSantaAt)
+	}
+
+	// Bob opened the thread (the alert was cleared) before a later one was due: nothing is sent.
+	later := job(jobs.MessageAlert, "bob")
+	later.From = jobs.FromSanta
+	bob = st.participants["bob"]
+	bob.AlertFromSanta = ""
+	st.participants["bob"] = bob
+	handle(later)
+	if len(sender.sent) != 1 {
+		t.Errorf("alert sent after bob read the thread")
 	}
 }

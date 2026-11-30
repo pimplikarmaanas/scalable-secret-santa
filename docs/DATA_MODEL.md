@@ -30,7 +30,7 @@ One table holds everything (single-table design). The key builders in
 
 `hostId` is the first 32 hex characters of `sha256(lowercased email)`, so Google and email sign-in reach the same host. Timestamps are RFC 3339 UTC, so they sort correctly as text. Message `sentAt` has fixed milliseconds (`2006-01-02T15:04:05.000Z`) so same-second messages still sort.
 
-`version` on the event goes up with every change to who's in it: adding or removing someone, a draw, a redraw. A draw or redraw only saves if the version is still the one it read, so it can't miss someone added a moment earlier, and two at once can't both save.
+`version` on the event goes up with every change to who's in it: adding or removing someone (before the draw), and the draw itself. The draw only saves if the version is still the one it read, so it can't miss someone added a moment earlier, and two draws at once can't both save. After the draw nobody can be added or removed, so the pairs never change.
 
 ## Access patterns
 Paths include the `/v1` prefix, as the Lambda routes on the full path. Request and response shapes: [API.md](API.md).
@@ -44,9 +44,9 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `PATCH /v1/events/{id}` | Update `META` on condition it exists and `hostId` matches: SET the fields given, REMOVE the ones cleared. Doesn't touch `status` or `version`, so it can't race a draw. |
 | `GET /v1/events/{id}` | Get `META` (another host's event is `404`) + Query `begins_with(SK, "PART#")`. `santeeId` / `santaId` / `tokenHash` never leave the API: the host never sees pairs. |
 | `POST /v1/events/{id}/participants` (draft) | Transaction: put `PART#`, put `EMAIL#` if not exists (else `DUPLICATE_EMAIL`), add 1 to `participantCount` if `status = draft` and under 99 |
-| `POST /v1/events/{id}/participants` (assigned) | Redraw: the new person goes between a random santa and their santee. One transaction: `META` (version check, +1 count), put `PART#` + `EMAIL#`, update the changed `PART#`s. Emails the one santa whose santee changed, and the new person. |
+| `POST /v1/events/{id}/participants` (assigned) | Refused: `409 EVENT_LOCKED`. |
 | `DELETE …/participants/{pid}` (draft) | Transaction: delete `PART#`, `EMAIL#` and the `TOKEN#` item, subtract 1 from `participantCount` if `status = draft` |
-| `DELETE …/participants/{pid}` (assigned) | Redraw: the removed person's santa takes over their santee. One transaction: `META` (version check, -1 count), delete `PART#` / `EMAIL#` / `TOKEN#`, update the changed `PART#`s. Emails that santa. Fewer than 3 left gives `VALIDATION_ERROR`. |
+| `DELETE …/participants/{pid}` (assigned) | Refused: `409 EVENT_LOCKED`. |
 | `POST /v1/events/{id}/invites` | Per participant: transaction putting the new `TOKEN#`, deleting the old one and updating `tokenHash`. Old link stops working. Queues one invite email each. |
 | `POST /v1/events/{id}/assign` | Transaction: set `santeeId`/`santaId` on every `PART#`, set `status = assigned` if it was `draft` at the same `version`. Queues one draw email each. |
 | Any `/v1/me*` call | Get `TOKEN#<sha256(bearer)>`. Missing, or `ttl` in the past, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
@@ -66,7 +66,7 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | Transcoder | Update `VIDEO#…` on condition `uploadId` matches, so a late result for a replaced upload is ignored |
 
 ## Notes
-- **Redraw:** messages and videos are keyed by the Santa→santee pair. A changed pair starts with an empty thread and no video, as the API spec requires. Old threads stay in the table but can't be reached. Old pairs' videos are hidden from every endpoint and stay in S3 until the 60-day expiry (no clean-up job yet).
+- **Pairs are fixed after the draw.** Messages and videos are keyed by the Santa→santee pair, and since nobody can join or leave once names are drawn, every pair keeps its thread and video through to the party.
 - **Transactions** hold at most 100 items. An event's assign writes one item per participant plus the event, so events are capped at 99 participants (`EVENT_FULL`).
 - **Raw tokens are never stored.** Only the SHA-256 hash is used as a key.
 - **Error body** for every API error: `{"error": {"code": "VALIDATION_ERROR", "message": "..."}}`.

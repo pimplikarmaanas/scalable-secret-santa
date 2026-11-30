@@ -39,7 +39,16 @@ type Event struct {
 	// UnlockEmailsQueued is set once the unlock emails are on the queue. If
 	// queuing failed, pressing unlock again tries again.
 	UnlockEmailsQueued bool `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`
-	// Version goes up on every draw or redraw, so two at once can't both win.
+	// DrawEmailsPending is set by the draw and cleared once the draw emails are
+	// on the queue. If queuing failed, the host draws again (POST …/assign) to
+	// queue them: the draw itself is never redone.
+	DrawEmailsPending bool `json:"drawEmailsPending,omitempty" dynamodbav:"drawEmailsPending,omitempty"`
+	// DetailEmailsPending is set, to a new ID, by an edit guests are emailed
+	// about, and cleared once those emails are on the queue. If queuing
+	// failed, the host saves again (any PATCH) to queue them. The ID goes in
+	// the job IDs, so a retry never emails anyone twice for one edit.
+	DetailEmailsPending string `json:"-" dynamodbav:"detailEmailsPending,omitempty"`
+	// Version goes up on the draw, so two draws at once can't both win.
 	Version int `json:"-" dynamodbav:"version"`
 }
 
@@ -53,6 +62,31 @@ type Participant struct {
 	TokenHash string `json:"-" dynamodbav:"tokenHash,omitempty"`
 	SanteeID  string `json:"-" dynamodbav:"santeeId,omitempty"`
 	SantaID   string `json:"-" dynamodbav:"santaId,omitempty"`
+	// New-note emails, per thread (notes from their santa, notes from their
+	// santee). AlertFrom… holds the ID of the alert job covering their unread
+	// notes, so they get one email per batch, not one per note; it's cleared
+	// when they open the thread. AlertedFrom…At is when they were last
+	// emailed, for the cooldown between emails.
+	AlertFromSanta      string `json:"-" dynamodbav:"noteAlertFromSanta,omitempty"`
+	AlertFromSantee     string `json:"-" dynamodbav:"noteAlertFromSantee,omitempty"`
+	AlertedFromSantaAt  string `json:"-" dynamodbav:"noteAlertedFromSantaAt,omitempty"`
+	AlertedFromSanteeAt string `json:"-" dynamodbav:"noteAlertedFromSanteeAt,omitempty"`
+}
+
+// Note alerts are kept per thread, named by who wrote: their santa or their
+// santee (the same values as jobs.FromSanta and jobs.FromSantee).
+const (
+	NotesFromSanta  = "santa"
+	NotesFromSantee = "santee"
+)
+
+// NoteAlert returns the alert job covering their unread notes from `from`,
+// and when they were last emailed about that thread.
+func (p Participant) NoteAlert(from string) (jobID, lastSent string) {
+	if from == NotesFromSanta {
+		return p.AlertFromSanta, p.AlertedFromSantaAt
+	}
+	return p.AlertFromSantee, p.AlertedFromSanteeAt
 }
 
 type Message struct {

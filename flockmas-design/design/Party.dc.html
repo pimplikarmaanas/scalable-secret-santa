@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Party reveal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800&amp;family=Caveat:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{opacity:.85}
+button:disabled{opacity:.45;cursor:default}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-direction: column; background: {{t.night}}; color: #F5EADB; font-family: Nunito, system-ui, sans-serif; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: 8%; top: 14%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 22%; top: 70%; width: 4px; height: 4px; border-radius: 50%; background: #FFFFFF; opacity: .5"></div>
+<div aria-hidden="true" style="position: absolute; left: 88%; top: 18%; width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .6"></div>
+<div aria-hidden="true" style="position: absolute; left: 74%; top: 82%; width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF; opacity: .5"></div>
+<header style="position: relative; padding: 16px 32px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid rgba(245,234,219,.18)">
+<div style="display: flex; align-items: center; gap: 12px"><svg width="38" height="38" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Flockmas home"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></svg><div style="display: flex; flex-direction: column"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">Studio Flockmas 2026</span><span style="font-size: 14px; color: #DCE2EE">The reveal</span></div></div>
+<div style="display: flex; align-items: center; gap: 18px">
+<sc-if value="{{showProgress}}" hint-placeholder-val="{{ true }}"><span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 20px">{{progressLabel}}</span></sc-if>
+<a href="Dashboard.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 800; color: #F5EADB">Exit to dashboard</a>
+</div>
+</header>
+<sc-if value="{{showProgress}}" hint-placeholder-val="{{ true }}"><div role="progressbar" aria-label="Pairs revealed" aria-valuemin="0" aria-valuemax="{{total}}" aria-valuenow="{{revealed}}" style="position: relative; height: 8px; background: rgba(245,234,219,.15)"><div style="width: {{progressPct}}; height: 100%; background: #D69A2D"></div></div></sc-if>
+
+<main style="position: relative; flex: 1; max-width: 1200px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 40px 32px; display: flex; flex-direction: column; justify-content: center; gap: 28px">
+
+<sc-if value="{{sStart}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+<div style="padding: 18px; border-radius: 50%; background: #F5EADB"><svg width="96" height="78" viewBox="0 0 88 72" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon holding a gift tag"><g transform="translate(2 8)"><path d="M12 40 L4 35 L6 45 Z" fill="#FFFFFF"></path><ellipse cx="28" cy="41" rx="18" ry="13" fill="#FFFFFF"></ellipse><path d="M16 39 Q26 31 36 40 Q26 46 16 39 Z" fill="#DCE7F2"></path><circle cx="43" cy="25" r="10" fill="#FFFFFF"></circle><path d="M52 25 L60 27.5 L52 30 Z" fill="#D69A2D"></path><circle cx="46.5" cy="26" r="1.6" fill="#2A1E16" stroke="none"></circle><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path><path d="M35 32 Q43 37 51 31 L51 35 Q43 41 35 36 Z" fill="#A3202A"></path><path d="M39 36 L37 45 L41 45 L42 37" fill="#A3202A"></path><path d="M24 54 L23 59 M32 54 L33 59"></path></g><path d="M62 35 Q66 41 69 45"></path><path d="M64 45 L80 45 L85 51.5 L80 58 L64 58 Z" fill="#FFFDF8"></path><circle cx="80" cy="51.5" r="1.3"></circle><text x="66" y="54" font-family="Caveat, cursive" font-size="7" font-weight="700" fill="#A3202A" stroke="none">To: you</text></svg></div>
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 34px; line-height: 1; color: #F8E8C6">gather round, flock</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 56px; line-height: 1.05">Who had whom?</h1>
+<p style="margin: 0; max-width: 560px; font-size: 19px; line-height: 1.5; color: #DCE2EE">{{total}} pairs, in a random order picked when you start. Each click shows the next pair and its video. Nobody can skip ahead, you included.</p>
+<button type="button" onClick="{{next}}" disabled="{{busy}}" style="min-height: 64px; padding: 0 36px; font: 600 22px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid #2A1E16; border-radius: {{t.btnR}}; box-shadow: 4px 4px 0 #2A1E16; cursor: pointer">{{startLabel}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{sPair}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: center">
+<div style="flex: 3 1 480px; min-width: 0">
+<sc-if value="{{pair.hasVideo}}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="Video from {{pair.santa}} to {{pair.santee}}" style="position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 24px 10px 26px 12px / 12px 26px 10px 24px; border: 2px solid #F5EADB; background: #18263A; overflow: hidden; display: flex; align-items: center; justify-content: center">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: #DCE7F2; opacity: .9; border-radius: 50% 50% 0 0 / 30px 30px 0 0"></div>
+<button type="button" aria-label="Play video" style="position: relative; width: 88px; height: 88px; border-radius: 50%; background: rgba(255,253,248,.95); border: 2px solid #2A1E16; color: #2A1E16; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg></button>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 12px; color: #2A1E16; font-size: 15px; font-weight: 800">
+<div style="flex: 1; height: 8px; border-radius: 4px; background: rgba(42,30,22,.25)"><div style="width: 0%; height: 100%; background: #A3202A; border-radius: 4px"></div></div><span>0:00 / {{pair.duration}}</span>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{pair.noVideo}}" hint-placeholder-val="{{ false }}">
+<div style="width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box; border-radius: 24px 10px 26px 12px / 12px 26px 10px 24px; border: 2px dashed rgba(245,234,219,.5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 32px; color: #F8E8C6">no video for this pair</span>
+<span style="font-size: 17px; color: #DCE2EE">Ask {{pair.santaFirst}} to say a few words instead!</span>
+</div>
+</sc-if>
+</div>
+<div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 30px; line-height: 1; color: #F8E8C6">pair {{pair.n}}</span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 16px; font-weight: 800; color: #DCE2EE; text-transform: uppercase; letter-spacing: .06em">Secret Santa</span>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 48px; line-height: 1.05">{{pair.santa}}</span>
+</div>
+<span aria-hidden="true" style="display: flex; align-items: center; gap: 10px; color: #D69A2D"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M6 14l6 6 6-6"></path></svg><span style="font-family: Caveat, cursive; font-weight: 700; font-size: 28px">shopped for</span></span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 16px; font-weight: 800; color: #DCE2EE; text-transform: uppercase; letter-spacing: .06em">Santee</span>
+<span style="font-family: Fredoka, sans-serif; font-weight: 600; font-size: 48px; line-height: 1.05">{{pair.santee}}</span>
+</div>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<button type="button" onClick="{{back}}" disabled="{{atFirst}}" style="min-height: 56px; padding: 0 26px; display: inline-flex; align-items: center; gap: 8px; font: 600 18px Fredoka, sans-serif; color: #2A1E16; background: #FFFDF8; border: 2px solid #2A1E16; border-radius: {{t.btnR2}}; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Previous pair</button>
+<button type="button" onClick="{{next}}" disabled="{{busy}}" style="min-height: 56px; padding: 0 30px; display: inline-flex; align-items: center; gap: 8px; font: 600 20px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid #2A1E16; border-radius: {{t.btnR}}; box-shadow: 4px 4px 0 #2A1E16; cursor: pointer">{{nextLabel}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+</sc-if>
+
+<sc-if value="{{sDone}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+<div style="padding: 18px; border-radius: 50%; background: #F5EADB"><svg width="120" height="120" viewBox="0 0 64 64" fill="none" stroke="#2A1E16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="The pigeon flying off with your video"><path d="M14 35 L5 31 L7 40 Z" fill="#FFFFFF"></path><ellipse cx="30" cy="36" rx="17" ry="9" fill="#FFFFFF"></ellipse><path d="M22 32 Q19 12 36 7 Q34 22 34 33 Z" fill="#DCE7F2"></path><circle cx="46" cy="29" r="9" fill="#FFFFFF"></circle><path d="M54 28 L61 30 L54 32 Z" fill="#D69A2D"></path><circle cx="49" cy="28" r="1.5" fill="#2A1E16" stroke="none"></circle><g transform="translate(46 29) scale(0.9) translate(-43 -25)"><path d="M35 21 C36 10 30 6 24 8 C31 5 45 6 51 19 Z" fill="#A3202A"></path><circle cx="23" cy="8.5" r="3.5" fill="#FFFFFF"></circle><path d="M33 22 Q43 15 53 19.5 L53.5 23.5 Q43 19 33.5 26 Z" fill="#FFFFFF"></path></g><path d="M38 35 Q45 39 52 34 L52 37 Q45 42 38 38 Z" fill="#A3202A"></path><path d="M28 44 L27 47 M34 44 L35 47"></path><rect x="21" y="47" width="20" height="13" rx="1" fill="#FFFDF8"></rect><path d="M21 47 L31 54 L41 47"></path><path d="M4 20 h6 M2 26 h5"></path></svg></div>
+<span style="font-family: Caveat, cursive; font-weight: 700; font-size: 34px; line-height: 1; color: #F8E8C6">that's the whole flock</span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 52px; line-height: 1.05">All {{total}} pairs revealed</h1>
+<p style="margin: 0; max-width: 560px; font-size: 19px; line-height: 1.5; color: #DCE2EE">Unlock the videos so everyone can watch and download them on their own phone. Until you do, guests still see only their own santee.</p>
+<div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center">
+<button type="button" onClick="{{back}}" style="min-height: 56px; padding: 0 24px; font: 600 18px Fredoka, sans-serif; color: #2A1E16; background: #FFFDF8; border: 2px solid #2A1E16; border-radius: {{t.btnR2}}; cursor: pointer">Back to the last pair</button>
+<button type="button" onClick="{{openUnlock}}" style="min-height: 60px; padding: 0 30px; display: inline-flex; align-items: center; gap: 8px; font: 600 20px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid #2A1E16; border-radius: {{t.btnR}}; box-shadow: 4px 4px 0 #2A1E16; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 7.7-1.5"></path></svg>Unlock videos for everyone</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{sUnlocked}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+<span style="width: 96px; height: 96px; border-radius: 50%; background: #E3EEDF; color: #2F5D3A; border: 2px solid #2A1E16; display: flex; align-items: center; justify-content: center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>
+<h1 style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 52px; line-height: 1.05">Videos unlocked</h1>
+<p style="margin: 0; max-width: 560px; font-size: 19px; line-height: 1.5; color: #DCE2EE">We've emailed all {{total}} guests. Everyone can now see every pair and watch or download every video from their own link. Videos are kept for 60 days after upload.</p>
+<div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center">
+<a href="AllVideos.dc.html" style="min-height: 58px; padding: 0 28px; display: inline-flex; align-items: center; text-decoration: none; font: 600 19px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid #2A1E16; border-radius: {{t.btnR}}; box-shadow: 4px 4px 0 #2A1E16">See all pairs and videos</a>
+<a href="Dashboard.dc.html" style="min-height: 58px; padding: 0 24px; display: inline-flex; align-items: center; text-decoration: none; font: 600 18px Fredoka, sans-serif; color: #2A1E16; background: #FFFDF8; border: 2px solid #2A1E16; border-radius: {{t.btnR2}}">Back to dashboard</a>
+</div>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{dUnlock}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(18,12,10,.65); display: flex; justify-content: center; align-items: center; padding: 16px; z-index: 10">
+<div role="alertdialog" aria-modal="true" aria-labelledby="ul-t" aria-describedby="ul-d" style="width: 100%; max-width: 500px; background: {{t.bg}}; color: {{t.ink}}; border: 2px solid {{t.ink}}; border-radius: {{t.cardR}}; box-shadow: 6px 6px 0 #2A1E16; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="ul-t" style="margin: 0; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 28px; line-height: 1.15">Unlock videos for everyone?</h2>
+<ul id="ul-d" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.45">
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.pine}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>Every guest sees every pair and can watch and download every video.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.goldText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M4 6h16v12H4z"></path><path d="M4 7l8 6 8-6"></path></svg><span>All {{total}} guests get an email saying the videos are open. It doesn't name any pairs.</span></li>
+<li style="display: flex; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.primaryText}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><span><strong>This can't be undone.</strong> Videos can't be locked again.</span></li>
+</ul>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end">
+<button type="button" onClick="{{closeUnlock}}" style="min-height: 52px; padding: 0 22px; font: 600 17px Fredoka, sans-serif; color: {{t.ink}}; background: {{t.surface}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR2}}; cursor: pointer">Not yet</button>
+<button type="button" onClick="{{confirmUnlock}}" disabled="{{busy}}" style="min-height: 52px; padding: 0 24px; font: 600 17px Fredoka, sans-serif; color: #FFFFFF; background: {{t.primary}}; border: 2px solid {{t.ink}}; border-radius: {{t.btnR}}; box-shadow: 3px 3px 0 {{t.ink}}; cursor: pointer">{{unlockLabel}}</button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"Theme"},"step":{"editor":"enum","options":["start","pair","done","unlocked"],"default":"pair","section":"State"},"pair":{"editor":"int","default":2,"min":1,"max":10,"section":"State"},"unlockOpen":{"editor":"boolean","default":false,"section":"State"},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+componentWillUnmount() { if (this._to) clearTimeout(this._to); }
+renderVals() {
+const R1 = '255px 18px 225px 18px / 18px 225px 18px 255px', R2 = '18px 255px 18px 225px / 225px 18px 255px 18px', R3 = '22px 8px 24px 10px / 10px 24px 8px 22px', R4 = '14px 6px 16px 8px';
+const L = {paper:'fm-paper',canvas:'#F1E7D6',bg:'#FBF5EA',surface:'#FFFDF8',surface2:'#F3E8D6',ink:'#2A1E16',muted:'#6B5A4A',line:'#E6D8C3',cardBorder:'#2A1E16',primary:'#A3202A',primaryDeep:'#2A1E16',onPrimary:'#FFFFFF',primarySoft:'#F6DEDB',primaryText:'#A3202A',goldSoft:'#F8E8C6',goldText:'#7A5100',goldInk:'#4A3200',pine:'#2F5D3A',pineSoft:'#E3EEDF',skeleton:'#EFE3D0',night:'#24405F',nightBorder:'#2A1E16',shadow:'4px 4px 0 #2A1E16',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const D = {paper:'',canvas:'#0A0706',bg:'#120C0A',surface:'#1E1612',surface2:'#2A1F19',ink:'#F5EADB',muted:'#CDBBA5',line:'#3D3028',cardBorder:'#CDBBA5',primary:'#B8323B',primaryDeep:'#F5EADB',onPrimary:'#FFFFFF',primarySoft:'#3D2220',primaryText:'#F08A8F',goldSoft:'#3A2E1C',goldText:'#E0B252',goldInk:'#F3DDB0',pine:'#8FBF94',pineSoft:'#23301F',skeleton:'#2E231C',night:'#1E3350',nightBorder:'#CDBBA5',shadow:'4px 4px 0 #CDBBA5',btnR:R1,btnR2:R2,cardR:R3,inputR:R4};
+const t = (this.props.dark ?? false) ? D : L;
+const P = [['Chris Park','Dana Wu','0:51'],['Maya Chen','Jordan Lee','0:42'],['Gabe Ortiz','Maya Chen',''],['Sam Rivera','Priya Shah','1:12'],['Fatima Noor','Gabe Ortiz',''],['Priya Shah','Alex Kim','1:58'],['Jordan Lee','Sam Rivera',''],['Eli Brooks','Fatima Noor','1:30'],['Alex Kim','Chris Park',''],['Dana Wu','Eli Brooks','']];
+const total = P.length;
+const st = this.state || {};
+const pstep = this.props.step || 'pair';
+const startIdx = pstep === 'start' ? -1 : (pstep === 'pair' ? Math.max(0, Math.min(total - 1, (this.props.pair ?? 2) - 1)) : total);
+const idx = st.idx ?? startIdx;
+const revealed = st.revealed ?? (pstep === 'start' ? 0 : (pstep === 'pair' ? startIdx + 1 : total));
+const unlocked = st.unlocked ?? (pstep === 'unlocked');
+const dUnlock = st.dUnlock ?? (this.props.unlockOpen ?? false);
+const busy = st.busy ?? false;
+const cur = P[Math.max(0, Math.min(total - 1, idx))];
+const pair = { n: Math.max(0, Math.min(total - 1, idx)) + 1, santa: cur[0], santee: cur[1], santaFirst: cur[0].split(' ')[0], duration: cur[2], hasVideo: !!cur[2], noVideo: !cur[2] };
+const sUnlocked = unlocked;
+const sStart = !unlocked && idx < 0;
+const sDone = !unlocked && idx >= total;
+const sPair = !unlocked && idx >= 0 && idx < total;
+const next = () => {
+if (idx + 1 < revealed) { this.setState({ idx: idx + 1 }); return; }
+if (revealed >= total) { this.setState({ idx: total }); return; }
+this.setState({ busy: true });
+this._to = setTimeout(() => this.setState({ busy: false, idx: idx + 1, revealed: revealed + 1 }), 500);
+};
+return { t: t, total: total, revealed: revealed, pair: pair,
+sStart: sStart, sPair: sPair, sDone: sDone, sUnlocked: sUnlocked, showProgress: !sUnlocked, dUnlock: dUnlock, busy: busy,
+progressLabel: revealed + ' of ' + total + ' revealed', progressPct: Math.round(revealed / total * 100) + '%',
+atFirst: idx <= 0,
+startLabel: busy ? 'Revealing…' : 'Reveal the first pair',
+nextLabel: busy ? 'Revealing…' : (idx + 1 >= total ? 'Finish' : 'Next pair'),
+next: next,
+back: () => this.setState({ idx: Math.max(0, Math.min(idx, total) - 1) }),
+openUnlock: () => this.setState({ dUnlock: true }),
+closeUnlock: () => this.setState({ dUnlock: false }),
+unlockLabel: busy ? 'Unlocking…' : 'Unlock and email everyone',
+confirmUnlock: () => { this.setState({ busy: true }); this._to = setTimeout(() => this.setState({ busy: false, dUnlock: false, unlocked: true }), 800); } };
+}
+}
+</script>
+</body>
+</html>
