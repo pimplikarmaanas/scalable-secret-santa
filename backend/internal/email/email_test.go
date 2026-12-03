@@ -62,6 +62,22 @@ func TestLinksAndNamesAppear(t *testing.T) {
 	}
 }
 
+func TestFollowUpsLinkToMeWithDeviceNote(t *testing.T) {
+	d := models.EmailData{RecipientName: "Alice", EventName: "Party", SanteeName: "Bob", SiteURL: "https://flockmas.xyz"}
+	for _, name := range []string{Draw, EventUpdated, MessageAlert, VideoFailed, VideosUnlocked} {
+		m, err := Render(name, "a@example.com", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(m.Text, "https://flockmas.xyz/me") || !strings.Contains(m.HTML, `href="https://flockmas.xyz/me"`) {
+			t.Errorf("%s: missing the /me link", name)
+		}
+		if !strings.Contains(m.Text, "link in your invite email") || !strings.Contains(m.HTML, "link in your invite email") {
+			t.Errorf("%s: missing the device note", name)
+		}
+	}
+}
+
 func TestHTMLIsEscaped(t *testing.T) {
 	m, err := Render(Draw, "a@example.com", models.EmailData{RecipientName: "<script>x</script>", EventName: "Party", SanteeName: "Bob"})
 	if err != nil {

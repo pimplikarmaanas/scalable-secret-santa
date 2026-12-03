@@ -10,7 +10,8 @@ The host changed the details for the Secret Santa "{{.EventName}}". Here's the p
 {{end}}
 Anything in earlier emails that differs from this is out of date.
 
-Open your invite link for the rest: {{.SiteURL}}
+See the rest on Flockmas: {{.SiteURL}}/me
+This works on the device where you first opened your invite link. On another device, use the link in your invite email.
 {{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The host changed the details for the Secret Santa <strong>{{.EventName}}</strong>. Here's the plan now:</p>{{template "details" .}}<p>Anything in earlier emails that differs from this is out of date.</p><p>Open your invite link for the rest.</p>{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The host changed the details for the Secret Santa <strong>{{.EventName}}</strong>. Here's the plan now:</p>{{template "details" .}}<p>Anything in earlier emails that differs from this is out of date.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}
