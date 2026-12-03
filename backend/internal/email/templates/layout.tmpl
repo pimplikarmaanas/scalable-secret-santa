@@ -7,4 +7,5 @@
 <p style="max-width:520px;margin:16px auto 0;font-size:12px;color:#6b726d">You're getting this because someone added you to a Secret Santa on Flockmas.</p>
 </body></html>{{end}}
 {{define "button"}}<p style="margin:24px 0"><a href="{{.}}" style="background:#b3261e;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block">Open Flockmas</a></p>{{end}}
+{{define "meButton"}}{{template "button" (printf "%s/me" .SiteURL)}}<p style="color:#6b726d;font-size:14px">This button works on the device where you first opened your invite link. On another device, use the link in your invite email.</p>{{end}}
 {{define "details"}}{{if or .EventDate .Location .Virtual .CallURL .Budget}}<p style="color:#6b726d;font-size:14px">{{if .EventDate}}Date: {{.EventDate}}{{if .EventTime}} at {{.EventTime}} ({{.TimeZone}}){{end}}<br>{{end}}{{if .Location}}Where: {{.Location}}<br>{{else if .Virtual}}Where: Online<br>{{end}}{{if .CallURL}}Call link: <a href="{{.CallURL}}" style="color:#b3261e">{{.CallURL}}</a><br>{{end}}{{if .Budget}}Budget: {{.Budget}}{{end}}</p>{{end}}{{end}}

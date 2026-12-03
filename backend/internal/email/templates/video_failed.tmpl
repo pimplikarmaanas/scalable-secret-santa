@@ -7,9 +7,10 @@ The video you're making for {{.SanteeName}} in "{{.EventName}}" didn't work.
 {{if .KeptPrevious}}
 Your earlier video is still saved and will be played.
 {{end}}
-Open your invite link to try again: {{.SiteURL}}
+Try again: {{.SiteURL}}/me
+This works on the device where you first opened your invite link. On another device, use the link in your invite email.
 
 Don't worry, {{.SanteeName}} hasn't been told anything.
 {{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The video you're making for <strong>{{.SanteeName}}</strong> in <strong>{{.EventName}}</strong> didn't work.</p><p>{{.Reason}}</p>{{if .KeptPrevious}}<p>Your earlier video is still saved and will be played.</p>{{end}}<p>Open your invite link to try again. Don't worry, {{.SanteeName}} hasn't been told anything.</p>{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The video you're making for <strong>{{.SanteeName}}</strong> in <strong>{{.EventName}}</strong> didn't work.</p><p>{{.Reason}}</p>{{if .KeptPrevious}}<p>Your earlier video is still saved and will be played.</p>{{end}}<p>Don't worry, {{.SanteeName}} hasn't been told anything.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}
