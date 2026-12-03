@@ -4,7 +4,8 @@
 Names have been drawn for "{{.EventName}}". You're the Secret Santa for: {{.SanteeName}}
 {{if .Budget}}Budget: {{.Budget}}
 {{end}}
-Open your invite link to see their wishlist and send them a message: {{.SiteURL}}
+See their wishlist and send them a message: {{.SiteURL}}/me
+This works on the device where you first opened your invite link. On another device, use the link in your invite email.
 {{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Names have been drawn for <strong>{{.EventName}}</strong>. You're the Secret Santa for:</p><p style="font-size:22px;margin:8px 0"><strong>{{.SanteeName}}</strong></p>{{template "details" .}}<p>Open your invite link to see their wishlist and send them a message.</p>{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Names have been drawn for <strong>{{.EventName}}</strong>. You're the Secret Santa for:</p><p style="font-size:22px;margin:8px 0"><strong>{{.SanteeName}}</strong></p>{{template "details" .}}<p>See their wishlist and send them a message.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}
