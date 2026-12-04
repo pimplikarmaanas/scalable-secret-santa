@@ -12,6 +12,7 @@ export type ErrorCode =
   | 'REVEAL_DONE'
   | 'CONFLICT'
   | 'VIDEOS_UNLOCKED'
+  | 'WISHLIST_FULL'
   | 'RATE_LIMITED'
   | 'INTERNAL'
   | 'NETWORK';
@@ -45,7 +46,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function api<T>(
   who: Who,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {

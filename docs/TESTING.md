@@ -103,6 +103,13 @@ Test those on the deployed backend; see "Video, for real" at the end.
 - [x] The Santee, Messages and Video tabs each say they open after the draw.
 - [x] Open `/me` later in the same browser: still signed in.
 - [x] A made-up `/join?token=inv_nope`: "This link has expired".
+- [ ] **Wishlist** (Home's "Start your wishlist", or the **My list** tab):
+  - Empty: "Nothing here yet".
+  - Add an idea with only a name; then one with a link typed as `etsy.com/…` (it gets `https://` added and shows "etsy.com"), a price over the budget ("Over budget"), and a note.
+  - Saving with no name: "Give it a name".
+  - Move ideas up and down; refresh: the order stays.
+  - Edit an idea and clear its link: "Open link" goes away.
+  - Delete asks first, then the idea is gone.
 
 ## 6. The draw
 - [x] The draw dialog warns that the guest list is set afterwards. Confirm: "Names drawn", the party card appears, and the board says "No videos yet".
@@ -125,6 +132,8 @@ Test those on the deployed backend; see "Video, for real" at the end.
   - A virtual event shows "Join the call".
 - [x] "{Host} asked for a video" shows if the event asks for videos.
 - [x] The Santee page shows the budget, the date, and "Ask {name} a question".
+- [ ] The Santee page shows the santee's wishlist in their order, with notes and "Open on {store}" (opens a new tab). No edit buttons. With an empty list: "{name} hasn't added anything yet".
+- [ ] The santee reorders or edits their list; refresh the santa's Santee page: it matches.
 
 ## 8. Messages (two guests side by side)
 - [x] Guest A taps an idea chip and sends it. The santee's "From my Santa" shows it as **Your Secret Santa** within about 15 seconds, without a refresh.

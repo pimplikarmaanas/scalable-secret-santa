@@ -1,9 +1,11 @@
 package clients
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -612,8 +614,118 @@ func (s *DynamoDB) ListThread(ctx context.Context, eventID, santaID, santeeID st
 
 func (s *DynamoDB) ListWishes(ctx context.Context, eventID, participantID string) ([]models.WishItem, error) {
 	ws := []models.WishItem{}
-	err := s.queryPrefix(ctx, EventPK(eventID), WishPrefix(participantID), &ws)
-	return ws, err
+	if err := s.queryPrefix(ctx, EventPK(eventID), WishPrefix(participantID), &ws); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(ws, func(a, b models.WishItem) int {
+		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
+	})
+	return ws, nil
+}
+
+func (s *DynamoDB) AddWish(ctx context.Context, eventID, participantID string, w models.WishItem) (models.WishItem, error) {
+	ws, err := s.ListWishes(ctx, eventID, participantID)
+	if err != nil {
+		return w, err
+	}
+	if len(ws) >= models.MaxWishes {
+		return w, models.ErrWishlistFull
+	}
+	w.Rank = 0
+	if len(ws) > 0 {
+		w.Rank = ws[len(ws)-1].Rank + 1
+	}
+	it, err := item(EventPK(eventID), WishSK(participantID, w.ID), w, nil)
+	if err != nil {
+		return w, err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: s.table, Item: it, ConditionExpression: aws.String("attribute_not_exists(PK)"),
+	})
+	return w, err
+}
+
+func (s *DynamoDB) UpdateWish(ctx context.Context, eventID, participantID string, w models.WishItem) (models.WishItem, error) {
+	var set, remove []string
+	names := map[string]string{}
+	values := map[string]av{}
+	for _, f := range []struct{ attr, value string }{{"title", w.Title}, {"url", w.URL}, {"price", w.Price}, {"note", w.Note}} {
+		names["#"+f.attr] = f.attr
+		if f.value == "" {
+			remove = append(remove, "#"+f.attr)
+		} else {
+			set = append(set, "#"+f.attr+" = :"+f.attr)
+			values[":"+f.attr] = str(f.value)
+		}
+	}
+	expr := "SET " + strings.Join(set, ", ")
+	if len(remove) > 0 {
+		expr += " REMOVE " + strings.Join(remove, ", ")
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), WishSK(participantID, w.ID)),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String("attribute_exists(PK)"),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		return w, models.ErrNotFound
+	}
+	if err != nil {
+		return w, err
+	}
+	var out models.WishItem
+	err = attributevalue.UnmarshalMap(res.Attributes, &out)
+	return out, err
+}
+
+func (s *DynamoDB) DeleteWish(ctx context.Context, eventID, participantID, itemID string) error {
+	_, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName:           s.table,
+		Key:                 key(EventPK(eventID), WishSK(participantID, itemID)),
+		ConditionExpression: aws.String("attribute_exists(PK)"),
+	})
+	if conditionFailed(err) {
+		return models.ErrNotFound
+	}
+	return err
+}
+
+func (s *DynamoDB) ReorderWishes(ctx context.Context, eventID, participantID string, itemIDs []string) error {
+	if len(itemIDs) == 0 {
+		return nil
+	}
+	writes := make([]types.TransactWriteItem, len(itemIDs))
+	for i, id := range itemIDs {
+		writes[i] = types.TransactWriteItem{Update: &types.Update{
+			TableName:                 s.table,
+			Key:                       key(EventPK(eventID), WishSK(participantID, id)),
+			UpdateExpression:          aws.String("SET #rank = :rank"),
+			ConditionExpression:       aws.String("attribute_exists(PK)"),
+			ExpressionAttributeNames:  map[string]string{"#rank": "rank"},
+			ExpressionAttributeValues: map[string]av{":rank": num(int64(i))},
+		}}
+	}
+	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	if cancelReasons(err) != nil {
+		return models.ErrConflict
+	}
+	return err
+}
+
+func (s *DynamoDB) DeleteWishes(ctx context.Context, eventID, participantID string) error {
+	ws, err := s.ListWishes(ctx, eventID, participantID)
+	if err != nil {
+		return err
+	}
+	keys := make([]map[string]av, len(ws))
+	for i, w := range ws {
+		keys[i] = key(EventPK(eventID), WishSK(participantID, w.ID))
+	}
+	return s.deleteKeys(ctx, keys)
 }
 
 func (s *DynamoDB) StartVideoUpload(ctx context.Context, eventID string, v models.Video) error {

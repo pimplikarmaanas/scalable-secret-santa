@@ -73,7 +73,12 @@ Reveal and unlock need the names drawn (`409 NOT_ASSIGNED`). Links are signed fo
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /v1/me` | | `200 {"event","me","host":{"name"?}}`. Marks them as joined. `host` has only the host's name (never their email), and is `{}` if they haven't set one. |
-| `GET /v1/me/santee` | | `200 {"santee":{"name"},"wishlist":[…]}` |
+| `GET /v1/me/santee` | | `200 {"santee":{"name"},"wishlist":[…]}`: the santee's wishlist, favorite first, as `GET /v1/me/wishlist`. |
+| `GET /v1/me/wishlist` | | `200 {"wishlist":[{"itemId","title","url"?,"price"?,"note"?}]}`, favorite first. Works before the draw too. |
+| `POST /v1/me/wishlist` | `{"title","url"?,"price"?,"note"?}` | `201 {"item"}`, added last. `title` is required (up to 120 characters); `url` must be http or https (up to 2000); `price` is free text (up to 30); `note` up to 200. `409 WISHLIST_FULL` at 50 ideas. |
+| `PUT /v1/me/wishlist/{itemId}` | as `POST` | `200 {"item"}`. Replaces the idea; a field left out is cleared. `404` if it isn't on this guest's list. |
+| `DELETE /v1/me/wishlist/{itemId}` | | `204`. `404` if it isn't on this guest's list. |
+| `PUT /v1/me/wishlist/order` | `{"itemIds":[…]}` (every idea on the list, once each) | `200 {"wishlist"}` in the new order. `409 CONFLICT` if the IDs don't match the list (it changed in another tab). |
 | `GET /v1/me/messages?with=santee\|santa` | | `200 {"messages":[{"messageId","from":"me"\|"them","body","sentAt"}],"unread"}`, oldest first. The santa is never named. Opening a thread marks it read; `unread` is as `GET /v1/me/unread`, after that. |
 | `GET /v1/me/unread` | | `200 {"unread":{"santa":bool,"santee":bool}}`: whether the thread with their santa / santee has notes they haven't opened (for the dots on the Messages tab). Both `false` before the draw. |
 | `POST /v1/me/messages` | `{"with":"santee"\|"santa","body"}` (up to 2000 characters) | `201 {"message"}`. Emails the other person an alert without the message text, once per batch: after one alert, more notes in that thread don't email them again until they open it (`GET /v1/me/messages` for that thread). Alerts about the same thread are also at least 30 minutes apart: a note within 30 minutes of the last alert is held until then, and dropped if they've opened the thread by then. Once the note is saved it's `201` even if its alert can't be queued, so the page never sends it twice. |

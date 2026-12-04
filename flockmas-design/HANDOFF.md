@@ -53,7 +53,7 @@ The light theme's paper texture is the `.fm-paper` CSS class in each file's `<st
 | Dashboard (+ DashboardConfirm, DashboardDrawn, DashboardAdd, DashboardRemove) | `/events/:id` | host | `GET /v1/events/{id}`, `POST`/`DELETE …/participants`, `POST …/invites` (resend), `POST …/assign`, `GET …/videos` |
 | Party (+ PartyStart, PartyUnlock) | `/events/:id/party` | host | `GET …/reveal`, `POST …/reveal/next`, `POST …/unlock` |
 | Reveal (participant home) | `/join?token=inv_…` | participant | `GET /v1/me`, `GET /v1/me/santee` |
-| Wishlist | `/me/wishlist` | participant | `/v1/me/wishlist` (not built yet) |
+| Wishlist | `/me/wishlist` | participant | `GET`/`POST /v1/me/wishlist`, `PUT`/`DELETE /v1/me/wishlist/{itemId}`, `PUT /v1/me/wishlist/order` |
 | Santee | `/me/santee` | participant | `GET /v1/me/santee` |
 | Video (+ VideoReceive, VideoStates) | `/me/video` | participant | `POST /v1/me/video/upload` (presigned POST), `GET /v1/me/video`, `GET /v1/me/video/received` |
 | Messages | `/me/notes` | participant | `GET`/`POST /v1/me/messages?with=santee\|santa` |
@@ -65,7 +65,7 @@ State tweaks in each file's `data-props` (e.g. `mode`, `step`, `dialog`, `drawn`
 ## Additions
 `design/Additions.html` is plain HTML (open it in a browser) with the screens and states the export is missing: the host name step, time zone and video request on Create event, Edit event, "Not invited" people, the videos board showing only santees with a video, the guest home for online events / other time zones / the host's note, the host's all-pairs page, and error toasts. Same tokens and components as above.
 
-## Not in the API yet
-- Wishlist endpoints and link previews (later)
+## Not built on purpose
+- Wishlist link previews and photos: guests type each idea by hand (ARCHITECTURE.md, Decision 2). The page shows the hand-entry form straight away, with a gift icon in place of a photo.
 
 Event time, time zone, video-call link and editing an event (`PATCH /v1/events/{id}`, before or after the draw) are in the API now.

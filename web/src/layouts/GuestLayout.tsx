@@ -11,6 +11,7 @@ import { useUnread } from '../lib/unread';
 
 const tabs: Array<{ to: string; label: string; icon: IconName; also?: string[] }> = [
   { to: '/me', label: 'Home', icon: 'home' },
+  { to: '/me/wishlist', label: 'My list', icon: 'list' },
   { to: '/me/santee', label: 'Santee', icon: 'gift' },
   { to: '/me/video', label: 'Video', icon: 'video', also: ['/me/videos'] },
   { to: '/me/messages', label: 'Messages', icon: 'chat' },

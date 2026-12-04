@@ -20,7 +20,7 @@ One table holds everything (single-table design). The key builders in
 | Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
 | Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl` |
-| Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `url`, `title`, `price`, `imageUrl` |
+| Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `title`, `url`, `price`, `note`, `rank` (0 = favorite; sorted in code) |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
 | Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |
 | Sign-in link | `LOGIN#<sha256(token)>` | `LOGIN` | | `email`, `ttl` (15 min). Deleted when used. |
@@ -52,7 +52,8 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | Any `/v1/me*` call | Get `TOKEN#<sha256(bearer)>`. Missing, or `ttl` in the past, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
 | `GET /v1/me` | Set `joined = true` on my `PART#` the first time |
 | `GET /v1/me/santee` | Get my `PART#`, then the santee's `PART#` + Query `WISH#<santeeId>#` |
-| `/v1/me/wishlist` (not built yet) | Query / put / update / delete under `WISH#<me>#`. Limit 50, checked with a count query. |
+| `/v1/me/wishlist` | Query / put / update / delete under `WISH#<me>#`. Limit 50, checked by querying the list before a put. A new idea gets the highest `rank` + 1. Reordering sets every item's `rank` in one transaction (50 fits in its 100-item limit). |
+| `DELETE /v1/events/{id}/participants/{pid}` | Also deletes their `WISH#<pid>#` items, after the participant is gone. |
 | `GET /v1/me/messages?with=santee` | Query `MSG#<me>#<santeeId>#` |
 | `GET /v1/me/messages?with=santa` | Query `MSG#<santaId>#<me>#` |
 | `POST /v1/me/messages` | Put `MSG#…`, queue a new-message alert to the other person |
