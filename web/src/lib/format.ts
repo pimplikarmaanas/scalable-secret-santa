@@ -104,3 +104,23 @@ export function eventDay(ev: { date?: string }): string | undefined {
 export function eventPlace(ev: { location?: string; virtual?: boolean }): string | undefined {
   return ev.location || (ev.virtual ? 'Online' : undefined);
 }
+
+export function storeName(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return undefined;
+  }
+}
+
+function amount(s?: string): number | undefined {
+  const m = s?.replace(/,/g, '').match(/\d+(\.\d+)?/);
+  return m ? Number(m[0]) : undefined;
+}
+
+export function overBudget(price?: string, budget?: string): boolean {
+  const p = amount(price);
+  const b = amount(budget);
+  return p !== undefined && b !== undefined && p > b;
+}

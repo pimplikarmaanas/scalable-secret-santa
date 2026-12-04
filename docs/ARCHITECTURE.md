@@ -43,7 +43,6 @@ The diagram image still shows ECS. It was drawn before Decision 1 was settled in
 | **Worker Lambda** | Reads the jobs queue in batches and sends each email through SES, so the website never waits on email. |
 | **S3 (blob)** | Stores uploaded videos |
 | **DynamoDB** | Event status; Santa → Santee assignments; hashed participant tokens. Key layout: [DATA_MODEL.md](DATA_MODEL.md) |
-| **Amazon API** | Wishlist integration (see Decision 2) |
 | **SES** | Sign-in links, invites, draw emails, new-message alerts. Sent only by the worker. |
 
 ## Design Notes / Goals
@@ -60,11 +59,12 @@ A browser can't call ECS directly; something public has to sit in front of it. T
   - **Limits:** API Gateway waits at most **30 s** per request, and Lambda runs at most **15 min**. Keep API calls fast, and send slow work direct to S3 (video) or to a background Lambda (e.g. bulk SES emails). Don't keep state in memory between requests.
 - **Rejected:** API Gateway → VPC link → ECS, and ALB → ECS. An always-on container plus a load balancer and possibly a NAT gateway comes to ~$25–60/month, over the $20 spend limit.
 
-### 2. Wishlist integration
+### 2. Wishlist integration ✅ Decided: typed in by hand
 Amazon has no public wishlist API. The Product Advertising API (PA-API) requires an approved Amazon Associates account with qualifying sales.
-- **Primary:** Users paste product links (Amazon or any store). Backend stores URL, title, price, and image, entered manually or fetched from page metadata (Open Graph tags).
+- ✅ **Chosen:** Each guest types their ideas by hand: name, plus an optional link (any store), price and note. Up to 50, in the order they like; their santa sees the list on the Santee page.
+- **Rejected for now:** fetching the photo, title and price from the pasted link (Open Graph tags). The API Lambda would fetch any URL a guest gives it, which needs guards against reaching internal addresses (SSRF), and many shops, Amazon included, block it anyway.
+- **No photos:** a photo link would load from a server the santee picks whenever their santa opens the page, which could tell the santee who their santa is (IP address, time).
 - **Alt A:** PA-API for product lookup/search, if an Associates account gets approved.
-- **Alt B:** Users link to their existing public Amazon wishlist URL (stored as a link only; no data pulled).
 
 ### 3. Video upload ✅ Built (`backend/internal/clients`, `backend/internal/handler/transcode`)
 - ✅ **Decided: Primary.** Browser uploads directly to S3 via a **presigned POST** issued by the backend. Video bytes never pass through Lambda. POST (not PUT) because only a POST policy can enforce a max file size (`content-length-range`).
@@ -161,5 +161,5 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - ✅ Santee assignment (Decision 5)
       - ✅ Invite tokens for participants (Decision 6)
       - ✅ Messages between santa and santee
-   4. **Wishlist integration** (Decision 2)
+   4. ✅ **Wishlist** (Decision 2)
    5. **SES connection** ✅ Worker Lambda sends all email (Decision 8). Still in the SES sandbox: only verified addresses receive mail until production access is approved.

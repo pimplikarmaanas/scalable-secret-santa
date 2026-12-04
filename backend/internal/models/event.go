@@ -76,12 +76,16 @@ type Message struct {
 	SentAt   string `json:"sentAt" dynamodbav:"sentAt"`
 }
 
+// The order endpoint rewrites every item in one transaction, which holds 100.
+const MaxWishes = 50
+
 type WishItem struct {
-	ID       string `json:"itemId" dynamodbav:"itemId"`
-	URL      string `json:"url,omitempty" dynamodbav:"url,omitempty"`
-	Title    string `json:"title" dynamodbav:"title"`
-	Price    string `json:"price,omitempty" dynamodbav:"price,omitempty"`
-	ImageURL string `json:"imageUrl,omitempty" dynamodbav:"imageUrl,omitempty"`
+	ID    string `json:"itemId" dynamodbav:"itemId"`
+	Title string `json:"title" dynamodbav:"title"`
+	URL   string `json:"url,omitempty" dynamodbav:"url,omitempty"`
+	Price string `json:"price,omitempty" dynamodbav:"price,omitempty"`
+	Note  string `json:"note,omitempty" dynamodbav:"note,omitempty"`
+	Rank  int    `json:"-" dynamodbav:"rank"`
 }
 
 type EventDetails struct {

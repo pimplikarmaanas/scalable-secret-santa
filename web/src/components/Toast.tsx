@@ -12,6 +12,8 @@ export function errorText(err: unknown): { title: string; detail?: string } {
       return { title: 'That email is already in the flock.' };
     case 'EVENT_FULL':
       return { title: 'An event can have up to 99 people.' };
+    case 'WISHLIST_FULL':
+      return { title: 'Your wishlist is full.', detail: 'It can have up to 50 ideas. Delete one to add another.' };
     case 'EVENT_LOCKED':
       return { title: 'Names have already been drawn.', detail: 'Nobody can be added or removed now.' };
     case 'CONFLICT':
