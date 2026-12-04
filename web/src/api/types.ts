@@ -89,3 +89,13 @@ export interface GuestMe {
 }
 
 export interface InviteResult { invited: number; failed: string[] }
+
+export interface WishItem {
+  itemId: string;
+  title: string;
+  url?: string;
+  price?: string;
+  note?: string;
+}
+
+export type WishInput = Omit<WishItem, 'itemId'>;

@@ -25,3 +25,5 @@ var (
 )
 
 var ErrStaleVideo = errors.New("video was replaced by a newer upload")
+
+var ErrWishlistFull = fmt.Errorf("a wishlist can have up to %d ideas", MaxWishes)

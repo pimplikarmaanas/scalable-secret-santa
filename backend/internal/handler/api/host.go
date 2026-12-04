@@ -499,6 +499,10 @@ func removeParticipant(s *Server, ctx context.Context, c *call) (Response, error
 	if err := s.Store.RemoveParticipant(ctx, p); err != nil {
 		return Response{}, participantError(err)
 	}
+	// Already removed; a 500 here would send the host's retry to a 404.
+	if err := s.Store.DeleteWishes(ctx, ev.ID, p.ID); err != nil {
+		s.Log.ErrorContext(ctx, "participant removed but their wishlist wasn't deleted", "eventId", ev.ID, "error", err)
+	}
 	return jsonResponse(http.StatusOK, map[string]any{"emailsQueued": 0}), nil
 }
 

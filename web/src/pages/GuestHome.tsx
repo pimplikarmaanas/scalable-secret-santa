@@ -45,6 +45,7 @@ function BeforeDraw({ event, hostFirst }: { event: Event; hostFirst?: string }) 
           Check back soon. {hostFirst ?? 'Your host'} draws names once everyone's in, and we'll email you when it's time.
         </p>
       </div>
+      <ButtonLink to="/me/wishlist" icon="list">Start your wishlist</ButtonLink>
       {line && <p className="m-0 text-center text-[14px] text-muted">{line}</p>}
       <HostNote event={event} hostFirst={hostFirst} />
     </>

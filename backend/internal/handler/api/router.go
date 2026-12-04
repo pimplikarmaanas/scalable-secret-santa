@@ -98,6 +98,11 @@ var routes = []route{
 
 	{http.MethodGet, "/v1/me", guest, getMe},
 	{http.MethodGet, "/v1/me/santee", guest, getSantee},
+	{http.MethodGet, "/v1/me/wishlist", guest, getWishlist},
+	{http.MethodPost, "/v1/me/wishlist", guest, addWish},
+	{http.MethodPut, "/v1/me/wishlist/order", guest, reorderWishlist},
+	{http.MethodPut, "/v1/me/wishlist/{itemId}", guest, updateWish},
+	{http.MethodDelete, "/v1/me/wishlist/{itemId}", guest, deleteWish},
 	{http.MethodGet, "/v1/me/messages", guest, listMessages},
 	{http.MethodGet, "/v1/me/unread", guest, getUnread},
 	{http.MethodPost, "/v1/me/messages", guest, sendMessage},

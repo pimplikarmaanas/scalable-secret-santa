@@ -43,6 +43,7 @@ export const router = createBrowserRouter([{
     element: <RequireGuest />,
     children: [
       { path: '/me', element: page(() => import('./pages/GuestHome')) },
+      { path: '/me/wishlist', element: page(() => import('./pages/Wishlist')) },
       { path: '/me/santee', element: page(() => import('./pages/Santee')) },
       { path: '/me/video', element: page(() => import('./pages/Video')) },
       { path: '/me/messages', element: page(() => import('./pages/Messages')) },
