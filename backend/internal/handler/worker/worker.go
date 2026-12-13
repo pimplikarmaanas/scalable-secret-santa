@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/email"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
@@ -198,7 +199,20 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 	default:
 		return models.EmailMessage{}, fmt.Errorf("%w: no email for %s", models.ErrInvalidJob, job.Type)
 	}
+	if job.Type != models.JobInvite {
+		if d.Link, err = w.signInLink(ctx, ev, p); err != nil {
+			return models.EmailMessage{}, err
+		}
+	}
 	return email.Render(name, p.Email, d)
+}
+
+func (w *Worker) signInLink(ctx context.Context, ev models.Event, p models.Participant) (string, error) {
+	token := auth.NewToken(auth.InvitePrefix)
+	if err := w.Store.AddEmailLink(ctx, p, token, auth.InviteExpiry(w.Now(), ev.Date)); err != nil {
+		return "", err
+	}
+	return w.SiteURL + "/join?token=" + token, nil
 }
 
 func gone(err error, what string) error {

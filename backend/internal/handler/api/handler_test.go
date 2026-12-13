@@ -478,6 +478,47 @@ func TestDrawInvitesAndMessages(t *testing.T) {
 	expect(t, do(t, s, "GET", "/v1/me", newAlice, nil), 200)
 }
 
+func TestEmailLinksSignInUntilTheInviteIsResent(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	ctx := context.Background()
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob")
+	uninvited, _ := st.GetParticipant(ctx, eventID, ids["Bob"])
+	bobLink := auth.NewToken(auth.InvitePrefix)
+	if err := st.AddEmailLink(ctx, uninvited, bobLink, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(t, s, "GET", "/v1/me", bobLink, nil), 200)
+
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "GET", "/v1/me", bobLink, nil), 401)
+
+	alice, _ := st.GetParticipant(ctx, eventID, ids["Alice"])
+	first, second := auth.NewToken(auth.InvitePrefix), auth.NewToken(auth.InvitePrefix)
+	for _, tok := range []string{first, second} {
+		if err := st.AddEmailLink(ctx, alice, tok, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tok := range []string{tokens[ids["Alice"]], first, second} {
+		if got := field(t, expect(t, do(t, s, "GET", "/v1/me", tok, nil), 200), "me", "name"); got != "Alice" {
+			t.Errorf("signed in as %q, want Alice", got)
+		}
+	}
+
+	expired := auth.NewToken(auth.InvitePrefix)
+	if err := st.AddEmailLink(ctx, alice, expired, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(t, s, "GET", "/v1/me", expired, nil), 401)
+
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/invites", hostToken, map[string]any{"participantIds": []string{ids["Alice"]}}), 200)
+	for _, tok := range []string{first, second} {
+		expect(t, do(t, s, "GET", "/v1/me", tok, nil), 401)
+	}
+}
+
 func TestThePeopleAreFixedOnceNamesAreDrawn(t *testing.T) {
 	st := testStore(t)
 	s, q := newServer(st)

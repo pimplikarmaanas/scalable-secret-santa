@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 )
@@ -15,6 +16,21 @@ const (
 	SessionPrefix = "ses_"
 	LoginPrefix   = "lgn_"
 )
+
+const (
+	inviteMinLifetime = 90 * 24 * time.Hour
+	inviteAfterEvent  = 30 * 24 * time.Hour
+)
+
+func InviteExpiry(now time.Time, eventDate string) time.Time {
+	expires := now.Add(inviteMinLifetime)
+	if d, err := time.Parse(time.DateOnly, eventDate); err == nil {
+		if after := d.Add(inviteAfterEvent); after.After(expires) {
+			expires = after
+		}
+	}
+	return expires
+}
 
 func NewToken(prefix string) string {
 	var b [32]byte

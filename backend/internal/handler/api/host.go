@@ -21,8 +21,6 @@ const (
 	loginLinkLifetime = 15 * time.Minute
 	signInEmailEvery  = time.Minute
 	sessionLifetime   = 30 * 24 * time.Hour
-	inviteMinLifetime = 90 * 24 * time.Hour
-	inviteAfterEvent  = 30 * 24 * time.Hour
 )
 
 const (
@@ -553,13 +551,7 @@ func drawJob(t models.JobType, eventID, participantID string) models.Job {
 }
 
 func (s *Server) inviteExpiry(ev models.Event) time.Time {
-	expires := s.now().Add(inviteMinLifetime)
-	if d, err := time.Parse(dateLayout, ev.Date); err == nil {
-		if after := d.Add(inviteAfterEvent); after.After(expires) {
-			expires = after
-		}
-	}
-	return expires
+	return auth.InviteExpiry(s.now(), ev.Date)
 }
 
 func sendInvites(s *Server, ctx context.Context, c *call) (Response, error) {

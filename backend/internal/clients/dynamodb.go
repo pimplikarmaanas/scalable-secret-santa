@@ -456,10 +456,21 @@ type inviteToken struct {
 	EventID       string `dynamodbav:"eventId"`
 	ParticipantID string `dynamodbav:"participantId"`
 	TTL           int64  `dynamodbav:"ttl"`
+	FromEmail     bool   `dynamodbav:"fromEmail,omitempty"`
+	InviteHash    string `dynamodbav:"inviteHash,omitempty"`
+}
+
+func (s *DynamoDB) AddEmailLink(ctx context.Context, p models.Participant, rawToken string, expires time.Time) error {
+	tok, err := item(TokenPK(rawToken), SKToken, inviteToken{p.EventID, p.ID, expires.Unix(), true, p.TokenHash}, nil)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: s.table, Item: tok})
+	return err
 }
 
 func (s *DynamoDB) RotateInvite(ctx context.Context, p models.Participant, rawToken string, expires time.Time) error {
-	tok, err := item(TokenPK(rawToken), SKToken, inviteToken{p.EventID, p.ID, expires.Unix()}, nil)
+	tok, err := item(TokenPK(rawToken), SKToken, inviteToken{EventID: p.EventID, ParticipantID: p.ID, TTL: expires.Unix()}, nil)
 	if err != nil {
 		return err
 	}
@@ -486,15 +497,18 @@ func (s *DynamoDB) RotateInvite(ctx context.Context, p models.Participant, rawTo
 	return err
 }
 
-func (s *DynamoDB) LookupInvite(ctx context.Context, rawToken string) (eventID, participantID string, err error) {
+func (s *DynamoDB) LookupInvite(ctx context.Context, rawToken string) (eventID, participantID, inviteHash string, err error) {
 	var tok inviteToken
 	if err := s.get(ctx, TokenPK(rawToken), SKToken, &tok); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if s.expired(tok.TTL) {
-		return "", "", models.ErrNotFound
+		return "", "", "", models.ErrNotFound
 	}
-	return tok.EventID, tok.ParticipantID, nil
+	if !tok.FromEmail {
+		tok.InviteHash = HashToken(rawToken)
+	}
+	return tok.EventID, tok.ParticipantID, tok.InviteHash, nil
 }
 
 func (s *DynamoDB) RenameParticipantByEmail(ctx context.Context, eventID, email, from, to string) (bool, error) {
