@@ -19,7 +19,7 @@ One table holds everything (single-table design). The key builders in
 | Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealOrder` (santa IDs, fixed on the first reveal), `revealed` (pairs shown so far), `videosUnlockedAt` |
 | Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
-| Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl` |
+| Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl`; email links also have `fromEmail: true` and `inviteHash` (the participant's `tokenHash` when the link was made) |
 | Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `title`, `url`, `price`, `note`, `rank` (0 = favorite; sorted in code) |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
 | Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |
@@ -45,11 +45,12 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `GET /v1/events/{id}` | Get `META` (another host's event is `404`) + Query `begins_with(SK, "PART#")`. `santeeId` / `santaId` / `tokenHash` never leave the API: the host never sees pairs. |
 | `POST /v1/events/{id}/participants` (draft) | Transaction: put `PART#`, put `EMAIL#` if not exists (else `DUPLICATE_EMAIL`), add 1 to `participantCount` if `status = draft` and under 99 |
 | `POST /v1/events/{id}/participants` (assigned) | Refused: `409 EVENT_LOCKED`. |
+| Worker sends any guest email but the invite | Put a new `TOKEN#` email link for that guest (same lifetime as an invite) and use `/join?token=…` as the email's button, so it signs in on any device. Each email gets its own link. |
 | `DELETE …/participants/{pid}` (draft) | Transaction: delete `PART#`, `EMAIL#` and the `TOKEN#` item, subtract 1 from `participantCount` if `status = draft` |
 | `DELETE …/participants/{pid}` (assigned) | Refused: `409 EVENT_LOCKED`. |
-| `POST /v1/events/{id}/invites` | Per participant: transaction putting the new `TOKEN#`, deleting the old one and updating `tokenHash`. Old link stops working. Queues one invite email each. |
+| `POST /v1/events/{id}/invites` | Per participant: transaction putting the new `TOKEN#`, deleting the old one and updating `tokenHash`. Old link stops working, and so does every email link made before it. Queues one invite email each. |
 | `POST /v1/events/{id}/assign` | Transaction: set `santeeId`/`santaId` on every `PART#`, set `status = assigned` if it was `draft` at the same `version`. Queues one draw email each. |
-| Any `/v1/me*` call | Get `TOKEN#<sha256(bearer)>`. Missing, or `ttl` in the past, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
+| Any `/v1/me*` call | Get `TOKEN#<sha256(bearer)>`. Missing, `ttl` in the past, or (for an email link) `inviteHash` no longer equal to the participant's `tokenHash`, gives `401`. Check `ttl` in code: DynamoDB deletes expired items late (up to a few days). |
 | `GET /v1/me` | Set `joined = true` on my `PART#` the first time |
 | `GET /v1/me/santee` | Get my `PART#`, then the santee's `PART#` + Query `WISH#<santeeId>#` |
 | `/v1/me/wishlist` | Query / put / update / delete under `WISH#<me>#`. Limit 50, checked by querying the list before a put. A new idea gets the highest `rank` + 1. Reordering sets every item's `rank` in one transaction (50 fits in its 100-item limit). |

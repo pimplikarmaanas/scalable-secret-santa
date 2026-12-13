@@ -1,8 +1,8 @@
 {{define "subject"}}New message from your {{.FromLabel}}{{end}}
 {{define "text"}}Hi {{.RecipientName}},
 
-Your {{.FromLabel}} in "{{.EventName}}" sent you a message. Read and reply: {{.SiteURL}}/me
-This works on the device where you first opened your invite link. On another device, use the link in your invite email.
+Your {{.FromLabel}} in "{{.EventName}}" sent you a message. Read and reply: {{.Link}}
+This link is personal. Keep it to yourself: it's how you sign in.
 {{end}}
 {{define "content"}}<p>Hi {{.RecipientName}},</p><p>Your {{.FromLabel}} in <strong>{{.EventName}}</strong> sent you a message.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}

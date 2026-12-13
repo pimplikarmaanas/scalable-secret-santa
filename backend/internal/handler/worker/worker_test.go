@@ -22,6 +22,17 @@ type fakeStore struct {
 	videos       map[string]models.Video
 	getErr       error
 	beforeUpdate func()
+	links        []emailLink
+}
+
+type emailLink struct {
+	participantID, token string
+	expires              time.Time
+}
+
+func (f *fakeStore) AddEmailLink(_ context.Context, p models.Participant, rawToken string, expires time.Time) error {
+	f.links = append(f.links, emailLink{p.ID, rawToken, expires})
+	return nil
 }
 
 func (f *fakeStore) GetVideo(_ context.Context, _, santaID, santeeID string) (models.Video, error) {
@@ -175,6 +186,42 @@ func TestDrawEmailNamesTheCurrentSantee(t *testing.T) {
 	m := sender.sent[0]
 	if m.To != "alice@example.com" || !strings.Contains(m.Text, "Bob") || !strings.Contains(m.Subject, "Office Party") {
 		t.Errorf("unexpected email: %+v", m)
+	}
+}
+
+func TestFollowUpEmailsCarryTheirOwnSignInLink(t *testing.T) {
+	w, st, sender := setup()
+	w.Now = func() time.Time { return now }
+	ev := st.events["evt_1"]
+	ev.VideosUnlockedAt = now.Format(time.RFC3339)
+	st.events["evt_1"] = ev
+	run(t, w, job(models.JobDraw, "alice"), job(models.JobEventUpdated, "alice"), job(models.JobVideosUnlocked, "bob"))
+	if len(sender.sent) != 3 || len(st.links) != 3 {
+		t.Fatalf("sent %d emails and saved %d links, want 3 of each", len(sender.sent), len(st.links))
+	}
+	for i, m := range sender.sent {
+		l := st.links[i]
+		want := "https://flockmas.xyz/join?token=" + l.token
+		if !strings.HasPrefix(l.token, "inv_") || !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("email %d is missing its own link %s:\n%s", i, want, m.Text)
+		}
+		if strings.Contains(m.Text, "flockmas.xyz/me") {
+			t.Errorf("email %d still links to /me", i)
+		}
+		if !l.expires.After(now.Add(80 * 24 * time.Hour)) {
+			t.Errorf("link %d expires %s, too soon", i, l.expires)
+		}
+	}
+	if st.links[0].token == st.links[1].token || st.links[2].participantID != "bob" {
+		t.Errorf("links = %+v, want a new one per email for its recipient", st.links)
+	}
+}
+
+func TestSkippedEmailsSaveNoLink(t *testing.T) {
+	w, st, _ := setup()
+	run(t, w, job(models.JobVideosUnlocked, "bob"), job(models.JobDraw, "removed-person"))
+	if len(st.links) != 0 {
+		t.Errorf("saved %d links for emails that were not sent", len(st.links))
 	}
 }
 

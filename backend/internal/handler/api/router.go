@@ -191,7 +191,7 @@ func (s *Server) authorize(ctx context.Context, a access, c *call) error {
 		if !strings.HasPrefix(token, auth.InvitePrefix) {
 			return errInviteToken
 		}
-		eventID, pid, err := s.Store.LookupInvite(ctx, token)
+		eventID, pid, inviteHash, err := s.Store.LookupInvite(ctx, token)
 		if errors.Is(err, models.ErrNotFound) {
 			return errInviteToken
 		}
@@ -203,6 +203,9 @@ func (s *Server) authorize(ctx context.Context, a access, c *call) error {
 				return errInviteToken
 			}
 			return err
+		}
+		if inviteHash != c.me.TokenHash {
+			return errInviteToken
 		}
 		if c.event, err = s.Store.GetEvent(ctx, eventID); err != nil {
 			if errors.Is(err, models.ErrNotFound) {

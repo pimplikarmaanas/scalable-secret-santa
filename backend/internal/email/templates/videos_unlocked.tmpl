@@ -3,8 +3,8 @@
 
 The host of "{{.EventName}}" has unlocked the videos. You can now see who had whom, watch every Secret Santa video, and download them to keep.
 
-Watch them: {{.SiteURL}}/me
-This works on the device where you first opened your invite link. On another device, use the link in your invite email.
+Watch them: {{.Link}}
+This link is personal. Keep it to yourself: it's how you sign in.
 {{end}}
 {{define "content"}}<p>Hi {{.RecipientName}},</p><p>The host of <strong>{{.EventName}}</strong> has unlocked the videos. You can now see who had whom, watch every Secret Santa video, and download them to keep.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}
