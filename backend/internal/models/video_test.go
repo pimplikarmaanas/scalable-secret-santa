@@ -22,3 +22,29 @@ func TestKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestParseYouTubeID(t *testing.T) {
+	for _, in := range []string{
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+		"https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=10",
+		"  youtu.be/dQw4w9WgXcQ?si=abc ",
+		"https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+		"https://www.youtube.com/shorts/dQw4w9WgXcQ",
+		"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+		"https://www.youtube.com/live/dQw4w9WgXcQ?feature=share",
+	} {
+		if id, ok := ParseYouTubeID(in); !ok || id != "dQw4w9WgXcQ" {
+			t.Errorf("ParseYouTubeID(%q) = %q, %v", in, id, ok)
+		}
+	}
+	for _, bad := range []string{
+		"", "dQw4w9WgXcQ", "https://vimeo.com/123456789", "https://www.youtube.com/watch?v=short",
+		"https://www.youtube.com/@channel", "https://evil.com/watch?v=dQw4w9WgXcQ",
+		"https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "javascript:alert(1)//youtu.be/dQw4w9WgXcQ",
+		"https://youtu.be/dQw4w9WgXcQ\"><script>",
+	} {
+		if id, ok := ParseYouTubeID(bad); ok {
+			t.Errorf("ParseYouTubeID(%q) accepted as %q", bad, id)
+		}
+	}
+}

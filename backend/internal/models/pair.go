@@ -1,7 +1,8 @@
 package models
 
 type PairVideo struct {
-	URL         string  `json:"url"`
+	URL         string  `json:"url,omitempty"`
+	YouTubeID   string  `json:"youtubeId,omitempty"`
 	DownloadURL string  `json:"downloadUrl,omitempty"`
 	DurationSec float64 `json:"durationSec"`
 }

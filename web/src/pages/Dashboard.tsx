@@ -373,7 +373,7 @@ function VideosBoard({ videos, loading, failed, retry }: { videos?: SanteeVideo[
             {videos.map((v, i) => (
               <li key={`${v.santeeName}-${i}`} className="flex min-h-10 items-center justify-between gap-2.5 border-b border-dashed border-line text-[15px]">
                 <span className="font-bold">{v.santeeName}</span>
-                {v.playable ? <Chip tone="pine" className="px-2.5 py-[3px]">Ready{v.durationSec ? ` · ${duration(v.durationSec)}` : ''}</Chip>
+                {v.playable ? <Chip tone="pine" className="px-2.5 py-[3px]">Ready{v.youtube ? ' · YouTube' : v.durationSec ? ` · ${duration(v.durationSec)}` : ''}</Chip>
                   : v.status === 'uploading' ? <Chip tone="gold" className="px-2.5 py-[3px]">Uploading…</Chip>
                     : v.status === 'processing' ? <Chip tone="gold" className="px-2.5 py-[3px]">Converting…</Chip>
                       : <Chip tone="red" className="px-2.5 py-[3px]">Didn't work</Chip>}

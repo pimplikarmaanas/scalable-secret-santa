@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Notice } from '../components/Feedback';
 import { cn } from '../lib/cn';
 import { duration } from '../lib/format';
+import { YouTubeEmbed } from './YouTube';
 
 export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | 'grid' }) {
   const [playing, setPlaying] = useState<number | null>(null);
@@ -37,7 +38,7 @@ export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | '
                 )}
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-[15px] leading-[1.3] font-extrabold">{santa} <span className="text-muted">→</span> {santee}</span>
-                  <span className="text-[13px] text-muted">{p.video ? `${duration(p.video.durationSec)} video` : 'No video'}{tag}</span>
+                  <span className="text-[13px] text-muted">{!p.video ? 'No video' : p.video.youtubeId ? 'YouTube video' : `${duration(p.video.durationSec)} video`}{tag}</span>
                 </div>
                 {p.video?.downloadUrl && (
                   <a href={p.video.downloadUrl} download aria-label={`Download the video from ${p.santaName} to ${p.santeeName}`}
@@ -46,9 +47,12 @@ export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | '
                   </a>
                 )}
               </div>
-              {open && p.video && (
+              {open && p.video?.url && (
                 <video src={p.video.url} controls autoPlay playsInline aria-label={`Video from ${p.santaName} to ${p.santeeName}`}
                   className="block max-h-[70vh] w-full rounded-[14px] bg-night" />
+              )}
+              {open && p.video?.youtubeId && (
+                <YouTubeEmbed id={p.video.youtubeId} autoPlay label={`Video from ${p.santaName} to ${p.santeeName}`} className="rounded-[14px] bg-night" />
               )}
             </li>
           );

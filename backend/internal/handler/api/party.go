@@ -43,16 +43,13 @@ func (s *Server) pairs(ctx context.Context, eventID string, santas []string, wit
 		}
 		pr := models.PairView{SantaID: santa.ID, SanteeID: santee.ID, SantaName: santa.Name, SanteeName: santee.Name}
 		if v, ok := videos[[2]string{santa.ID, santee.ID}]; ok && v.Playable() {
-			pv := &models.PairVideo{DurationSec: v.DurationSec}
-			if pv.URL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
+			downloadAs := ""
+			if withDownload {
+				downloadAs = downloadName(santa.Name, santee.Name)
+			}
+			if pr.Video, err = s.pairVideo(ctx, v, downloadAs, expires); err != nil {
 				return nil, err
 			}
-			if withDownload {
-				if pv.DownloadURL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, downloadName(santa.Name, santee.Name), expires); err != nil {
-					return nil, err
-				}
-			}
-			pr.Video = pv
 		}
 		out = append(out, pr)
 	}

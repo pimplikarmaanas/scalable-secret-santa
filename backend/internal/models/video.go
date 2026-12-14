@@ -2,6 +2,8 @@ package models
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -28,10 +30,12 @@ type Video struct {
 	DurationSec float64 `json:"durationSec,omitempty" dynamodbav:"durationSec,omitempty"`
 	PreviousKey string  `json:"-" dynamodbav:"previousKey,omitempty"`
 
+	YouTubeID string `json:"youtubeId,omitempty" dynamodbav:"youtubeId,omitempty"`
+
 	URL string `json:"url,omitempty" dynamodbav:"-"`
 }
 
-func (v Video) Playable() bool { return v.OutputKey != "" }
+func (v Video) Playable() bool { return v.OutputKey != "" || v.YouTubeID != "" }
 
 func (v Video) Files() []string {
 	var keys []string
@@ -47,6 +51,7 @@ type HostVideo struct {
 	SanteeName  string  `json:"santeeName"`
 	Status      string  `json:"status"`
 	Playable    bool    `json:"playable"`
+	YouTube     bool    `json:"youtube,omitempty"`
 	DurationSec float64 `json:"durationSec,omitempty"`
 }
 
@@ -114,6 +119,39 @@ func ParseSourceKey(key string) (VideoSource, error) {
 		}
 	}
 	return VideoSource{parts[0], parts[1], parts[2], parts[3]}, nil
+}
+
+var youTubeIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+
+func ParseYouTubeID(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", false
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	var id string
+	switch host {
+	case "youtu.be":
+		id, _, _ = strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+	case "youtube.com", "m.youtube.com", "youtube-nocookie.com":
+		if u.Path == "/watch" {
+			id = u.Query().Get("v")
+			break
+		}
+		for _, prefix := range []string{"/shorts/", "/embed/", "/live/"} {
+			if rest, ok := strings.CutPrefix(u.Path, prefix); ok {
+				id, _, _ = strings.Cut(rest, "/")
+			}
+		}
+	}
+	if !youTubeIDPattern.MatchString(id) {
+		return "", false
+	}
+	return id, true
 }
 
 type VideoUpload struct {

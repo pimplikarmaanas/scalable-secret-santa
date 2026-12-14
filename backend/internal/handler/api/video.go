@@ -18,12 +18,59 @@ const playbackTTL = 6 * time.Hour
 func unlocked(ev models.Event) bool { return ev.VideosUnlockedAt != "" }
 
 func (s *Server) withURL(ctx context.Context, v models.Video) (models.Video, error) {
-	if !v.Playable() {
+	if v.OutputKey == "" {
 		return v, nil
 	}
 	u, err := s.Playback.PlaybackURL(ctx, v.OutputKey, "", s.now().Add(playbackTTL))
 	v.URL = u
 	return v, err
+}
+
+func (s *Server) pairVideo(ctx context.Context, v models.Video, downloadAs string, expires time.Time) (*models.PairVideo, error) {
+	pv := &models.PairVideo{DurationSec: v.DurationSec}
+	if v.OutputKey == "" {
+		pv.YouTubeID = v.YouTubeID
+		return pv, nil
+	}
+	var err error
+	if pv.URL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
+		return nil, err
+	}
+	if downloadAs != "" {
+		if pv.DownloadURL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, downloadAs, expires); err != nil {
+			return nil, err
+		}
+	}
+	return pv, nil
+}
+
+func setVideoLink(s *Server, ctx context.Context, c *call) (Response, error) {
+	if c.me.SanteeID == "" {
+		return Response{}, errNotAssigned
+	}
+	if unlocked(c.event) {
+		return Response{}, apiErr(http.StatusConflict, "VIDEOS_UNLOCKED", "the videos are unlocked, so it can't be changed")
+	}
+	var in struct {
+		URL string `json:"url"`
+	}
+	if err := decode(c.req, &in); err != nil {
+		return Response{}, err
+	}
+	id, ok := models.ParseYouTubeID(in.URL)
+	if !ok {
+		return Response{}, badRequest("url must be a YouTube video link")
+	}
+	v := models.Video{
+		SantaID: c.me.ID, SanteeID: c.me.SanteeID, UploadID: auth.NewID("yt_"), Status: models.VideoReady,
+		YouTubeID: id, UpdatedAt: s.now().Format(time.RFC3339),
+	}
+	old, err := s.Store.SetVideoLink(ctx, c.event.ID, v)
+	if err != nil {
+		return Response{}, err
+	}
+	s.deleteVideoFiles(ctx, old.Files(), false)
+	return jsonResponse(http.StatusOK, map[string]any{"video": v}), nil
 }
 
 func startVideoUpload(s *Server, ctx context.Context, c *call) (Response, error) {
@@ -140,12 +187,8 @@ func getReceivedVideo(s *Server, ctx context.Context, c *call) (Response, error)
 	if err != nil {
 		return Response{}, err
 	}
-	expires := s.now().Add(playbackTTL)
-	out := models.PairVideo{DurationSec: v.DurationSec}
-	if out.URL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, "", expires); err != nil {
-		return Response{}, err
-	}
-	if out.DownloadURL, err = s.Playback.PlaybackURL(ctx, v.OutputKey, downloadName(santa.Name, c.me.Name), expires); err != nil {
+	out, err := s.pairVideo(ctx, v, downloadName(santa.Name, c.me.Name), s.now().Add(playbackTTL))
+	if err != nil {
 		return Response{}, err
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"video": out}), nil
@@ -175,7 +218,8 @@ func listEventVideos(s *Server, ctx context.Context, c *call) (Response, error) 
 			continue
 		}
 		out = append(out, models.HostVideo{
-			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(), DurationSec: v.DurationSec,
+			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(),
+			YouTube: v.OutputKey == "" && v.YouTubeID != "", DurationSec: v.DurationSec,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].SanteeName < out[j].SanteeName })

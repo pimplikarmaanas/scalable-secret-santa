@@ -148,7 +148,7 @@ func TestVideoSurpriseRules(t *testing.T) {
 	if len(vs) != 2 {
 		t.Fatalf("host list = %s", r.raw)
 	}
-	allowed := map[string]bool{"santeeName": true, "status": true, "playable": true, "durationSec": true}
+	allowed := map[string]bool{"santeeName": true, "status": true, "playable": true, "youtube": true, "durationSec": true}
 	for _, v := range vs {
 		for k := range v {
 			if !allowed[k] {
@@ -357,6 +357,98 @@ func TestDeleteEventRemovesEverything(t *testing.T) {
 	}
 	if js := q.take(); len(js) != 0 {
 		t.Errorf("deleting queued %+v", js)
+	}
+}
+
+func TestYouTubeLink(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	var deleted []string
+	s.Uploads, s.Playback = fakeVideos{deleted: &deleted}, fakeVideos{deleted: &deleted}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	link := map[string]string{"url": "https://youtu.be/dQw4w9WgXcQ"}
+	for _, tok := range tokens {
+		expect(t, do(t, s, "PUT", "/v1/me/video/link", tok, link), 409)
+		break
+	}
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	tok := tokens[santa]
+
+	expect(t, do(t, s, "PUT", "/v1/me/video/link", tok, map[string]string{"url": "https://vimeo.com/1"}), 400)
+
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	markReady(t, st, eventID, santa, santee)
+	uploaded, _ := st.GetVideo(context.Background(), eventID, santa, santee)
+	r := expect(t, do(t, s, "PUT", "/v1/me/video/link", tok, link), 200)
+	if field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" || field(t, r, "video", "status") != models.VideoReady {
+		t.Errorf("set link = %s", r.raw)
+	}
+	if strings.Join(deleted, " ") != uploaded.SourceKey+" "+uploaded.OutputKey {
+		t.Errorf("deleted %v, want the old upload and MP4", deleted)
+	}
+	r = expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" || strings.Contains(r.raw, `"url"`) {
+		t.Errorf("my video = %s", r.raw)
+	}
+	vs := videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))
+	if len(vs) != 1 || vs[0]["playable"] != true || vs[0]["youtube"] != true {
+		t.Errorf("host list = %v", vs)
+	}
+
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tok, nil), 204)
+	r = expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" || field(t, r, "video", "status") != models.VideoReady {
+		t.Errorf("after cancelling an upload over a link = %s", r.raw)
+	}
+
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	r = expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
+	if field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" || strings.Contains(r.raw, "downloadUrl") {
+		t.Errorf("received = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "PUT", "/v1/me/video/link", tok, link), 409)
+	if errCode(r) != "VIDEOS_UNLOCKED" {
+		t.Errorf("link after unlock = %s", r.raw)
+	}
+}
+
+func TestUploadReplacesYouTubeLink(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback = fakeVideos{}, fakeVideos{}
+	eventID := newEvent(t, s)
+	addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	var santa string
+	for id := range people {
+		santa = id
+		break
+	}
+	santee := people[santa].SanteeID
+	tok := tokens[santa]
+
+	expect(t, do(t, s, "PUT", "/v1/me/video/link", tok, map[string]string{"url": "https://youtu.be/dQw4w9WgXcQ"}), 200)
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tok, map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "status") != models.VideoUploading || field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" {
+		t.Errorf("link should play while the upload runs: %s", r.raw)
+	}
+	markReady(t, st, eventID, santa, santee)
+	r = expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
+	if field(t, r, "video", "url") == "" || strings.Contains(r.raw, "youtubeId") {
+		t.Errorf("after the upload is ready = %s", r.raw)
 	}
 }
 

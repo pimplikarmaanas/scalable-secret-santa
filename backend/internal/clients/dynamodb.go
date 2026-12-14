@@ -769,7 +769,7 @@ func (s *DynamoDB) CancelVideoUpload(ctx context.Context, eventID, santaID, sant
 	cond := aws.String("uploadId = :id AND #status = :up")
 	names := map[string]string{"#status": "status"}
 	values := map[string]av{":id": str(v.UploadID), ":up": str(models.VideoUploading)}
-	if v.OutputKey == "" {
+	if !v.Playable() {
 		_, err = s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
 			TableName: s.table, Key: k, ConditionExpression: cond,
 			ExpressionAttributeNames: names, ExpressionAttributeValues: values,
@@ -788,6 +788,20 @@ func (s *DynamoDB) CancelVideoUpload(ctx context.Context, eventID, santaID, sant
 		return "", models.ErrStaleVideo
 	}
 	return v.SourceKey, err
+}
+
+func (s *DynamoDB) SetVideoLink(ctx context.Context, eventID string, v models.Video) (models.Video, error) {
+	var old models.Video
+	it, err := item(EventPK(eventID), VideoSK(v.SantaID, v.SanteeID), v, nil)
+	if err != nil {
+		return old, err
+	}
+	res, err := s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: s.table, Item: it, ReturnValues: types.ReturnValueAllOld})
+	if err != nil {
+		return old, err
+	}
+	err = attributevalue.UnmarshalMap(res.Attributes, &old)
+	return old, err
 }
 
 func (s *DynamoDB) DeleteVideo(ctx context.Context, eventID, santaID, santeeID string) (models.Video, error) {
@@ -835,6 +849,7 @@ func (s *DynamoDB) UpdateVideo(ctx context.Context, eventID, santaID, santeeID, 
 		set = append(set, "previousKey = if_not_exists(outputKey, :none)", "outputKey = :out", "durationSec = :dur")
 		values[":out"], values[":none"] = str(u.OutputKey), str("")
 		values[":dur"] = &types.AttributeValueMemberN{Value: strconv.FormatFloat(u.DurationSec, 'f', 1, 64)}
+		remove = append(remove, "youtubeId")
 	}
 	if u.Error != "" {
 		set = append(set, "#error = :err")

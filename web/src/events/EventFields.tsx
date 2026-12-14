@@ -284,7 +284,7 @@ export function EventFields({
                 className="text-[14px] leading-[1.45] text-muted"
               >
                 Each Secret Santa records a short clip for their santee. It
-                plays at the party reveal. Up to 2 minutes, and nobody sees it
+                plays at the party reveal. Up to 5 minutes, and nobody sees it
                 early.
               </span>
             </div>

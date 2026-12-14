@@ -1,6 +1,6 @@
 import type { Upload } from '../api/types';
 
-export const MAX_SECONDS = 120;
+export const MAX_SECONDS = 300;
 export const MAX_BYTES = 1024 * 1024 * 1024;
 
 const TYPES: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
@@ -35,13 +35,13 @@ export function durationOf(file: Blob): Promise<number | null> {
 export async function checkFile(file: Blob & { name?: string }): Promise<{ type: string; seconds: number | null } | { problem: string }> {
   const type = contentTypeOf(file);
   if (!type) return { problem: "That file isn't a video we can use. Pick an MP4, MOV or WebM." };
-  if (file.size > MAX_BYTES) return { problem: 'That video is over 1 GB. Try a shorter clip, or record at 1080p instead of 4K.' };
+  if (file.size > MAX_BYTES) return { problem: 'That video is over 1 GB. Try a shorter clip, record at 1080p instead of 4K, or use a YouTube link instead.' };
   if (file.size === 0) return { problem: 'That file is empty. Try recording again.' };
   const seconds = await durationOf(file);
   if (seconds !== null && seconds > MAX_SECONDS + 1) {
     const m = Math.floor(seconds / 60);
     const s = String(Math.round(seconds % 60)).padStart(2, '0');
-    return { problem: `That video is ${m}:${s} long. Keep it under 2 minutes, or trim it on your phone first.` };
+    return { problem: `That video is ${m}:${s} long. Keep it under 5 minutes, trim it on your phone, or use a YouTube link instead.` };
   }
   return { type, seconds };
 }
