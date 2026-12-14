@@ -78,9 +78,9 @@ func (fakeMedia) Probe(_ context.Context, path string) (models.Probe, error) {
 	}
 	switch s := string(b); {
 	case strings.HasPrefix(s, "mp4:"):
-		return models.Probe{HasVideo: true, DurationSec: 125}, nil
+		return models.Probe{HasVideo: true, DurationSec: MaxSeconds}, nil
 	case strings.Contains(s, "video"):
-		return models.Probe{HasVideo: true, HasAudio: true, DurationSec: 200}, nil
+		return models.Probe{HasVideo: true, HasAudio: true, DurationSec: 400}, nil
 	}
 	return models.Probe{}, errors.New("Invalid data found when processing input")
 }
