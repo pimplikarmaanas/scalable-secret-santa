@@ -11,7 +11,7 @@ const template = Template.fromStack(new BackendStack(newApp(), 'TestBackend', ba
 
 test('/v1 routes per method; sign-in is checked in the Lambda, not by an authorizer', () => {
   template.resourceCountIs('AWS::ApiGatewayV2::Authorizer', 0);
-  for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) {
+  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
     template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
       RouteKey: `${method} /v1/{proxy+}`,
       AuthorizationType: 'NONE',
@@ -160,7 +160,11 @@ test('API Lambda can use the table, upload/delete videos, and read the signing k
 test('HTTP API sends /v1/* to the Lambda and allows only the site origins', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Api', {
     ProtocolType: 'HTTP',
-    CorsConfiguration: Match.objectLike({ AllowOrigins: origins, AllowHeaders: ['Authorization', 'Content-Type'] }),
+    CorsConfiguration: Match.objectLike({
+      AllowOrigins: origins,
+      AllowHeaders: ['Authorization', 'Content-Type'],
+      AllowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    }),
   });
   template.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'GET /v1/{proxy+}' });
   template.hasResourceProperties('AWS::ApiGatewayV2::Integration', {
