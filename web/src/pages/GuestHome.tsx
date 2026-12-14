@@ -208,7 +208,7 @@ function VideoRequest({ event, santeeFirst, hostFirst }: { event: Event; santeeF
     if (!event.videoRequired || event.videosUnlockedAt) return;
     let live = true;
     api<{ video: MyVideo }>('guest', 'GET', '/v1/me/video').then(
-      (r) => { if (live) setNeeded(!r.video.url && r.video.status !== 'processing' && r.video.status !== 'uploading'); },
+      (r) => { if (live) setNeeded(!r.video.url && !r.video.youtubeId && r.video.status !== 'processing' && r.video.status !== 'uploading'); },
       (e) => { if (live && e instanceof ApiError && e.code === 'NOT_FOUND') setNeeded(true); },
     );
     return () => { live = false; };

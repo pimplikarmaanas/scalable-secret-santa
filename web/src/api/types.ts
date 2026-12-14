@@ -44,6 +44,7 @@ export interface MyVideo {
   error?: string;
   durationSec?: number;
   url?: string;
+  youtubeId?: string;
   updatedAt: string;
 }
 
@@ -51,11 +52,13 @@ export interface SanteeVideo {
   santeeName: string;
   status: VideoStatus;
   playable: boolean;
+  youtube?: boolean;
   durationSec?: number;
 }
 
 export interface PairVideo {
-  url: string;
+  url?: string;
+  youtubeId?: string;
   downloadUrl?: string;
   durationSec: number;
 }

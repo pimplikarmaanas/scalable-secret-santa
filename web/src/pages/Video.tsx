@@ -17,8 +17,10 @@ import { duration, firstName, shortDate } from '../lib/format';
 import { UnwrapFirst } from '../components/UnwrapFirst';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
+import { TextField } from '../components/Form';
 import { canRecord, Recorder } from '../video/Recorder';
 import { checkFile, megabytes, postToS3 } from '../video/upload';
+import { YouTubeEmbed } from '../video/YouTube';
 
 type Tab = 'send' | 'receive';
 const POLL_MS = 4000;
@@ -69,6 +71,7 @@ function NotYet() {
 type Local =
   | { mode: 'idle' }
   | { mode: 'recording' }
+  | { mode: 'link' }
   | { mode: 'preview'; file: File; type: string; seconds: number | null; url: string }
   | { mode: 'uploading'; file: File; fraction: number }
   | { mode: 'stopped'; file: File; type: string; seconds: number | null; url: string; fraction: number };
@@ -101,6 +104,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   useEffect(() => { void load(); }, [load]);
 
   const busyOnServer = mine?.status === 'uploading' || mine?.status === 'processing';
+  const playable = !!(mine?.url || mine?.youtubeId);
   useEffect(() => {
     if (!busyOnServer || local.mode !== 'idle') return;
     if (!pollUntil.current) pollUntil.current = Date.now() + POLL_FOR_MS;
@@ -188,12 +192,30 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     <Button variant="text" size="sm" icon="trash" className="self-center" onClick={() => setConfirmDelete(true)}>Delete video</Button>
   );
 
+  const saveLink = async (url: string) => {
+    try {
+      const r = await api<{ video: MyVideo }>('guest', 'PUT', '/v1/me/video/link', { url });
+      setMine(r.video);
+      setLocal({ mode: 'idle' });
+      setReplacing(false);
+      setLastName(null);
+      setDeleted(false);
+      return '';
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) return "That doesn't look like a YouTube video link. Copy it from YouTube's Share button.";
+      toast.show(err);
+      return '';
+    }
+  };
+
   const pick = () => fileInput.current?.click();
   const startOver = () => { setProblem(''); setLocal({ mode: 'idle' }); setReplacing(true); };
 
   let body: ReactNode;
   if (local.mode === 'recording') {
     body = <Recorder onCancel={startOver} onDone={(f) => void choose(f)} />;
+  } else if (local.mode === 'link') {
+    body = <LinkForm onSave={saveLink} onCancel={startOver} />;
   } else if (local.mode === 'preview') {
     body = (
       <>
@@ -248,10 +270,10 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <span className="text-[15px] leading-normal text-muted">
           {waiting
             ? 'An upload was started but hasn’t arrived yet. If you closed the page while it was sending, pick the video again.'
-            : <>We're converting {lastName ?? 'your video'} so it plays on every phone and browser. A 2-minute clip can take up to 10 minutes.</>}
+            : <>We're converting {lastName ?? 'your video'} so it plays on every phone and browser. A long clip can take up to 15 minutes.</>}
         </span>
         <p className="m-0 rounded-[14px] bg-surface2 px-3 py-2.5 text-left text-[14px] leading-[1.45]">You can close this page. If anything goes wrong, we'll email you (never {santeeFirst}).</p>
-        {mine?.url && <Notice tone="pine" icon="check" className="text-left text-[14px]">Your earlier video stays saved until this one is ready.</Notice>}
+        {playable && <Notice tone="pine" icon="check" className="text-left text-[14px]">Your earlier video stays saved until this one is ready.</Notice>}
         {waiting && <Button variant="secondary" size="sm" onClick={startOver}>Record or pick it again</Button>}
       </div>
     );
@@ -265,7 +287,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
             <span className="text-[15px] leading-[1.45]">{mine.error ?? 'Something went wrong with that upload. Try again.'}</span>
           </div>
         </div>
-        {mine.url && (
+        {playable && (
           <p className="m-0 flex items-start gap-2 rounded-[14px] bg-surface p-3 text-[14px] leading-[1.45]">
             <Icon name="check" size={18} className="mt-px text-pine" />
             <span><strong>Your earlier video is still saved.</strong> That one plays at the party unless a new one works.</span>
@@ -274,11 +296,11 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <Button onClick={startOver}>Pick another video</Button>
       </div>
     );
-    if (mine.url) body = <>{body}<Player src={mine.url} label="Your earlier video" />{deleteButton}</>;
-  } else if (mine?.url) {
+    if (playable) body = <>{body}<Player video={mine} label="Your earlier video" />{deleteButton}</>;
+  } else if (mine && playable) {
     body = (
       <>
-        <Player src={mine.url} label={`Your video for ${santeeFirst}`} />
+        <Player video={mine} label={`Your video for ${santeeFirst}`} />
         <div className="flex flex-col items-center gap-3 rounded-card border-2 border-card-border bg-surface px-[18px] py-6 text-center">
           <PigeonFlying size={100} label="The pigeon flying off with your video" />
           <strong className="font-head text-[22px] font-semibold">Ready for the party!</strong>
@@ -287,7 +309,9 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
           </span>
           <Button variant="secondary" size="sm" onClick={startOver}>Replace video</Button>
           {deleteButton}
-          <span className="text-[13px] leading-[1.45] text-muted">{KEEP_NOTE}</span>
+          <span className="text-[13px] leading-[1.45] text-muted">
+            {mine.url ? KEEP_NOTE : "Keep it Unlisted on YouTube, and don't delete it there, or it won't play at the party."}
+          </span>
         </div>
       </>
     );
@@ -300,7 +324,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <h1 className="m-0 font-head text-[30px] leading-[1.1] font-semibold">Video for {santeeFirst}</h1>
         <span className="font-hand text-[24px] font-bold text-primary-text">a little something for the big reveal…</span>
       </div>
-      {event.videoRequired && !mine?.url && (
+      {event.videoRequired && !playable && (
         <Chip tone="gold" icon="video" className="self-start">{hostFirst ?? 'Your host'} asked everyone for one</Chip>
       )}
       <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
@@ -319,9 +343,12 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
               disabled={!canRecord()} onClick={() => { setProblem(''); setLocal({ mode: 'recording' }); }} />
             <ChoiceButton icon="upload" tint="bg-pine-soft text-pine" title="Upload" sub="Pick from your phone" onClick={pick} />
           </div>
-          <p className="m-0 text-center text-[14px] leading-[1.45] text-muted">Up to 2 minutes · mp4, mov or webm · up to 1 GB</p>
+          <p className="m-0 text-center text-[14px] leading-[1.45] text-muted">Up to 5 minutes · mp4, mov or webm · up to 1 GB</p>
           {!canRecord() && <p className="m-0 text-center text-[13px] text-muted">This browser can't record. Record with your camera app, then upload it.</p>}
-          {mine && (mine.url || busyOnServer) && (
+          <Button variant="link" icon="link" className="self-center" onClick={() => { setProblem(''); setLocal({ mode: 'link' }); }}>
+            Longer or bigger video? Use a YouTube link
+          </Button>
+          {mine && (playable || busyOnServer) && (
             <Button variant="link" className="self-center" onClick={() => { setReplacing(false); setProblem(''); }}>
               {busyOnServer ? 'Back' : 'Keep my current video'}
             </Button>
@@ -362,12 +389,41 @@ function ChoiceButton({ icon, tint, title, sub, onClick, disabled }: {
   );
 }
 
-function Player({ src, label }: { src: string; label: string }) {
+function Player({ src, video, label }: { src?: string; video?: { url?: string; youtubeId?: string }; label: string }) {
+  const url = src ?? video?.url;
   return (
     <div role="group" aria-label={label}
       className="overflow-hidden rounded-[20px_8px_22px_10px/10px_22px_8px_20px] border-2 border-card-border bg-night">
-      <video src={src} controls playsInline preload="metadata" className="block max-h-[70vh] w-full bg-night" />
+      {url ? <video src={url} controls playsInline preload="metadata" className="block max-h-[70vh] w-full bg-night" />
+        : video?.youtubeId && <YouTubeEmbed id={video.youtubeId} label={label} />}
     </div>
+  );
+}
+
+function LinkForm({ onSave, onCancel }: { onSave: (url: string) => Promise<string>; onCancel: () => void }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (!url.trim()) { setError('Paste your YouTube link first.'); return; }
+    setSaving(true);
+    setError(await onSave(url.trim()));
+    setSaving(false);
+  };
+  return (
+    <form className="flex flex-col gap-3 rounded-card border-2 border-card-border bg-surface p-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <h2 className="m-0 font-head text-[20px] font-semibold">Use a YouTube link</h2>
+      <ol className="m-0 flex flex-col gap-1 pl-5 text-[15px] leading-normal">
+        <li>Upload your video to YouTube.</li>
+        <li>Set it to <strong>Unlisted</strong>, not Private, or it won't play.</li>
+        <li>Tap <strong>Share</strong>, copy the link, and paste it below.</li>
+      </ol>
+      <TextField label="YouTube link" type="url" inputMode="url" autoComplete="off" placeholder="https://youtu.be/…" maxLength={500}
+        value={url} onChange={(e) => { setUrl(e.target.value); setError(''); }} error={error || undefined} />
+      <p className="m-0 text-[13px] leading-[1.45] text-muted">Anyone with an Unlisted link can watch it, so don't share the link with anyone.</p>
+      <Button type="submit" busy={saving} icon="check" className="min-h-14">{saving ? 'Saving…' : 'Save it for the party'}</Button>
+      <Button variant="secondary" onClick={onCancel} disabled={saving}>Back</Button>
+    </form>
   );
 }
 
@@ -413,9 +469,9 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
     const secs = Math.round(v.durationSec);
     body = (
       <>
-        <Player src={v.url} label="Video from your Secret Santa" />
+        <Player video={v} label="Video from your Secret Santa" />
         <p className="m-0 text-[14px] text-muted">
-          {secs < 60 ? `${secs} seconds` : duration(secs)}{event.videosUnlockedAt && ` · unlocked at the party, ${shortDate(event.videosUnlockedAt)}`}
+          {v.youtubeId ? 'YouTube video' : secs < 60 ? `${secs} seconds` : duration(secs)}{event.videosUnlockedAt && ` · unlocked at the party, ${shortDate(event.videosUnlockedAt)}`}
         </p>
         <div className="grid grid-cols-2 gap-2.5">
           <ButtonLink to="/me/videos" variant="secondary" size="sm" className="min-h-[50px] text-[16px]">All videos</ButtonLink>
@@ -425,7 +481,7 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
             </a>
           )}
         </div>
-        <p className="m-0 text-[13px] text-muted">Kept for 60 days after it was uploaded. Download it to keep it.</p>
+        {v.url && <p className="m-0 text-[13px] text-muted">Kept for 60 days after it was uploaded. Download it to keep it.</p>}
         <ButtonLink to="/me/messages?with=santa" variant="secondary" icon="chat" className="min-h-[52px] text-[17px]">Send a thank-you message</ButtonLink>
       </>
     );

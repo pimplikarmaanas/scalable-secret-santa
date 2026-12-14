@@ -10,6 +10,7 @@ import { Pigeon, PigeonFlying, PigeonGiftTag } from '../components/Mascot';
 import { NightSky } from '../components/NightSky';
 import { errorText, useToast } from '../components/Toast';
 import { duration, firstName, people } from '../lib/format';
+import { YouTubeEmbed } from '../video/YouTube';
 
 interface Reveal { revealed: number; total: number; pairs: Pair[]; videosUnlockedAt?: string }
 
@@ -155,7 +156,9 @@ export default function Party() {
             {p.video ? (
               <div role="group" aria-label={`Video from ${p.santaName} to ${p.santeeName}`}
                 className="overflow-hidden rounded-[24px_10px_26px_12px/12px_26px_10px_24px] border-2 border-[#F5EADB] bg-[#18263A]">
-                <video key={p.video.url} src={p.video.url} controls playsInline preload="auto" className="block aspect-video w-full bg-[#18263A]" />
+                {p.video.url
+                  ? <video key={p.video.url} src={p.video.url} controls playsInline preload="auto" className="block aspect-video w-full bg-[#18263A]" />
+                  : p.video.youtubeId && <YouTubeEmbed key={p.video.youtubeId} id={p.video.youtubeId} label={`Video from ${p.santaName} to ${p.santeeName}`} />}
               </div>
             ) : (
               <div className="flex aspect-video w-full flex-col items-center justify-center gap-2.5 rounded-[24px_10px_26px_12px/12px_26px_10px_24px] border-2 border-dashed border-[#F5EADB]/50 p-6 text-center">
@@ -178,7 +181,7 @@ export default function Party() {
               <span className="text-[16px] font-extrabold tracking-[.06em] text-night-muted uppercase">Santee</span>
               <span className="font-head text-[clamp(36px,5vw,48px)] leading-[1.05] font-semibold break-words">{p.santeeName}</span>
             </div>
-            {p.video && <span className="text-[15px] text-night-muted">{duration(p.video.durationSec)} video</span>}
+            {p.video && <span className="text-[15px] text-night-muted">{p.video.youtubeId ? 'YouTube video' : `${duration(p.video.durationSec)} video`}</span>}
           </div>
         </div>
         <div className="flex flex-wrap justify-between gap-3">

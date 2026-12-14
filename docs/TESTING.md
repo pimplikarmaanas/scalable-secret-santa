@@ -150,7 +150,8 @@ Test those on the deployed backend; see "Video, for real" at the end.
 ## 9. Video (local parts)
 - [x] The Video tab shows "Video for {santee} · a little something for the big reveal…", the "Nobody sees it before the party" note, and Record now / Upload.
 - [x] Upload a `.txt` file: "That file isn't a video we can use".
-- [x] Upload a clip over 2 minutes: "Keep it under 2 minutes".
+- [ ] Upload a clip over 5 minutes: "Keep it under 5 minutes… or use a YouTube link instead".
+- [ ] **Use a YouTube link:** a non-YouTube link says "That doesn't look like a YouTube video link". An Unlisted link saves, shows "Ready for the party!" with the YouTube player, and the host's board says "Ready · YouTube".
 - [x] Upload a real clip: the preview plays it, then **Save it for the party**.
   - Locally the upload then stops with "Upload stopped… Nothing was sent", with Retry. That's expected.
 - [ ] **Cancel** mid-upload goes back to the preview. Terminal 1 shows `DELETE /v1/me/video/upload 204`, and no "didn't finish" email will come. *(Hard to catch locally, since the upload fails at once: test it on AWS, under "Video, for real".)*
@@ -204,6 +205,9 @@ These need S3, the converter and CloudFront. Deploy the backend and site, then o
 - [ ] **Delete video** (under Replace video on a ready video): the dialog, then "Your video is deleted" and Record / Upload again. The host's board drops that santee, the party shows "Ask {santa} to say a few words instead!" for that pair, and its files are gone from S3. After the unlock the button is gone.
 - [ ] Close the tab mid-upload: about 2 hours later the santa (only) gets "didn't finish".
 - [ ] Replace a ready video: the old one stays until the new one is ready.
+- [ ] A 4–5 minute 1080p clip converts and plays in full (no "took too long to convert").
+- [ ] YouTube link over an uploaded video: the old MP4 is gone from S3. Then upload a video: the link keeps playing until the upload is ready.
+- [ ] The party and All videos play a YouTube-link pair, with no Download button for it.
 - [ ] The host's board shows Ready, Converting… or Didn't work, with santee names only.
 - [ ] The party plays each pair's video on a TV.
 - [ ] After the unlock, "From my Santa" plays, and **Download** saves "Secret Santa video from X to Y.mp4". All videos plays and downloads every video.

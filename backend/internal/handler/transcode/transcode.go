@@ -18,12 +18,12 @@ import (
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
 
-const MaxSeconds = 125
+const MaxSeconds = 305
 
 const (
 	msgNotVideo      = "We couldn't read that file as a video. Try recording again or uploading an MP4."
 	msgConvertFailed = "We couldn't convert that video. Try recording again or uploading an MP4."
-	msgTooSlow       = "That video took too long to convert. Try a shorter clip, or record at 1080p instead of 4K."
+	msgTooSlow       = "That video took too long to convert. Try a shorter clip, record at 1080p instead of 4K, or use a YouTube link instead."
 	msgGaveUp        = "Something went wrong on our side while preparing that video. Please try uploading it again."
 )
 

@@ -59,6 +59,7 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `GET /v1/me/messages?with=santa` | Query `MSG#<santaId>#<me>#` |
 | `POST /v1/me/messages` | Put `MSG#…`, queue a new-message alert to the other person |
 | `POST /v1/me/video/upload` | Update `VIDEO#<me>#<santeeId>` with the new attempt (keeps `outputKey`) |
+| `PUT /v1/me/video/link` | Put `VIDEO#<me>#<santeeId>` as `ready` with `youtubeId`, replacing the item (returns the old one so its files are deleted) |
 | `GET /v1/me/video` | Get `VIDEO#<me>#<santeeId>` |
 | `GET /v1/me/video/received` | Get `VIDEO#<santaId>#<me>`, only once `videosUnlockedAt` is set |
 | `GET /v1/events/{eventId}/videos` | Query `VIDEO#`, keep current pairs only (checked against `PART#` items) |
