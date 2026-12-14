@@ -43,7 +43,13 @@ export function createHttpApi(scope: Construct, options: HttpApiOptions): HttpAp
   // No ANY or OPTIONS route, so API Gateway answers CORS preflights itself.
   api.addRoutes({
     path: '/v1/{proxy+}',
-    methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST, apigwv2.HttpMethod.PATCH, apigwv2.HttpMethod.DELETE],
+    methods: [
+      apigwv2.HttpMethod.GET,
+      apigwv2.HttpMethod.POST,
+      apigwv2.HttpMethod.PUT,
+      apigwv2.HttpMethod.PATCH,
+      apigwv2.HttpMethod.DELETE,
+    ],
     integration,
   });
 
