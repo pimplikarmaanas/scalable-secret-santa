@@ -87,7 +87,7 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 - **Who can watch (videos are a surprise):**
   - **Santa:** their own video, any time (`GET /v1/me/video`).
   - **Host, before the party:** a status board of which santees have a video, with no links or santa names (`GET /v1/events/{eventId}/videos`). The host is usually a guest too, so they can't watch ahead either.
-  - **Host, at the party (reveal):** `POST …/reveal/next` reveals one pair at a time (santa → santee) with its video, in a random order fixed on the first call. The server hands out one pair per call, so nobody can look ahead. This covers the video made for the host as well.
+  - **Host, at the party (reveal):** guests take turns opening gifts, in an order chosen at the party. The host picks the guest on the reveal page (`GET …/reveal` lists santees and their videos, with no Santa names) and plays their video. `POST …/reveal/{santeeId}` then shows who the Santa was, only when the host taps Reveal. This covers the video made for the host as well.
   - **Everyone, after the unlock:** the host presses unlock (`POST …/unlock`, immediate). Every guest can then see all pairs and watch or download every video (`GET /v1/me/pairs`), and everyone is emailed. **Only the host unlocks; nothing unlocks by date.** If the host never unlocks, guests never see the full list.
   - **Santee:** nothing before the unlock, not even a hint that a video exists: `GET /v1/me/video/received` is a plain 404 until then. Before the unlock, no email about videos goes to the santee.
   - **Downloads:** a signed link with `response-content-disposition`, which the video distribution's cache policy forwards to S3 (the only query string it forwards), so the file saves as `Secret Santa video from <santa> to <santee>.mp4`.
@@ -99,7 +99,7 @@ Amazon has no public wishlist API. The Product Advertising API (PA-API) requires
 ### 5. Santa → Santee assignment ✅ Primary built (`backend/internal/draw`)
 - **Primary:** Shuffle participants randomly, then assign each person to the next one in the list (last → first), forming a single cycle. Guarantees nobody draws themselves, with no retry loop. With 3+ people, no two people draw each other either.
   - The shuffle uses a ChaCha8 generator seeded from `crypto/rand`, so draws can't be guessed.
-  - **No redraw.** Once names are drawn nobody can be added or removed (`409 EVENT_LOCKED`), so the pairs, their notes and videos, and the party's reveal order never change. (A redraw feature existed and was removed on 2026-11-25.)
+  - **No redraw.** Once names are drawn nobody can be added or removed (`409 EVENT_LOCKED`), so the pairs, their notes and videos never change. (A redraw feature existed and was removed on 2026-11-25.)
 - **Alt A (with exclusions, e.g. couples or last year's pairs):** Shuffle + validate, retrying up to N times; or model as a constraint/matching problem if exclusions are heavy.
 - Store assignments in DynamoDB; make assignment a one-time, host-triggered action that locks the event.
 
@@ -152,7 +152,7 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
       - ✅ CloudFront signed-URL playback endpoints for santa, host and santee (Decision 4)
       - ✅ Upload-done event → SQS → transcode Lambda converts and marks the video ready (Decision 3)
       - ✅ Video page in the site (`/me/video`): record or upload with progress, converting/failed/ready, cancel, and the received video after the unlock (replaced the old `video.html` test page)
-      - ✅ Party API: reveal pairs one by one with their videos, host-only unlock (emails everyone), all pairs with download links after the unlock
+      - ✅ Party API: host picks a santee, plays their video, then reveals their Santa; host-only unlock (emails everyone), all pairs with download links after the unlock
       - ✅ Host party page and guest "all videos" page
       - Frontend: tell people videos are kept for 60 days after upload (the bucket's expiry rule), e.g. next to the upload and download buttons, so guests download the ones they want to keep
    3. **Main logic** (split between both, depending on what's in progress and what's left). Endpoints: [API.md](API.md)

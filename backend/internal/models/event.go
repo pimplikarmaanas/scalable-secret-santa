@@ -29,7 +29,7 @@ type Event struct {
 	CreatedAt           string   `json:"createdAt" dynamodbav:"createdAt"`
 	AssignedAt          string   `json:"assignedAt,omitempty" dynamodbav:"assignedAt,omitempty"`
 	ParticipantCount    int      `json:"participantCount" dynamodbav:"participantCount"`
-	RevealOrder         []string `json:"-" dynamodbav:"revealOrder,omitempty"`
+	RevealedSantees     []string `json:"-" dynamodbav:"revealedSantees,stringset,omitempty"`
 	Revealed            int      `json:"revealed" dynamodbav:"revealed,omitempty"`
 	VideosUnlockedAt    string   `json:"videosUnlockedAt,omitempty" dynamodbav:"videosUnlockedAt,omitempty"`
 	UnlockEmailsQueued  bool     `json:"-" dynamodbav:"unlockEmailsQueued,omitempty"`

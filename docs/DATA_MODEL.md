@@ -16,7 +16,7 @@ One table holds everything (single-table design). The key builders in
 | Item | PK | SK | GSI1PK / GSI1SK | Main attributes |
 |---|---|---|---|---|
 | Host | `HOST#<hostId>` | `PROFILE` | | `email`, `name`, `provider` (`google` / `email`) |
-| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealOrder` (santa IDs, fixed on the first reveal), `revealed` (pairs shown so far), `videosUnlockedAt` |
+| Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealedSantees` (string set of santee IDs whose Santa has been revealed), `revealed` (how many), `videosUnlockedAt` |
 | Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
 | Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl`; email links also have `fromEmail: true` and `inviteHash` (the participant's `tokenHash` when the link was made) |
@@ -63,7 +63,7 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `GET /v1/me/video` | Get `VIDEO#<me>#<santeeId>` |
 | `GET /v1/me/video/received` | Get `VIDEO#<santaId>#<me>`, only once `videosUnlockedAt` is set |
 | `GET /v1/events/{eventId}/videos` | Query `VIDEO#`, keep current pairs only (checked against `PART#` items) |
-| `POST /v1/events/{id}/reveal/next` | First call: set `revealOrder` + `revealed = 1` if `revealOrder` doesn't exist. Later: `revealed + 1` on condition `revealed` is still what was read, so a double click can't skip a pair. Then Query `PART#` + `VIDEO#` for the pair. |
+| `POST /v1/events/{id}/reveal/{santeeId}` | GetItem the santee, then their santa. `ADD revealedSantees :id, revealed 1` on condition `NOT contains(revealedSantees, :id)`, so a double click counts once. |
 | `POST /v1/events/{id}/unlock` | Set `videosUnlockedAt` if not set yet (the emails go out only on that first write) |
 | `GET /v1/me/pairs`, `GET /v1/events/{id}/pairs` | Query `PART#` + `VIDEO#`, only once `videosUnlockedAt` is set |
 | Transcoder | Update `VIDEO#…` on condition `uploadId` matches, so a late result for a replaced upload is ignored |

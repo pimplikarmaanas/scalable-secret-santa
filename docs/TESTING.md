@@ -159,11 +159,11 @@ Test those on the deployed backend; see "Video, for real" at the end.
 - [x] "From my Santa" before the unlock: "Videos open at the party", with no hint that a video exists.
 
 ## 10. Party reveal (host, on a big window)
-- [x] Dashboard → **Start the party reveal**: snow, twinkling stars, then "Who had whom?".
-- [x] Reveal pairs, using Next and the → and ← arrow keys. Pairs without a video say "Ask {santa} to say a few words instead!".
-- [x] Go back two pairs, then **refresh**: it stays on the same pair, and the bar and "Pair N of M" follow it.
-- [x] Finish: "All N pairs revealed". **Back to the last pair** moves the bar back.
-- [x] Party open in two tabs, clicking Next in both: no duplicates and no crash.
+- [ ] Dashboard → **Start the party reveal**: snow, twinkling stars, then "Who's opening a gift?" and every santee's name.
+- [ ] Pick a name: their video plays, and the Secret Santa shows "who could it be?". No Santa name anywhere on the page yet. A santee without a video says "no video for {santee}".
+- [ ] **Reveal the Secret Santa** shows the name, and "N of M revealed" goes up. **Pick the next person** goes back to the names, which now say "from {santa}".
+- [ ] **Refresh** while a santee is open: it stays on them. **Esc** and **Back to everyone** go back to the names.
+- [ ] Party open in two tabs, revealing the same santee in both: counted once, no crash.
 - [x] **Unlock videos for everyone**: the dialog, then "Videos unlocked". One "videos unlocked" email per guest, **naming no pairs**.
 - [x] On another drawn event, "Skip to unlocking videos" opens the unlock dialog straight away.
 

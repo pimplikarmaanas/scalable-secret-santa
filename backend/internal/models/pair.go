@@ -16,6 +16,13 @@ type PairView struct {
 	Video      *PairVideo `json:"video"`
 }
 
+type RevealSantee struct {
+	SanteeID   string     `json:"santeeId"`
+	SanteeName string     `json:"santeeName"`
+	SantaName  string     `json:"santaName,omitempty"`
+	Video      *PairVideo `json:"video"`
+}
+
 type GuestPair struct {
 	PairView
 	Mine  bool `json:"mine"`

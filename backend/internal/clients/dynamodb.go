@@ -884,34 +884,20 @@ func (s *DynamoDB) UpdateVideo(ctx context.Context, eventID, santaID, santeeID, 
 	return err
 }
 
-func (s *DynamoDB) AdvanceReveal(ctx context.Context, eventID string, order []string, from int) error {
-	in := &dynamodb.UpdateItemInput{
+func (s *DynamoDB) MarkRevealed(ctx context.Context, eventID, santeeID string) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                s.table,
 		Key:                      key(EventPK(eventID), SKMeta),
+		UpdateExpression:         aws.String("ADD revealedSantees :ids, revealed :one"),
+		ConditionExpression:      aws.String("#status = :assigned AND NOT contains(revealedSantees, :id)"),
 		ExpressionAttributeNames: map[string]string{"#status": "status"},
 		ExpressionAttributeValues: map[string]av{
-			":next": num(int64(from + 1)), ":assigned": str(models.StatusAssigned),
+			":ids": &types.AttributeValueMemberSS{Value: []string{santeeID}}, ":id": str(santeeID),
+			":one": num(1), ":assigned": str(models.StatusAssigned),
 		},
-	}
-	if order != nil {
-		if len(order) == 0 {
-			return errors.New("AdvanceReveal: empty order")
-		}
-		l, err := attributevalue.Marshal(order)
-		if err != nil {
-			return err
-		}
-		in.UpdateExpression = aws.String("SET revealOrder = :order, revealed = :next")
-		in.ConditionExpression = aws.String("attribute_not_exists(revealOrder) AND #status = :assigned")
-		in.ExpressionAttributeValues[":order"] = l
-	} else {
-		in.UpdateExpression = aws.String("SET revealed = :next")
-		in.ConditionExpression = aws.String("revealed = :from AND size(revealOrder) > :from AND #status = :assigned")
-		in.ExpressionAttributeValues[":from"] = num(int64(from))
-	}
-	_, err := s.db.UpdateItem(ctx, in)
+	})
 	if conditionFailed(err) {
-		return models.ErrConflict
+		return nil
 	}
 	return err
 }

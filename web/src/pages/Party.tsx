@@ -1,30 +1,29 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
-import type { Event, Pair } from '../api/types';
+import type { Event, RevealSantee } from '../api/types';
 import { Button, ButtonLink } from '../components/Button';
 import { Dialog, DialogItem, DialogList } from '../components/Dialog';
 import { Loading } from '../components/Feedback';
 import { Icon } from '../components/Icon';
-import { Pigeon, PigeonFlying, PigeonGiftTag } from '../components/Mascot';
+import { Pigeon, PigeonGiftTag } from '../components/Mascot';
 import { NightSky } from '../components/NightSky';
 import { errorText, useToast } from '../components/Toast';
-import { duration, firstName, people } from '../lib/format';
+import { duration, people } from '../lib/format';
 import { YouTubeEmbed } from '../video/YouTube';
 
-interface Reveal { revealed: number; total: number; pairs: Pair[]; videosUnlockedAt?: string }
+interface Reveal { santees: RevealSantee[]; videosUnlockedAt?: string }
 
-const shownKey = (eventId: string) => `flockmas.party.${eventId}`;
+const openKey = (eventId: string) => `flockmas.party.open.${eventId}`;
 
 export default function Party() {
   const { eventId = '' } = useParams();
   const [params] = useSearchParams();
   const toast = useToast();
   const [event, setEvent] = useState<Event>();
-  const [pairs, setPairs] = useState<Pair[]>([]);
-  const [total, setTotal] = useState(0);
+  const [santees, setSantees] = useState<RevealSantee[]>([]);
   const [unlockedAt, setUnlockedAt] = useState<string>();
-  const [idx, setIdx] = useState(-1);
+  const [openId, setOpenId] = useState(() => sessionStorage.getItem(openKey(eventId)));
   const [loadError, setLoadError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [unlockOpen, setUnlockOpen] = useState(params.get('unlock') === '1');
@@ -36,14 +35,8 @@ export default function Party() {
         api<Reveal>('host', 'GET', `/v1/events/${eventId}/reveal`),
       ]);
       setEvent(ev);
-      setPairs(rv.pairs);
-      setTotal(rv.total);
+      setSantees(rv.santees);
       setUnlockedAt(rv.videosUnlockedAt);
-      const fallback = rv.revealed === 0 ? -1 : rv.revealed >= rv.total ? rv.total : rv.revealed - 1;
-      const saved = Number(sessionStorage.getItem(shownKey(eventId)));
-      const valid = sessionStorage.getItem(shownKey(eventId)) !== null && Number.isInteger(saved)
-        && ((saved >= -1 && saved < rv.revealed) || (saved === rv.total && rv.revealed >= rv.total));
-      setIdx(valid ? saved : fallback);
       setLoadError(undefined);
     } catch (e) {
       setLoadError(e);
@@ -51,40 +44,34 @@ export default function Party() {
   }, [eventId]);
   useEffect(() => { void load(); }, [load]);
 
-  const next = useCallback(async () => {
-    if (busy || idx >= total) return;
-    if (idx + 1 < pairs.length) { setIdx(idx + 1); return; }
-    if (pairs.length >= total) { setIdx(total); return; }
+  useEffect(() => {
+    if (openId) sessionStorage.setItem(openKey(eventId), openId);
+    else sessionStorage.removeItem(openKey(eventId));
+  }, [eventId, openId]);
+
+  const reveal = useCallback(async (santeeId: string) => {
     setBusy(true);
     try {
-      const r = await api<{ revealed: number; total: number; pair: Pair }>('host', 'POST', `/v1/events/${eventId}/reveal/next`);
-      if (!r.pair) { await load(); return; }
-      setPairs((ps) => [...ps, r.pair]);
-      setTotal(r.total);
-      setIdx(r.revealed - 1);
+      const r = await api<{ santeeId: string; santaName: string }>('host', 'POST', `/v1/events/${eventId}/reveal/${santeeId}`);
+      setSantees((ss) => ss.map((s) => (s.santeeId === r.santeeId ? { ...s, santaName: r.santaName } : s)));
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'REVEAL_DONE') setIdx(total);
-      else if (e instanceof ApiError && e.code === 'CONFLICT') await load();
-      else toast.show(e);
+      toast.show(e);
     } finally {
       setBusy(false);
     }
-  }, [busy, idx, total, pairs.length, eventId, load, toast]);
-  const back = useCallback(() => setIdx((i) => Math.max(0, Math.min(i, total) - 1)), [total]);
-
-  useEffect(() => {
-    if (event) sessionStorage.setItem(shownKey(eventId), String(idx));
-  }, [event, eventId, idx]);
+  }, [eventId, toast]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (unlockOpen || unlockedAt || e.target instanceof HTMLInputElement || e.target instanceof HTMLVideoElement) return;
-      if (e.key === 'ArrowRight' && idx >= 0 && idx < total) { e.preventDefault(); void next(); }
-      if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); back(); }
+      if (e.key === 'Escape' && openId && !unlockOpen) setOpenId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, back, idx, total, unlockOpen, unlockedAt]);
+  }, [openId, unlockOpen]);
+
+  const total = santees.length;
+  const revealed = santees.filter((s) => s.santaName).length;
+  const open = santees.find((s) => s.santeeId === openId);
 
   let body: ReactNode;
   if (loadError !== undefined) {
@@ -116,87 +103,91 @@ export default function Party() {
         </div>
       </Center>
     );
-  } else if (idx < 0) {
-    body = (
-      <Center>
-        <div className="rounded-full bg-[#F5EADB] p-[18px]"><PigeonGiftTag label="The pigeon holding a gift tag" /></div>
-        <span className="font-hand text-[34px] leading-none font-bold text-night-gold">gather round, flock</span>
-        <h1 className="m-0 font-head text-[clamp(40px,7vw,56px)] leading-[1.05] font-semibold">Who had whom?</h1>
-        <p className="m-0 max-w-[560px] text-[19px] leading-normal text-night-muted">
-          {total} pairs, in a random order picked when you start. Each click shows the next pair and its video. Nobody can skip ahead, you included.
-        </p>
-        <Button busy={busy} onClick={() => void next()} className="min-h-16 px-9 text-[22px] shadow-[4px_4px_0_#2A1E16]">
-          {busy ? 'Revealing…' : 'Reveal the first pair'}
-        </Button>
-      </Center>
-    );
-  } else if (idx >= total) {
-    body = (
-      <Center>
-        <div className="rounded-full bg-[#F5EADB] p-[18px]"><PigeonFlying size={120} label="The pigeon flying off with your video" /></div>
-        <span className="font-hand text-[34px] leading-none font-bold text-night-gold">that's the whole flock</span>
-        <h1 className="m-0 font-head text-[clamp(36px,6vw,52px)] leading-[1.05] font-semibold">All {total} pairs revealed</h1>
-        <p className="m-0 max-w-[560px] text-[19px] leading-normal text-night-muted">
-          Unlock the videos so everyone can watch and download them on their own phone. Until you do, guests still see only their own santee.
-        </p>
-        <div className="flex flex-wrap justify-center gap-3">
-          <CreamButton onClick={back}>Back to the last pair</CreamButton>
-          <Button icon="unlock" onClick={() => setUnlockOpen(true)} className="min-h-[60px] px-[30px] text-[20px] shadow-[4px_4px_0_#2A1E16]">Unlock videos for everyone</Button>
-        </div>
-      </Center>
-    );
-  } else if (!pairs[idx]) {
-    body = <Loading className="text-night-muted" label="Getting the next pair…" />;
-  } else {
-    const p = pairs[idx];
+  } else if (open) {
     body = (
       <>
         <div className="flex flex-wrap items-center gap-8">
           <div className="min-w-0 flex-[3_1_480px]">
-            {p.video ? (
-              <div role="group" aria-label={`Video from ${p.santaName} to ${p.santeeName}`}
+            {open.video ? (
+              <div role="group" aria-label={`Video for ${open.santeeName}`}
                 className="overflow-hidden rounded-[24px_10px_26px_12px/12px_26px_10px_24px] border-2 border-[#F5EADB] bg-[#18263A]">
-                {p.video.url
-                  ? <video key={p.video.url} src={p.video.url} controls playsInline preload="auto" className="block aspect-video w-full bg-[#18263A]" />
-                  : p.video.youtubeId && <YouTubeEmbed key={p.video.youtubeId} id={p.video.youtubeId} label={`Video from ${p.santaName} to ${p.santeeName}`} />}
+                {open.video.url
+                  ? <video key={open.video.url} src={open.video.url} controls playsInline preload="auto" className="block aspect-video w-full bg-[#18263A]" />
+                  : open.video.youtubeId && <YouTubeEmbed key={open.video.youtubeId} id={open.video.youtubeId} label={`Video for ${open.santeeName}`} />}
               </div>
             ) : (
               <div className="flex aspect-video w-full flex-col items-center justify-center gap-2.5 rounded-[24px_10px_26px_12px/12px_26px_10px_24px] border-2 border-dashed border-[#F5EADB]/50 p-6 text-center">
-                <span className="font-hand text-[32px] font-bold text-night-gold">no video for this pair</span>
-                <span className="text-[17px] text-night-muted">Ask {firstName(p.santaName)} to say a few words instead!</span>
+                <span className="font-hand text-[32px] font-bold text-night-gold">no video for {open.santeeName}</span>
+                <span className="text-[17px] text-night-muted">Their Secret Santa can say a few words instead!</span>
               </div>
             )}
           </div>
-          <h1 className="sr-only" aria-live="polite">Pair {idx + 1} of {total}: {p.santaName} shopped for {p.santeeName}</h1>
-          <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3.5" aria-hidden="true">
-            <span className="font-hand text-[30px] leading-none font-bold text-night-gold">pair {idx + 1}</span>
-            <div className="flex flex-col gap-1">
-              <span className="text-[16px] font-extrabold tracking-[.06em] text-night-muted uppercase">Secret Santa</span>
-              <span className="font-head text-[clamp(36px,5vw,48px)] leading-[1.05] font-semibold break-words">{p.santaName}</span>
-            </div>
-            <span aria-hidden="true" className="flex items-center gap-2.5 text-gold">
-              <Icon name="arrowDown" size={40} /><span className="font-hand text-[28px] font-bold">shopped for</span>
-            </span>
+          <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3.5">
             <div className="flex flex-col gap-1">
               <span className="text-[16px] font-extrabold tracking-[.06em] text-night-muted uppercase">Santee</span>
-              <span className="font-head text-[clamp(36px,5vw,48px)] leading-[1.05] font-semibold break-words">{p.santeeName}</span>
+              <h1 className="m-0 font-head text-[clamp(36px,5vw,48px)] leading-[1.05] font-semibold break-words">{open.santeeName}</h1>
+              {open.video && <span className="text-[15px] text-night-muted">{open.video.youtubeId ? 'YouTube video' : `${duration(open.video.durationSec)} video`}</span>}
             </div>
-            {p.video && <span className="text-[15px] text-night-muted">{p.video.youtubeId ? 'YouTube video' : `${duration(p.video.durationSec)} video`}</span>}
+            <span aria-hidden="true" className="flex items-center gap-2.5 text-gold">
+              <Icon name="arrowDown" size={40} /><span className="font-hand text-[28px] font-bold">a gift from</span>
+            </span>
+            <div className="flex flex-col gap-1" aria-live="polite">
+              <span className="text-[16px] font-extrabold tracking-[.06em] text-night-muted uppercase">Secret Santa</span>
+              {open.santaName
+                ? <span className="font-head text-[clamp(36px,5vw,48px)] leading-[1.05] font-semibold break-words">{open.santaName}</span>
+                : <span className="font-hand text-[clamp(36px,5vw,48px)] leading-[1.05] font-bold text-night-gold">who could it be?</span>}
+            </div>
+            {!open.santaName && (
+              <Button busy={busy} icon="eye" onClick={() => void reveal(open.santeeId)} className="min-h-14 self-start px-[30px] text-[20px] shadow-[4px_4px_0_#2A1E16]">
+                {busy ? 'Revealing…' : 'Reveal the Secret Santa'}
+              </Button>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap justify-between gap-3">
-          <CreamButton onClick={back} disabled={idx === 0} icon="arrowLeft">Previous pair</CreamButton>
-          <Button busy={busy} onClick={() => void next()} iconAfter={busy ? undefined : 'arrowRight'} className="min-h-14 px-[30px] text-[20px] shadow-[4px_4px_0_#2A1E16]">
-            {busy ? 'Revealing…' : idx + 1 >= total ? 'Finish' : 'Next pair'}
-          </Button>
+          <CreamButton onClick={() => setOpenId(null)} icon="arrowLeft">Back to everyone</CreamButton>
+          {open.santaName && (
+            <Button onClick={() => setOpenId(null)} iconAfter="arrowRight" className="min-h-14 px-[30px] text-[20px] shadow-[4px_4px_0_#2A1E16]">Pick the next person</Button>
+          )}
         </div>
       </>
     );
+  } else {
+    body = (
+      <div className="flex flex-col gap-8">
+        <Center>
+          <div className="rounded-full bg-[#F5EADB] p-[14px]"><PigeonGiftTag size={72} label="The pigeon holding a gift tag" /></div>
+          <span className="font-hand text-[34px] leading-none font-bold text-night-gold">gather round, flock</span>
+          <h1 className="m-0 font-head text-[clamp(36px,6vw,52px)] leading-[1.05] font-semibold">Who's opening a gift?</h1>
+          <p className="m-0 max-w-[560px] text-[19px] leading-normal text-night-muted">
+            Pick their name to play their video. Their Secret Santa stays hidden until you reveal it.
+          </p>
+        </Center>
+        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 p-0">
+          {santees.map((s) => (
+            <li key={s.santeeId}>
+              <button type="button" onClick={() => setOpenId(s.santeeId)}
+                className={`flex min-h-[96px] w-full flex-col items-start justify-center gap-1.5 rounded-[18px_8px_20px_10px/10px_20px_8px_18px] border-2 px-5 py-4 text-left ${s.santaName ? 'border-[#F5EADB]/30 bg-[#F5EADB]/10 text-night-ink' : 'border-[#2A1E16] bg-[#FFFDF8] text-[#2A1E16] shadow-[4px_4px_0_#2A1E16]'}`}>
+                <span className="font-head text-[24px] leading-tight font-semibold break-words">{s.santeeName}</span>
+                <span className={`flex items-center gap-1.5 text-[15px] font-bold ${s.santaName ? 'text-night-muted' : 'text-[#6B5B4E]'}`}>
+                  {s.santaName
+                    ? <><Icon name="check" size={16} />from {s.santaName}</>
+                    : s.video ? <><Icon name="play" size={16} />video ready</> : <><Icon name="videoOff" size={16} />no video</>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <Center>
+          {revealed >= total && <p className="m-0 text-[19px] text-night-muted">Everyone's Secret Santa is revealed. Unlock the videos so everyone can watch them on their own phone.</p>}
+          <Button icon="unlock" onClick={() => setUnlockOpen(true)} className="min-h-[56px] px-7 text-[19px] shadow-[4px_4px_0_#2A1E16]">Unlock videos for everyone</Button>
+        </Center>
+      </div>
+    );
   }
 
-  const position = idx < 0 ? 0 : idx >= total ? total : idx + 1;
   const showProgress = !!event && !unlockedAt && loadError === undefined;
-  const progressLabel = idx < 0 ? `${total} pairs` : idx >= total ? `All ${total} revealed` : `Pair ${position} of ${total}`;
+  const progressLabel = `${revealed} of ${total} revealed`;
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night text-night-ink">
       <NightSky />
@@ -215,9 +206,9 @@ export default function Party() {
         </div>
       </div>
       {showProgress && (
-        <div role="progressbar" aria-label="Pair on screen" aria-valuemin={0} aria-valuemax={total} aria-valuenow={position} aria-valuetext={progressLabel}
+        <div role="progressbar" aria-label="Secret Santas revealed" aria-valuemin={0} aria-valuemax={total} aria-valuenow={revealed} aria-valuetext={progressLabel}
           className="relative h-2 bg-[#F5EADB]/15">
-          <div className="h-full bg-gold transition-[width] duration-300" style={{ width: total ? `${(position / total) * 100}%` : 0 }} />
+          <div className="h-full bg-gold transition-[width] duration-300" style={{ width: total ? `${(revealed / total) * 100}%` : 0 }} />
         </div>
       )}
       </header>
