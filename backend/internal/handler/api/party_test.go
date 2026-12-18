@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -31,7 +30,7 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	tokens := inviteAll(t, s, q, eventID)
 	base := "/v1/events/" + eventID
 
-	for _, path := range []string{"/reveal/next", "/unlock"} {
+	for _, path := range []string{"/reveal/" + ids["Alice"], "/unlock"} {
 		if r := expect(t, do(t, s, "POST", base+path, hostToken, nil), 409); errCode(r) != "NOT_ASSIGNED" {
 			t.Errorf("%s before the draw: %s", path, r.raw)
 		}
@@ -51,51 +50,46 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	}
 	q.take()
 
-	r := expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200)
-	if r.body["revealed"] != 0.0 || r.body["total"] != 4.0 || len(pairList(t, r)) != 0 {
-		t.Errorf("reveal before starting = %s", r.raw)
-	}
 	expect(t, do(t, s, "GET", base+"/pairs", hostToken, nil), 404)
 	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 404)
 
-	var order []string
-	for i := 1; i <= 4; i++ {
-		r := expect(t, do(t, s, "POST", base+"/reveal/next", hostToken, nil), 200)
-		if r.body["revealed"] != float64(i) || r.body["total"] != 4.0 {
-			t.Fatalf("step %d = %s", i, r.raw)
+	santees := santeeList(t, expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200))
+	for i, want := range []string{"Alice", "Bob", "Carol", "Host"} {
+		sn := santees[i]
+		santa := people[ids[want]].SantaID
+		if sn["santeeName"] != want || sn["santeeId"] != ids[want] || sn["santaName"] != nil {
+			t.Errorf("santee %d = %v, want %s with no santa", i, sn, want)
 		}
-		santaName, santeeName := field(t, r, "pair", "santaName"), field(t, r, "pair", "santeeName")
-		santa := ids[santaName]
-		if name[people[santa].SanteeID] != santeeName {
-			t.Errorf("revealed %s → %s, but %s has %s", santaName, santeeName, santaName, name[people[santa].SanteeID])
+		v, _ := sn["video"].(map[string]any)
+		if withVideo[santa] != (v != nil) {
+			t.Errorf("%s: video %v, want %v", want, v, withVideo[santa])
 		}
-		pair := r.body["pair"].(map[string]any)
-		if withVideo[santa] {
-			if !strings.HasPrefix(field(t, r, "pair", "video", "url"), "https://cdn.test/videos/") || strings.Contains(r.raw, "downloadUrl") {
-				t.Errorf("revealed video = %s", r.raw)
-			}
-		} else if pair["video"] != nil {
-			t.Errorf("%s made no video but got %s", santaName, r.raw)
+		if v != nil && (!strings.HasPrefix(v["url"].(string), "https://cdn.test/videos/") || v["downloadUrl"] != nil) {
+			t.Errorf("%s: video links = %v", want, v)
 		}
-		order = append(order, santaName)
-	}
-	if r := expect(t, do(t, s, "POST", base+"/reveal/next", hostToken, nil), 409); errCode(r) != "REVEAL_DONE" {
-		t.Errorf("after the last pair: %s", r.raw)
-	}
-	if err := st.AdvanceReveal(context.Background(), eventID, nil, 3); !errors.Is(err, models.ErrConflict) {
-		t.Errorf("stale reveal: %v", err)
 	}
 
-	r = expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200)
-	got := pairList(t, r)
-	if len(got) != 4 {
-		t.Fatalf("reveal after refresh = %s", r.raw)
-	}
-	for i, p := range got {
-		if p["santaName"] != order[i] {
-			t.Errorf("pair %d is %v, want santa %s", i, p, order[i])
+	for range 2 {
+		r := expect(t, do(t, s, "POST", base+"/reveal/"+ids["Carol"], hostToken, nil), 200)
+		if field(t, r, "santaName") != name[people[ids["Carol"]].SantaID] || field(t, r, "santeeId") != ids["Carol"] {
+			t.Errorf("reveal Carol = %s", r.raw)
 		}
 	}
+	expect(t, do(t, s, "POST", base+"/reveal/nobody", hostToken, nil), 404)
+	ev := expect(t, do(t, s, "GET", base, hostToken, nil), 200).body["event"].(map[string]any)
+	if ev["revealed"] != 1.0 {
+		t.Errorf("revealed after Carol twice = %v", ev["revealed"])
+	}
+	for _, sn := range santeeList(t, expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200)) {
+		want := ""
+		if sn["santeeName"] == "Carol" {
+			want = name[people[ids["Carol"]].SantaID]
+		}
+		if got, _ := sn["santaName"].(string); got != want {
+			t.Errorf("after revealing Carol, %v shows santa %q", sn["santeeName"], got)
+		}
+	}
+	expect(t, do(t, s, "POST", base+"/reveal/"+ids["Carol"], "google.other.token", nil), 404)
 	expect(t, do(t, s, "GET", base+"/reveal", "google.other.token", nil), 404)
 	expect(t, do(t, s, "POST", base+"/unlock", "google.other.token", nil), 404)
 
@@ -108,7 +102,7 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	q.fail = nil
 	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 200)
 
-	r = expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
+	r := expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
 	at := field(t, r, "videosUnlockedAt")
 	if r.body["emailsQueued"] != 4.0 {
 		t.Errorf("unlock = %s", r.raw)
@@ -156,6 +150,19 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	if strings.Contains(r.raw, `"mine"`) || strings.Contains(r.raw, `"forMe"`) {
 		t.Errorf("host pairs have guest flags: %s", r.raw)
 	}
+}
+
+func santeeList(t *testing.T, r result) []map[string]any {
+	t.Helper()
+	raw, ok := r.body["santees"].([]any)
+	if !ok || len(raw) != 4 {
+		t.Fatalf("santees = %s", r.raw)
+	}
+	out := make([]map[string]any, len(raw))
+	for i, sn := range raw {
+		out[i] = sn.(map[string]any)
+	}
+	return out
 }
 
 func checkAllPairs(t *testing.T, r result, people map[string]models.Participant, name map[string]string, withVideo map[string]bool) {

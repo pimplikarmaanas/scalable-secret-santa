@@ -71,6 +71,13 @@ export interface Pair {
   forMe?: boolean;
 }
 
+export interface RevealSantee {
+  santeeId: string;
+  santeeName: string;
+  santaName?: string;
+  video: PairVideo | null;
+}
+
 export interface Message {
   messageId: string;
   from: 'me' | 'them';

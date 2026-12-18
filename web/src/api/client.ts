@@ -9,7 +9,6 @@ export type ErrorCode =
   | 'EVENT_FULL'
   | 'EVENT_LOCKED'
   | 'NOT_ASSIGNED'
-  | 'REVEAL_DONE'
   | 'CONFLICT'
   | 'VIDEOS_UNLOCKED'
   | 'WISHLIST_FULL'

@@ -27,7 +27,6 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | 409 | `EVENT_FULL` | The event has 99 participants |
 | 409 | `EVENT_LOCKED` | Names have already been drawn (a second draw, or adding or removing someone after it) |
 | 409 | `NOT_ASSIGNED` | Names haven't been drawn yet |
-| 409 | `REVEAL_DONE` | Every pair has already been revealed |
 | 409 | `VIDEOS_UNLOCKED` | Deleting a video after the host unlocked the videos |
 | 409 | `CONFLICT` | Someone else changed the event at the same moment. Try again. |
 | 500 | `INTERNAL` | Anything else (details are in the Lambda logs) |
@@ -58,12 +57,12 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | `GET /v1/events/{eventId}/videos` | | `200 {"videos":[{"santeeName","status","playable","durationSec"?}]}`: a status board of which santees have a video. No links and no santa names, so the host (often a guest too) can't watch ahead or work out pairs. `playable` is true when an MP4 is ready, even while a newer upload is in progress. |
 
 ### Party: reveal, then unlock
-At the party the host reveals the pairs one at a time, each with its video, then unlocks the videos for everyone. Nothing unlocks on its own: if the host never unlocks, guests never see the full list.
+At the party, each guest opens their gift in turn. The host picks that guest on the reveal page, plays the video made for them, then reveals who their Secret Santa is. After that the host unlocks the videos for everyone. Nothing unlocks on its own: if the host never unlocks, guests never see the full list.
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST /v1/events/{eventId}/reveal/next` | | `200 {"revealed","total","pair":{"santaName","santeeName","video":{"url","durationSec"}\|null}}`. The first call fixes a random order. One pair per call, so the host can't look ahead. `409 REVEAL_DONE` after the last; `409 CONFLICT` if two clicks raced (the page should disable the button while waiting). A "back" button is the page's job: it already has the earlier pairs. |
-| `GET /v1/events/{eventId}/reveal` | | `200 {"revealed","total","pairs":[…],"videosUnlockedAt"?}`: the pairs revealed so far, in order, for a page refresh mid-party. |
+| `GET /v1/events/{eventId}/reveal` | | `200 {"santees":[{"santeeId","santeeName","santaName"?,"video":{"url"\|"youtubeId","durationSec"}\|null}],"videosUnlockedAt"?}`, sorted by santee name. `santaName` is there only once that santee's Santa has been revealed, so the host can play a video without seeing who made it. |
+| `POST /v1/events/{eventId}/reveal/{santeeId}` | | `200 {"santeeId","santaName"}`. Reveals that santee's Secret Santa. Safe to repeat. `404` for an unknown santee. |
 | `POST /v1/events/{eventId}/unlock` | | `200 {"videosUnlockedAt","emailsQueued"}`. Immediate. Emails every participant (`email.videos_unlocked`) once; pressing it again sends nothing. If the emails can't be queued, the videos are still unlocked but it returns `500`, and pressing again queues them. Doesn't need the reveal first. |
 | `GET /v1/events/{eventId}/pairs` | | After the unlock: `200 {"pairs":[{"santaName","santeeName","video":{"url","downloadUrl","durationSec"}\|null}],"videosUnlockedAt"}`, sorted by santa. `404` before. |
 

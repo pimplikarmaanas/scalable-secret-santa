@@ -12,7 +12,6 @@ import (
 
 var (
 	errNotDrawn    = apiErr(http.StatusConflict, "NOT_ASSIGNED", "names haven't been drawn yet")
-	errRevealDone  = apiErr(http.StatusConflict, "REVEAL_DONE", "every pair has been revealed")
 	errNotUnlocked = apiErr(http.StatusNotFound, "NOT_FOUND", "not found")
 )
 
@@ -68,74 +67,61 @@ func drawnEvent(s *Server, ctx context.Context, c *call) (models.Event, error) {
 	return ev, err
 }
 
-func revealNext(s *Server, ctx context.Context, c *call) (Response, error) {
-	ev, err := drawnEvent(s, ctx, c)
-	if err != nil {
-		return Response{}, err
-	}
-	order, from := ev.RevealOrder, ev.Revealed
-	var start []string
-	if len(order) == 0 {
-		ps, err := s.Store.ListParticipants(ctx, ev.ID)
-		if err != nil {
-			return Response{}, err
-		}
-		for _, p := range ps {
-			if p.SanteeID != "" {
-				start = append(start, p.ID)
-			}
-		}
-		if len(start) == 0 {
-			return Response{}, errNotDrawn
-		}
-		s.rand().Shuffle(len(start), func(i, j int) { start[i], start[j] = start[j], start[i] })
-		order, from = start, 0
-	}
-	if from >= len(order) {
-		return Response{}, errRevealDone
-	}
-	if err := s.Store.AdvanceReveal(ctx, ev.ID, start, from); err != nil {
-		return Response{}, err
-	}
-	shown, err := s.pairs(ctx, ev.ID, order[from:from+1], false)
-	if err != nil {
-		return Response{}, err
-	}
-	var next *models.PairView
-	if len(shown) == 1 {
-		next = &shown[0]
-	}
-	return jsonResponse(http.StatusOK, map[string]any{
-		"revealed": from + 1, "total": len(order), "pair": next,
-	}), nil
-}
-
 func getReveal(s *Server, ctx context.Context, c *call) (Response, error) {
 	ev, err := drawnEvent(s, ctx, c)
 	if err != nil {
 		return Response{}, err
 	}
-	total := len(ev.RevealOrder)
-	if total == 0 {
-		ps, err := s.Store.ListParticipants(ctx, ev.ID)
-		if err != nil {
-			return Response{}, err
-		}
-		for _, p := range ps {
-			if p.SanteeID != "" {
-				total++
-			}
-		}
-	}
-	shown, err := s.pairs(ctx, ev.ID, ev.RevealOrder[:ev.Revealed], false)
+	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {
 		return Response{}, err
 	}
-	out := map[string]any{"revealed": ev.Revealed, "total": total, "pairs": shown}
+	var santas []string
+	for _, p := range ps {
+		if p.SanteeID != "" {
+			santas = append(santas, p.ID)
+		}
+	}
+	pairs, err := s.pairs(ctx, ev.ID, santas, false)
+	if err != nil {
+		return Response{}, err
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].SanteeName < pairs[j].SanteeName })
+	revealed := make(map[string]bool, len(ev.RevealedSantees))
+	for _, id := range ev.RevealedSantees {
+		revealed[id] = true
+	}
+	santees := make([]models.RevealSantee, len(pairs))
+	for i, p := range pairs {
+		santees[i] = models.RevealSantee{SanteeID: p.SanteeID, SanteeName: p.SanteeName, Video: p.Video}
+		if revealed[p.SanteeID] {
+			santees[i].SantaName = p.SantaName
+		}
+	}
+	out := map[string]any{"santees": santees}
 	if ev.VideosUnlockedAt != "" {
 		out["videosUnlockedAt"] = ev.VideosUnlockedAt
 	}
 	return jsonResponse(http.StatusOK, out), nil
+}
+
+func revealSanta(s *Server, ctx context.Context, c *call) (Response, error) {
+	ev, err := drawnEvent(s, ctx, c)
+	if err != nil {
+		return Response{}, err
+	}
+	santee, err := s.Store.GetParticipant(ctx, ev.ID, c.params["santeeId"])
+	if err != nil {
+		return Response{}, err
+	}
+	santa, err := s.Store.GetParticipant(ctx, ev.ID, santee.SantaID)
+	if err != nil {
+		return Response{}, err
+	}
+	if err := s.Store.MarkRevealed(ctx, ev.ID, santee.ID); err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"santeeId": santee.ID, "santaName": santa.Name}), nil
 }
 
 func unlockVideos(s *Server, ctx context.Context, c *call) (Response, error) {

@@ -91,7 +91,7 @@ var routes = []route{
 	{http.MethodPost, "/v1/events/{eventId}/invites", host, sendInvites},
 	{http.MethodPost, "/v1/events/{eventId}/assign", host, assign},
 	{http.MethodGet, "/v1/events/{eventId}/videos", host, listEventVideos},
-	{http.MethodPost, "/v1/events/{eventId}/reveal/next", host, revealNext},
+	{http.MethodPost, "/v1/events/{eventId}/reveal/{santeeId}", host, revealSanta},
 	{http.MethodGet, "/v1/events/{eventId}/reveal", host, getReveal},
 	{http.MethodPost, "/v1/events/{eventId}/unlock", host, unlockVideos},
 	{http.MethodGet, "/v1/events/{eventId}/pairs", host, listEventPairs},

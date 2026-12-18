@@ -51,7 +51,7 @@ The light theme's paper texture is the `.fm-paper` CSS class in each file's `<st
 | Events | `/events` | host | `GET /v1/events`, `POST /v1/auth/signout` |
 | CreateEvent | `/events/new` | host | `POST /v1/events`, `POST …/participants`, `POST …/invites` |
 | Dashboard (+ DashboardConfirm, DashboardDrawn, DashboardAdd, DashboardRemove) | `/events/:id` | host | `GET /v1/events/{id}`, `POST`/`DELETE …/participants`, `POST …/invites` (resend), `POST …/assign`, `GET …/videos` |
-| Party (+ PartyStart, PartyUnlock) | `/events/:id/party` | host | `GET …/reveal`, `POST …/reveal/next`, `POST …/unlock` |
+| Party (+ PartyStart, PartyUnlock) | `/events/:id/party` | host | `GET …/reveal`, `POST …/reveal/{santeeId}`, `POST …/unlock` |
 | Reveal (participant home) | `/join?token=inv_…` | participant | `GET /v1/me`, `GET /v1/me/santee` |
 | Wishlist | `/me/wishlist` | participant | `GET`/`POST /v1/me/wishlist`, `PUT`/`DELETE /v1/me/wishlist/{itemId}`, `PUT /v1/me/wishlist/order` |
 | Santee | `/me/santee` | participant | `GET /v1/me/santee` |
