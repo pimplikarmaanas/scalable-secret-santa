@@ -125,7 +125,10 @@ export default function Wishlist() {
           </section>
 
           <section aria-labelledby="list-h" className="flex flex-col gap-3">
-            <h2 id="list-h" className="m-0 font-head text-[20px] font-semibold">Your ideas, favorite first</h2>
+            <div className="flex flex-col gap-1">
+              <h2 id="list-h" className="m-0 font-head text-[20px] font-semibold">Your ideas, favorite first</h2>
+              {count > 1 && <p className="m-0 text-[14px] text-muted">Number 1 is what you'd like most. Use the arrows to change the order.</p>}
+            </div>
             {count === 0 ? (
               <EmptyState art={<PigeonGiftTag size={120} label="The pigeon holding a gift tag in its beak" />} title="Nothing here yet">
                 Add an idea above. Three to five ideas gives your Secret Santa room to surprise you.

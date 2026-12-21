@@ -17,8 +17,11 @@ export function WishCard({ item, index, budget, actions }: {
   return (
     <li className="flex flex-col gap-3 rounded-card border-2 border-card-border bg-surface p-4">
       <div className="flex items-start gap-3.5">
-        <div className={cn('flex size-16 shrink-0 items-center justify-center rounded-2xl', tiles[index % tiles.length])}>
+        <div className={cn('relative flex size-16 shrink-0 items-center justify-center rounded-2xl', tiles[index % tiles.length])}>
           <Icon name="gift" size={30} strokeWidth={1.8} />
+          <span className="absolute -top-2 -left-2 flex size-7 items-center justify-center rounded-full bg-ink text-[14px] font-extrabold text-surface">
+            {index + 1}
+          </span>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-head text-[18px] leading-tight font-semibold break-words">{item.title}</span>
