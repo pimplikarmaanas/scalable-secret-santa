@@ -422,6 +422,13 @@ func deleteEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 	for _, v := range vs {
 		keys = append(keys, v.Files()...)
 	}
+	sc, err := s.Store.GetSupercut(ctx, ev.ID)
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return Response{}, err
+	}
+	if sc.OutputKey != "" {
+		keys = append(keys, sc.OutputKey)
+	}
 	if err := s.deleteVideoFiles(ctx, keys, true); err != nil {
 		return Response{}, err
 	}

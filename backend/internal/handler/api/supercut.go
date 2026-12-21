@@ -1,0 +1,213 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sort"
+	"time"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
+)
+
+const msgSupercutNotQueued = "We couldn't start the supercut. Please try again in a minute."
+
+var (
+	errVideosLocked     = apiErr(http.StatusConflict, "VIDEOS_LOCKED", "unlock the videos first")
+	errRevealNotDone    = apiErr(http.StatusConflict, "REVEAL_NOT_DONE", "reveal every guest's Secret Santa first")
+	errNoSupercutClips  = apiErr(http.StatusConflict, "NO_CLIPS", "none of the videos can go in a supercut: YouTube links and expired videos are left out")
+	errSupercutBusy     = apiErr(http.StatusConflict, "SUPERCUT_BUSY", models.ErrSupercutBusy.Error())
+	errSupercutDone     = apiErr(http.StatusConflict, "SUPERCUT_DONE", models.ErrSupercutDone.Error())
+	errSupercutLimit    = apiErr(http.StatusConflict, "SUPERCUT_LIMIT", models.ErrSupercutLimit.Error())
+	errSupercutDisabled = apiErr(http.StatusServiceUnavailable, "NOT_AVAILABLE", "supercuts aren't available yet")
+)
+
+// planSupercut picks the uploaded videos of current pairs, ordered by santee name like the reveal page.
+// YouTube links can't be downloaded, and videos older than the bucket's expiry are gone or about to be, so both are skipped.
+func planSupercut(ps []models.Participant, vs []models.Video, now time.Time) models.Supercut {
+	byID := make(map[string]models.Participant, len(ps))
+	for _, p := range ps {
+		byID[p.ID] = p
+	}
+	sort.Slice(vs, func(i, j int) bool {
+		a, b := byID[vs[i].SanteeID].Name, byID[vs[j].SanteeID].Name
+		if a != b {
+			return a < b
+		}
+		return vs[i].SantaID < vs[j].SantaID
+	})
+	sc := models.Supercut{Clips: []models.SupercutClip{}, Skipped: []models.SupercutSkip{}}
+	for _, v := range vs {
+		santa, ok := byID[v.SantaID]
+		if _, ok2 := byID[v.SanteeID]; !ok || !ok2 || santa.SanteeID != v.SanteeID {
+			continue
+		}
+		skip := models.SupercutSkip{SantaID: v.SantaID, SanteeID: v.SanteeID}
+		switch {
+		case v.OutputKey != "":
+			if at, err := time.Parse(time.RFC3339, v.UpdatedAt); err == nil && now.Sub(at) >= models.SupercutKeep {
+				skip.Reason = models.SkipExpired
+				sc.Skipped = append(sc.Skipped, skip)
+				continue
+			}
+			sc.Clips = append(sc.Clips, models.SupercutClip{
+				N: len(sc.Clips), SantaID: v.SantaID, SanteeID: v.SanteeID, Key: v.OutputKey, DurationSec: v.DurationSec,
+			})
+		case v.YouTubeID != "":
+			skip.Reason, skip.YouTubeID = models.SkipYouTube, v.YouTubeID
+			sc.Skipped = append(sc.Skipped, skip)
+		}
+	}
+	return sc
+}
+
+// allRevealed reports whether the host has revealed the Secret Santa of every guest who has one.
+func allRevealed(ev models.Event, ps []models.Participant) bool {
+	revealed := make(map[string]bool, len(ev.RevealedSantees))
+	for _, id := range ev.RevealedSantees {
+		revealed[id] = true
+	}
+	for _, p := range ps {
+		if p.SantaID != "" && !revealed[p.ID] {
+			return false
+		}
+	}
+	return true
+}
+
+func unlockedEvent(s *Server, ctx context.Context, c *call) (models.Event, error) {
+	ev, err := drawnEvent(s, ctx, c)
+	if err == nil && !unlocked(ev) {
+		err = errVideosLocked
+	}
+	return ev, err
+}
+
+func startSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
+	if s.Supercuts == nil {
+		return Response{}, errSupercutDisabled
+	}
+	ev, err := unlockedEvent(s, ctx, c)
+	if err != nil {
+		return Response{}, err
+	}
+	ps, err := s.Store.ListParticipants(ctx, ev.ID)
+	if err != nil {
+		return Response{}, err
+	}
+	if !allRevealed(ev, ps) {
+		return Response{}, errRevealNotDone
+	}
+	vs, err := s.Store.ListVideos(ctx, ev.ID)
+	if err != nil {
+		return Response{}, err
+	}
+	sc := planSupercut(ps, vs, s.now())
+	if len(sc.Clips) == 0 {
+		return Response{}, errNoSupercutClips
+	}
+	sc.RunID = auth.NewID("cut_")
+	sc, err = s.Store.StartSupercut(ctx, ev.ID, sc)
+	switch {
+	case errors.Is(err, models.ErrSupercutBusy):
+		return Response{}, errSupercutBusy
+	case errors.Is(err, models.ErrSupercutDone):
+		return Response{}, errSupercutDone
+	case errors.Is(err, models.ErrSupercutLimit):
+		return Response{}, errSupercutLimit
+	case err != nil:
+		return Response{}, err
+	}
+	tasks := make([]models.SupercutTask, len(sc.Clips))
+	for i, clip := range sc.Clips {
+		tasks[i] = models.SupercutTask{V: models.JobVersion, Type: models.SupercutClipTask, EventID: ev.ID, RunID: sc.RunID, N: clip.N}
+	}
+	if err := s.Supercuts.EnqueueSupercut(ctx, tasks...); err != nil {
+		// Clips queued before the error find the build failed and stop.
+		if ferr := s.Store.FailSupercut(ctx, ev.ID, sc.RunID, msgSupercutNotQueued, false); ferr != nil {
+			s.Log.ErrorContext(ctx, "supercut not queued and not marked failed", "eventId", ev.ID, "runId", sc.RunID, "error", ferr)
+		}
+		return Response{}, err
+	}
+	view, err := s.supercutView(ctx, ev, sc, ps)
+	if err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusAccepted, map[string]any{"supercut": view}), nil
+}
+
+func getSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
+	ev, err := ownedEvent(s, ctx, c)
+	if err != nil {
+		return Response{}, err
+	}
+	sc, err := s.Store.GetSupercut(ctx, ev.ID)
+	if errors.Is(err, models.ErrNotFound) {
+		return jsonResponse(http.StatusOK, map[string]any{"supercut": nil, "triesLeft": models.MaxSupercutFailures}), nil
+	}
+	if err != nil {
+		return Response{}, err
+	}
+	ps, err := s.Store.ListParticipants(ctx, ev.ID)
+	if err != nil {
+		return Response{}, err
+	}
+	view, err := s.supercutView(ctx, ev, sc, ps)
+	if err != nil {
+		return Response{}, err
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"supercut": view, "triesLeft": view.TriesLeft}), nil
+}
+
+func (s *Server) supercutView(ctx context.Context, ev models.Event, sc models.Supercut, ps []models.Participant) (models.SupercutView, error) {
+	name := make(map[string]string, len(ps))
+	for _, p := range ps {
+		name[p.ID] = p.Name
+	}
+	v := models.SupercutView{
+		Status: sc.Status, ClipsTotal: sc.ClipsTotal, ClipsDone: sc.ClipsDone, Error: sc.Error, StartedAt: sc.StartedAt,
+		TriesLeft: max(models.MaxSupercutFailures-sc.Failures, 0), Skipped: []models.SupercutSkipView{},
+	}
+	if sc.Status != models.SupercutFailed {
+		v.TriesLeft = 0
+	}
+	for _, sk := range sc.Skipped {
+		v.Skipped = append(v.Skipped, models.SupercutSkipView{
+			SantaName: name[sk.SantaID], SanteeName: name[sk.SanteeID], Reason: sk.Reason, YouTubeID: sk.YouTubeID,
+		})
+	}
+	var err error
+	v.Ready, err = s.supercutFile(ctx, ev, sc)
+	return v, err
+}
+
+// supercutFile signs links to the finished supercut, or returns nil if it isn't ready or has expired.
+func (s *Server) supercutFile(ctx context.Context, ev models.Event, sc models.Supercut) (*models.SupercutFile, error) {
+	expiresAt := sc.ExpiresAt()
+	if sc.OutputKey == "" || expiresAt == "" || expiresAt <= s.now().Format(time.RFC3339) {
+		return nil, nil
+	}
+	f := &models.SupercutFile{DurationSec: sc.DurationSec, ReadyAt: sc.ReadyAt, ExpiresAt: expiresAt}
+	expires := s.now().Add(playbackTTL)
+	var err error
+	if f.URL, err = s.Playback.PlaybackURL(ctx, sc.OutputKey, "", expires); err != nil {
+		return nil, err
+	}
+	if f.DownloadURL, err = s.Playback.PlaybackURL(ctx, sc.OutputKey, ev.Name+" Secret Santa supercut.mp4", expires); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// guestSupercut is the finished supercut for the guests' pairs page, or nil.
+func (s *Server) guestSupercut(ctx context.Context, ev models.Event) (*models.SupercutFile, error) {
+	sc, err := s.Store.GetSupercut(ctx, ev.ID)
+	if errors.Is(err, models.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.supercutFile(ctx, ev, sc)
+}

@@ -23,9 +23,10 @@ const (
 )
 
 const (
-	SKProfile = "PROFILE"
-	SKMeta    = "META"
-	SKToken   = "TOKEN"
+	SKProfile  = "PROFILE"
+	SKMeta     = "META"
+	SKToken    = "TOKEN"
+	SKSupercut = "SUPERCUT"
 
 	PrefixParticipant = "PART#"
 	PrefixEmail       = "EMAIL#"

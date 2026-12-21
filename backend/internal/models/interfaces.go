@@ -26,6 +26,10 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, js ...Job) error
 }
 
+type SupercutQueue interface {
+	EnqueueSupercut(ctx context.Context, ts ...SupercutTask) error
+}
+
 type TranscodeStore interface {
 	GetVideo(ctx context.Context, eventID, santaID, santeeID string) (Video, error)
 	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u VideoUpdate) error

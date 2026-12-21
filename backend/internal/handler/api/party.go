@@ -194,7 +194,15 @@ func listMyEventPairs(s *Server, ctx context.Context, c *call) (Response, error)
 	for i, p := range ps {
 		out[i] = models.GuestPair{PairView: p, Mine: p.SantaID == c.me.ID, ForMe: p.SanteeID == c.me.ID}
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"pairs": out, "videosUnlockedAt": c.event.VideosUnlockedAt}), nil
+	resp := map[string]any{"pairs": out, "videosUnlockedAt": c.event.VideosUnlockedAt}
+	sc, err := s.guestSupercut(ctx, c.event)
+	if err != nil {
+		return Response{}, err
+	}
+	if sc != nil {
+		resp["supercut"] = sc
+	}
+	return jsonResponse(http.StatusOK, resp), nil
 }
 
 func listEventPairs(s *Server, ctx context.Context, c *call) (Response, error) {
