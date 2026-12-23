@@ -90,7 +90,20 @@ export default function Dashboard() {
     try {
       await api('host', 'POST', `/v1/events/${eventId}/assign`);
       await reload();
-      setNotice({ tone: 'pine', text: 'Everyone has been emailed their santee.', emailed: true });
+      setNotice({ tone: 'pine', text: 'Everyone has been emailed that their Secret Santee is ready.', emailed: true });
+    } catch (err) {
+      toast.show(err);
+    } finally {
+      setSending(null);
+    }
+  };
+
+  const sendUnlockEmails = async () => {
+    setSending('unlock');
+    try {
+      await api('host', 'POST', `/v1/events/${eventId}/unlock`);
+      await reload();
+      setNotice({ tone: 'pine', text: 'Everyone has been emailed that the videos are unlocked.', emailed: true });
     } catch (err) {
       toast.show(err);
     } finally {
@@ -153,10 +166,25 @@ export default function Dashboard() {
             <Icon name="mail" size={26} />
             <div className="flex flex-col">
               <strong className="font-head text-[20px] font-semibold">The draw emails didn't go out</strong>
-              <span className="text-[14px]">Names are drawn, but nobody has been told their santee yet.</span>
+              <span className="text-[14px]">Names are drawn, but nobody has been emailed about it yet.</span>
             </div>
           </div>
           <Button size="sm" className="min-h-[50px]" busy={sending === 'draw'} disabled={sending !== null} onClick={() => void sendDrawEmails()}>
+            Send them now
+          </Button>
+        </div>
+      )}
+
+      {event.unlockEmailsPending && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3.5 rounded-card border-2 border-card-border bg-gold-soft px-5 py-4 text-gold-ink">
+          <div className="flex items-center gap-3">
+            <Icon name="mail" size={26} />
+            <div className="flex flex-col">
+              <strong className="font-head text-[20px] font-semibold">The unlock emails didn't go out</strong>
+              <span className="text-[14px]">The videos are unlocked, but nobody has been emailed about it yet.</span>
+            </div>
+          </div>
+          <Button size="sm" className="min-h-[50px]" busy={sending === 'unlock'} disabled={sending !== null} onClick={() => void sendUnlockEmails()}>
             Send them now
           </Button>
         </div>
@@ -250,7 +278,7 @@ export default function Dashboard() {
 
       <DrawDialog open={dialog.kind === 'draw'} event={event} total={total} notInvited={notInvited}
         onClose={() => setDialog({ kind: 'none' })}
-        onDone={async () => { setDialog({ kind: 'none' }); await reload(); setNotice({ tone: 'pine', text: 'Names drawn. Everyone has been emailed their santee.', emailed: true }); }} />
+        onDone={async () => { setDialog({ kind: 'none' }); await reload(); setNotice({ tone: 'pine', text: 'Names drawn. Everyone has been emailed a link to unwrap their Secret Santee.', emailed: true }); }} />
       <AddDialog open={dialog.kind === 'add' && !drawn} eventId={eventId}
         onClose={() => setDialog({ kind: 'none' })}
         onDone={async (name, invited) => {
@@ -288,7 +316,7 @@ function noticeFromNavigation(state: unknown): NoticeState {
     return { tone: 'red', text: <>Event created, but we couldn't add {failed.map((f) => `${f.name} (${f.reason.replace(/\.$/, '')})`).join(', ')}. Add them with “Add person”.</> };
   }
   if (mode === 'draft') return { tone: 'gold', text: 'Draft saved. Nobody has been emailed yet.' };
-  if (!invited && added > 0) return { tone: 'gold', text: "Event created, but the invites didn't send. Use “Send invites” below to try again." };
+  if (!invited && added > 0) return { tone: 'gold', text: "Event created, but not all the invites were sent. Use “Send invites” below to finish." };
   return { tone: 'pine', text: `Event created. Invites are on their way to ${people(added)}.`, emailed: true };
 }
 
@@ -384,7 +412,7 @@ function VideosBoard({ videos, loading, failed, retry }: { videos?: SanteeVideo[
                 {v.playable ? <Chip tone="pine" className="px-2.5 py-[3px]">Ready{v.youtube ? ' · YouTube' : v.durationSec ? ` · ${duration(v.durationSec)}` : ''}</Chip>
                   : v.status === 'uploading' ? <Chip tone="gold" className="px-2.5 py-[3px]">Uploading…</Chip>
                     : v.status === 'processing' ? <Chip tone="gold" className="px-2.5 py-[3px]">Converting…</Chip>
-                      : <Chip tone="red" className="px-2.5 py-[3px]">Didn't work</Chip>}
+                      : <Chip tone="red" className="px-2.5 py-[3px]">{v.expired ? 'Expired' : "Didn't work"}</Chip>}
               </li>
             ))}
           </ul>
@@ -430,7 +458,7 @@ function DrawDialog({ open, event, total, notInvited, onClose, onDone }: {
         <Button size="sm" busy={busy} onClick={() => void draw()}>{busy ? 'Drawing…' : 'Yes, draw names'}</Button>
       </>}>
       <DialogList>
-        <DialogItem icon={<Icon name="gift" className="mt-0.5 text-pine" />}>Each of the {total} people gets one Secret Santee, and everyone is emailed theirs.</DialogItem>
+        <DialogItem icon={<Icon name="gift" className="mt-0.5 text-pine" />}>Each of the {total} people gets one Secret Santee, and everyone is emailed a link to unwrap theirs.</DialogItem>
         {notInvited.length > 0 && (
           <DialogItem icon={<Icon name="mail" className="mt-0.5 text-gold-text" />}>
             {notInvited.length === 1 ? `${firstName(notInvited[0].name)} hasn't` : `${notInvited.length} people haven't`} been sent a link yet. It goes out now, with the draw.

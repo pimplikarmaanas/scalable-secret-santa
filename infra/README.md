@@ -1,21 +1,35 @@
-# Welcome to your CDK TypeScript project
+# infra
 
-This is a blank project for CDK development with TypeScript.
+AWS CDK (TypeScript) for Flockmas. Everything is in `us-east-2`, except the site's certificate (`us-east-1`, as CloudFront requires).
 
-The `cdk.json` file tells the CDK Toolkit how to execute your app.
+| Stack | What |
+|---|---|
+| `SecretSantaBackend` | API Gateway, the four Go Lambdas, DynamoDB, SQS queues, the video bucket and its CloudFront, SES events, alarms and a budget |
+| `SecretSantaStaticSite` | The site's S3 bucket and CloudFront for `flockmas.xyz`. Uploads `web/dist`, so build the site first |
+| `SecretSantaGitHubDeploy` | The role GitHub Actions deploys with. Deployed by hand |
 
-## Useful commands
+| Path | What |
+|---|---|
+| `bin/app.ts` | The stacks and their settings (domains, emails, budget) |
+| `lib/*-stack.ts` | One file per stack |
+| `lib/resources/` | One file per AWS service |
+| `layers/ffmpeg/` | Where the ffmpeg layer comes from ([README](layers/ffmpeg/README.md)) |
+| `test/` | Checks on the generated templates |
 
-* `npm run build`   type-check the project
-* `npm run watch`   watch for changes and type-check
-* `npm run test`    perform the jest unit tests
-* `npx cdk deploy`  deploy this stack to your default AWS account/region
-* `npx cdk diff`    compare deployed stack with current state
-* `npx cdk synth`   emits the synthesized CloudFormation template
+## Commands
+```sh
+npm ci
+npm run build                              # type-check
+npm test
+npx cdk diff SecretSantaBackend            # compare with what's deployed
+npx cdk deploy SecretSantaBackend
+```
+
+A deploy by hand needs `-c alarmEmail=…` (or `alarmEmail` in `~/.cdk.json`). Without it, the alarm email and budget are removed.
 
 ## Deploy from GitHub
 
-`.github/workflows/deploy.yml` tests every push and PR, then deploys `main` with `cdk deploy`.
+`.github/workflows/deploy.yml` tests every push and PR, then deploys the backend and the site when `main` changes.
 It signs in to AWS with GitHub OIDC, so there are no AWS keys in GitHub.
 
 One-time setup:

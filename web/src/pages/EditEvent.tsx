@@ -73,9 +73,7 @@ export default function EditEvent() {
     } catch (err) {
       setSaving(false);
       if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') setFormError(errorText(err).title);
-      else if (err instanceof ApiError && err.code === 'INTERNAL') {
-        toast.show({ title: "Saved, but the emails didn't send.", detail: 'Press Save again to resend them.' });
-      } else toast.show(err);
+      else toast.show(err);
     }
   };
 

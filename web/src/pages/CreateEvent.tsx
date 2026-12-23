@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, ApiError } from '../api/client';
-import type { Event, Participant } from '../api/types';
+import type { Event, InviteResult, Participant } from '../api/types';
 import { useHost } from '../auth/host';
 import { Button } from '../components/Button';
 import { StepHeading } from '../components/Card';
@@ -128,8 +128,8 @@ export default function CreateEvent() {
     if (mode === 'links' && added > 0) {
       setProgress({ mode, label: 'Sending invites…' });
       try {
-        await api('host', 'POST', `/v1/events/${event.eventId}/invites`, {});
-        invited = true;
+        const r = await api<InviteResult>('host', 'POST', `/v1/events/${event.eventId}/invites`, {});
+        invited = r.failed.length === 0;
       } catch {}
     }
     const created: CreatedState = { created: { mode, invited, added, failed } };

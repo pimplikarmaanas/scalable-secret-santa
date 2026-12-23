@@ -100,7 +100,7 @@ test('video bucket is private, takes browser POST uploads, and expires videos', 
       },
       LifecycleConfiguration: {
         Rules: [
-          Match.objectLike({ ExpirationInDays: 60, Status: 'Enabled' }),
+          Match.objectLike({ ExpirationInDays: 180, Status: 'Enabled' }),
           Match.objectLike({ Id: 'ExpireOriginals', Prefix: 'uploads/', ExpirationInDays: 2, Status: 'Enabled' }),
           Match.objectLike({ Id: 'ExpireSupercutParts', Prefix: 'supercut-parts/', ExpirationInDays: 2, Status: 'Enabled' }),
         ],
@@ -372,9 +372,9 @@ test('new uploads in uploads/ are reported to the video uploads queue', () => {
   });
 });
 
-test('video uploads queue waits 6x the transcode timeout and alarms on its dead-letter queue', () => {
+test('video uploads queue retries 20 min apart and alarms on its dead-letter queue', () => {
   template.hasResourceProperties('AWS::SQS::Queue', {
-    VisibilityTimeout: 5400,
+    VisibilityTimeout: 1200,
     RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
   });
   template.resourceCountIs('AWS::CloudWatch::Alarm', 3);

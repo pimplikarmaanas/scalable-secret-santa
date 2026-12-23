@@ -24,13 +24,18 @@ const (
 	msgNotVideo      = "We couldn't read that file as a video. Try recording again or uploading an MP4."
 	msgConvertFailed = "We couldn't convert that video. Try recording again or uploading an MP4."
 	msgTooSlow       = "That video took too long to convert. Try a shorter clip, record at 1080p instead of 4K, or use a YouTube link instead."
-	msgGaveUp        = "Something went wrong on our side while preparing that video. Please try uploading it again."
+	msgGaveUp        = models.MsgConvertGaveUp
 )
 
 // Must match maxReceiveCount on the SQS queue.
 const MaxReceives = 3
 
-const convertReserve = 90 * time.Second
+// Each message stops this long before the Lambda's deadline, so a slow download or upload ends as an error Handle can act
+// on (on the last delivery, by failing the video) instead of the Lambda being killed with the video left converting.
+const taskReserve = 30 * time.Second
+
+// ffmpeg is stopped this long before that, to leave time to upload the result: 90 s before the Lambda's deadline.
+const convertReserve = 60 * time.Second
 
 type Transcoder struct {
 	Store   models.TranscodeStore
@@ -46,7 +51,7 @@ var errDrop = errors.New("dropped")
 func (t *Transcoder) Handle(ctx context.Context, ev events.SQSEvent) (events.SQSEventResponse, error) {
 	var resp events.SQSEventResponse
 	for _, rec := range ev.Records {
-		err := t.message(ctx, rec.Body)
+		err := t.guarded(ctx, rec.Body)
 		switch {
 		case err == nil:
 		case errors.Is(err, errDrop):
@@ -60,6 +65,18 @@ func (t *Transcoder) Handle(ctx context.Context, ev events.SQSEvent) (events.SQS
 		}
 	}
 	return resp, nil
+}
+
+// guarded handles one message with taskReserve left before the Lambda's deadline, and turns a panic into an error.
+func (t *Transcoder) guarded(ctx context.Context, body string) (err error) {
+	taskCtx, cancel := deadlineBefore(ctx, taskReserve)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return t.message(taskCtx, body)
 }
 
 func (t *Transcoder) message(ctx context.Context, body string) error {
@@ -124,7 +141,7 @@ func (t *Transcoder) process(ctx context.Context, key string) error {
 		"fps", p.FPS, "durationSec", p.DurationSec, "hdr", p.HDR)
 
 	began = time.Now()
-	convCtx, cancel := convertContext(ctx)
+	convCtx, cancel := deadlineBefore(ctx, convertReserve)
 	defer cancel()
 	if err := t.Media.Convert(convCtx, in, out, p, MaxSeconds); err != nil {
 		switch {
@@ -164,12 +181,12 @@ func (t *Transcoder) process(ctx context.Context, key string) error {
 	return t.cleanUp(ctx, src, key)
 }
 
-func convertContext(ctx context.Context) (context.Context, context.CancelFunc) {
+func deadlineBefore(ctx context.Context, reserve time.Duration) (context.Context, context.CancelFunc) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		return context.WithCancel(ctx)
 	}
-	return context.WithDeadline(ctx, deadline.Add(-convertReserve))
+	return context.WithDeadline(ctx, deadline.Add(-reserve))
 }
 
 func secondsSince(t time.Time) float64 {
@@ -192,9 +209,7 @@ func (t *Transcoder) fail(ctx context.Context, src models.VideoSource, key, msg 
 	if err := t.update(ctx, src, models.VideoUpdate{Status: models.VideoFailed, Error: msg}); err != nil {
 		return t.staleOr(ctx, key, err)
 	}
-	alert := models.NewJob(models.JobVideoFailed)
-	alert.EventID, alert.ParticipantID, alert.UploadID = src.EventID, src.SantaID, src.UploadID
-	if err := t.Queue.Enqueue(ctx, alert); err != nil {
+	if err := t.Queue.Enqueue(ctx, models.VideoFailedJob(src.EventID, src.SantaID, src.UploadID)); err != nil {
 		t.Log.ErrorContext(ctx, "could not queue the failure email", "uploadId", src.UploadID, "error", err)
 	}
 	return t.cleanUp(ctx, src, key)
@@ -221,9 +236,7 @@ func (t *Transcoder) giveUp(ctx context.Context, body string) {
 			}
 			continue
 		}
-		alert := models.NewJob(models.JobVideoFailed)
-		alert.EventID, alert.ParticipantID, alert.UploadID = src.EventID, src.SantaID, src.UploadID
-		if err := t.Queue.Enqueue(ctx, alert); err != nil {
+		if err := t.Queue.Enqueue(ctx, models.VideoFailedJob(src.EventID, src.SantaID, src.UploadID)); err != nil {
 			t.Log.ErrorContext(ctx, "could not queue the failure email", "uploadId", src.UploadID, "error", err)
 		}
 	}

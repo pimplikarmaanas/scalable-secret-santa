@@ -492,3 +492,86 @@ func TestReuploadKeepsTheOldVideoPlaying(t *testing.T) {
 		t.Errorf("after failed re-upload = %s", r.raw)
 	}
 }
+
+func TestNoNewUploadsAfterTheUnlock(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback = fakeVideos{}, fakeVideos{}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	body := map[string]any{"contentType": "video/mp4", "size": 1000}
+	alice, bob := ids["Alice"], ids["Bob"]
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[alice], body), 201)
+	revealAllAndUnlock(t, s, eventID)
+	q.take()
+
+	// Neither a replacement nor a first video.
+	for _, id := range []string{alice, bob} {
+		if r := expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[id], body), 409); errCode(r) != "VIDEOS_UNLOCKED" {
+			t.Errorf("upload after the unlock = %s", r.raw)
+		}
+	}
+	if js := q.take(); len(js) != 0 {
+		t.Errorf("refused uploads queued %+v", js)
+	}
+	// An upload already on its way still finishes.
+	a, err := st.GetParticipant(context.Background(), eventID, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	markReady(t, st, eventID, alice, a.SanteeID)
+	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[a.SanteeID], nil), 200)
+}
+
+func TestExpiredVideosArentPlayable(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback = fakeVideos{}, fakeVideos{}
+	ctx := context.Background()
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/assign", hostToken, nil), 200)
+	alice, err := st.GetParticipant(ctx, eventID, ids["Alice"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := func() {
+		t.Helper()
+		expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[alice.ID], map[string]any{"contentType": "video/mp4", "size": 1000}), 201)
+	}
+	upload()
+	markReady(t, st, eventID, alice.ID, alice.SanteeID)
+	made := time.Now()
+	at := func(d time.Duration) {
+		clock := made.Add(d)
+		s.Now, st.Now = func() time.Time { return clock }, func() time.Time { return clock }
+	}
+	host := func() map[string]any {
+		t.Helper()
+		return videoList(t, expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/videos", hostToken, nil), 200))[0]
+	}
+
+	// A cancelled replacement touches updatedAt, but the file is as old as it was.
+	at(models.VideoKeep - time.Hour)
+	upload()
+	expect(t, do(t, s, "DELETE", "/v1/me/video/upload", tokens[alice.ID], nil), 204)
+	if v := host(); v["playable"] != true {
+		t.Errorf("before it expires = %v", v)
+	}
+
+	at(models.VideoKeep + time.Hour)
+	if v := host(); v["playable"] != false || v["expired"] != true {
+		t.Errorf("host's list after it expired = %v", v)
+	}
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tokens[alice.ID], nil), 200)
+	if v := r.body["video"].(map[string]any); v["expired"] != true || v["url"] != nil {
+		t.Errorf("my expired video = %s", r.raw)
+	}
+	r = expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/reveal", hostToken, nil), 200)
+	if strings.Contains(r.raw, "cdn.test") {
+		t.Errorf("the reveal links to an expired video: %s", r.raw)
+	}
+}

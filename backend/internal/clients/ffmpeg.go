@@ -115,9 +115,10 @@ const shortSide = 720
 const maxFPS = 30
 
 func ConvertArgs(in, out string, p models.Probe, maxSec int) []string {
-	s := strconv.Itoa(shortSide)
+	// The short side is rounded down to an even number (H.264 needs both even); -2 does the same for the long side.
+	short := func(side string) string { return "trunc(min(" + strconv.Itoa(shortSide) + "," + side + ")/2)*2" }
 	// Resize before the HDR filters: they work in 32-bit float per pixel.
-	filters := []string{"scale=w='if(gt(iw,ih),-2,min(" + s + ",iw))':h='if(gt(iw,ih),min(" + s + ",ih),-2)'"}
+	filters := []string{"scale=w='if(gt(iw,ih),-2," + short("iw") + ")':h='if(gt(iw,ih)," + short("ih") + ",-2)'"}
 	if p.HDR {
 		filters = append(filters,
 			"zscale=tin="+p.Transfer+":pin=bt2020:min=bt2020nc:t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709",

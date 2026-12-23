@@ -2,7 +2,7 @@
 {{define "text"}}Hi {{.RecipientName}},
 
 The host changed the details for the Secret Santa "{{.EventName}}". Here's the plan now:
-{{if .EventDate}}Date: {{.EventDate}}{{if .EventTime}} at {{.EventTime}} ({{.TimeZone}}){{end}}
+{{if .EventWhen}}Date: {{.EventWhen}}
 {{end}}{{if .Location}}Where: {{.Location}}
 {{else if .Virtual}}Where: Online
 {{end}}{{if .CallURL}}Call link: {{.CallURL}}

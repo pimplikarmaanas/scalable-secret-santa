@@ -154,7 +154,7 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 		return models.EmailMessage{}, gone(err, "participant")
 	}
 	d := models.EmailData{
-		RecipientName: p.Name, EventName: ev.Name, EventDate: ev.Date, EventTime: ev.Time, TimeZone: ev.TimeZone,
+		RecipientName: p.Name, EventName: ev.Name, EventWhen: email.When(ev.Date, ev.Time, ev.TimeZone),
 		Location: ev.Location, Virtual: ev.Virtual, CallURL: ev.CallURL,
 		Budget: ev.Budget, Link: job.Link, SiteURL: w.SiteURL,
 	}
@@ -168,11 +168,7 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 		if p.SanteeID == "" {
 			return models.EmailMessage{}, fmt.Errorf("%w: %s has no santee", errSkip, p.ID)
 		}
-		santee, err := w.Store.GetParticipant(ctx, job.EventID, p.SanteeID)
-		if err != nil {
-			return models.EmailMessage{}, gone(err, "santee")
-		}
-		d.SanteeName = santee.Name
+		// The santee's name stays out of the email: the guest unwraps it on the site.
 	case models.JobVideoFailed:
 		name = email.VideoFailed
 		_, v, err := w.santaVideo(ctx, job)
@@ -186,7 +182,8 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 		if err != nil {
 			return models.EmailMessage{}, gone(err, "santee")
 		}
-		d.SanteeName, d.Reason, d.KeptPrevious = santee.Name, v.Error, v.Playable()
+		d.SanteeName, d.Reason, d.KeptPrevious = santee.Name, v.Error, v.DropExpired(w.Now()).Playable()
+		d.Unlocked = ev.VideosUnlockedAt != ""
 	case models.JobVideosUnlocked:
 		name = email.VideosUnlocked
 		if ev.VideosUnlockedAt == "" {
@@ -272,14 +269,21 @@ func (w *Worker) santaVideo(ctx context.Context, job models.Job) (models.Partici
 	return p, v, nil
 }
 
+// checkUpload fails a video whose file never arrived, or that has been converting since long after the transcoder's last
+// try (it marks each try, and normally fails the video itself; this catches a Lambda that was killed).
 func (w *Worker) checkUpload(ctx context.Context, job models.Job) error {
 	p, v, err := w.santaVideo(ctx, job)
 	if err != nil {
 		return err
 	}
+	msg := models.MsgUploadNotDone
+	if v.Status == models.VideoProcessing {
+		msg = models.MsgConvertGaveUp
+	}
 	switch {
-	case v.Status == models.VideoFailed && v.Error == models.MsgUploadNotDone:
-	case v.Status != models.VideoUploading:
+	case v.Status == models.VideoFailed && (v.Error == models.MsgUploadNotDone || v.Error == models.MsgConvertGaveUp):
+		// An earlier try may have failed the video but not queued its email.
+	case v.Status != models.VideoUploading && v.Status != models.VideoProcessing:
 		return nil
 	default:
 		started, err := time.Parse(time.RFC3339, v.UpdatedAt)
@@ -290,16 +294,14 @@ func (w *Worker) checkUpload(ctx context.Context, job models.Job) error {
 			return w.Queue.Enqueue(ctx, next)
 		}
 		err = w.Store.UpdateVideo(ctx, job.EventID, p.ID, p.SanteeID, job.UploadID,
-			models.VideoUpdate{Status: models.VideoFailed, Error: models.MsgUploadNotDone, OnlyIfStatus: models.VideoUploading})
+			models.VideoUpdate{Status: models.VideoFailed, Error: msg, OnlyIfStatus: v.Status})
 		if errors.Is(err, models.ErrStaleVideo) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		w.Log.InfoContext(ctx, "upload never arrived", "eventId", job.EventID, "uploadId", job.UploadID)
+		w.Log.InfoContext(ctx, "upload never arrived or never finished converting", "status", v.Status, "eventId", job.EventID, "uploadId", job.UploadID)
 	}
-	alert := models.NewJob(models.JobVideoFailed)
-	alert.EventID, alert.ParticipantID, alert.UploadID = job.EventID, job.ParticipantID, job.UploadID
-	return w.Queue.Enqueue(ctx, alert)
+	return w.Queue.Enqueue(ctx, models.VideoFailedJob(job.EventID, job.ParticipantID, job.UploadID))
 }

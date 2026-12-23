@@ -12,6 +12,7 @@ import { Tabs } from '../components/Toggle';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { cn } from '../lib/cn';
 import { firstName, messageTime } from '../lib/format';
+import { readNoteDraft, saveNoteDraft } from '../lib/noteDraft';
 import { UnreadDot } from '../components/UnreadDot';
 import { UnwrapFirst } from '../components/UnwrapFirst';
 import { setUnread, useUnread, type Unread } from '../lib/unread';
@@ -61,21 +62,33 @@ export default function Messages() {
   }
 
   const santeeName = santee.data && isUnwrapped(event.eventId, me.participantId, santee.data) ? santee.data : null;
-  return <Threads which={which} setWhich={setWhich} santeeName={santeeName} meName={me.name} />;
+  return <Threads which={which} setWhich={setWhich} santeeName={santeeName} meName={me.name}
+    eventId={event.eventId} meId={me.participantId} />;
 }
 
-function Threads({ which, setWhich, santeeName, meName }: {
+function Threads({ which, setWhich, santeeName, meName, eventId, meId }: {
   which: With;
   setWhich: (w: With) => void;
   santeeName: string | null;
   meName: string;
+  eventId: string;
+  meId: string;
 }) {
   const santeeFirst = santeeName ? firstName(santeeName) : null;
   const locked = which === 'santee' && !santeeName;
   const thread = useThread(which, !locked);
   const unread = useUnread();
   const toast = useToast();
-  const [draft, setDraft] = useState('');
+  const [drafts, setDrafts] = useState<Record<With, string>>(() => ({
+    santee: readNoteDraft(eventId, meId, 'santee'), santa: readNoteDraft(eventId, meId, 'santa'),
+  }));
+  const draft = drafts[which];
+  const setDraft = (to: With, text: string) => {
+    setDrafts((ds) => ({ ...ds, [to]: text }));
+    saveNoteDraft(eventId, meId, to, text);
+  };
+  const now = useRef({ which, drafts });
+  now.current = { which, drafts };
   const [sending, setSending] = useState(false);
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,18 +96,23 @@ function Threads({ which, setWhich, santeeName, meName }: {
   const count = thread.messages?.length ?? 0;
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [count, which]);
-  useEffect(() => { setDraft(''); }, [which]);
 
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
+    const to = which;
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
+    // Not kept while it sends: coming back to this page mid-send would offer the same note again.
+    saveNoteDraft(eventId, meId, to, '');
     try {
-      const r = await api<{ message: Message }>('guest', 'POST', '/v1/me/messages', { with: which, body });
-      thread.add(r.message);
-      setDraft('');
+      const r = await api<{ message: Message }>('guest', 'POST', '/v1/me/messages', { with: to, body });
+      // The guest may have switched threads, or typed more, while it was sending.
+      if (now.current.which === to) thread.add(r.message);
+      setDrafts((ds) => (ds[to].trim() === body ? { ...ds, [to]: '' } : ds));
+      if (readNoteDraft(eventId, meId, to).trim() === body) saveNoteDraft(eventId, meId, to, '');
     } catch (err) {
+      if (!readNoteDraft(eventId, meId, to)) saveNoteDraft(eventId, meId, to, now.current.drafts[to]);
       toast.show(err);
     } finally {
       setSending(false);
@@ -111,7 +129,7 @@ function Threads({ which, setWhich, santeeName, meName }: {
       <div className="flex items-center gap-2">
         <label htmlFor={inputId} className="sr-only">{composeLabel}</label>
         <input id={inputId} ref={inputRef} value={draft} maxLength={MAX} autoComplete="off" placeholder={placeholder}
-          onChange={(e) => setDraft(e.target.value)} className={cn(inputClass, 'min-h-12 flex-1 bg-paper')} />
+          onChange={(e) => setDraft(which, e.target.value)} className={cn(inputClass, 'min-h-12 flex-1 bg-paper')} />
         <Button type="submit" aria-label="Send" busy={sending} disabled={!draft.trim()} className="size-12 shrink-0 px-0" size="xs" icon={sending ? undefined : 'send'} />
       </div>
       {draft.length > MAX - 200 && <span className="text-right text-[12px] font-bold text-muted" aria-live="polite">{MAX - draft.length} characters left</span>}
@@ -155,7 +173,7 @@ function Threads({ which, setWhich, santeeName, meName }: {
                 {which === 'santee' && (
                   <div className="flex flex-wrap justify-center gap-2 pt-1">
                     {IDEAS.map((q) => (
-                      <button key={q} type="button" onClick={() => { setDraft(q); inputRef.current?.focus(); }}
+                      <button key={q} type="button" onClick={() => { setDraft(which, q); inputRef.current?.focus(); }}
                         className="min-h-11 rounded-full border-2 border-dashed border-muted bg-surface px-3.5 text-[14px] font-bold text-ink">
                         {q}
                       </button>

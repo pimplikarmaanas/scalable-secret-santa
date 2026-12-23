@@ -30,7 +30,7 @@ func (s *Server) pairs(ctx context.Context, eventID string, santas []string, wit
 	}
 	videos := make(map[[2]string]models.Video, len(vs))
 	for _, v := range vs {
-		videos[[2]string{v.SantaID, v.SanteeID}] = v
+		videos[[2]string{v.SantaID, v.SanteeID}] = v.DropExpired(s.now())
 	}
 	expires := s.now().Add(playbackTTL)
 	out := []models.PairView{}
@@ -151,7 +151,7 @@ func unlockVideos(s *Server, ctx context.Context, c *call) (Response, error) {
 			return Response{}, err
 		}
 		at = ev.VideosUnlockedAt
-		if ev.UnlockEmailsQueued {
+		if !ev.UnlockEmailsPending {
 			return jsonResponse(http.StatusOK, map[string]any{"videosUnlockedAt": at, "emailsQueued": 0}), nil
 		}
 	}
@@ -162,7 +162,7 @@ func unlockVideos(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err := s.Queue.Enqueue(ctx, js...); err != nil {
 		return Response{}, err
 	}
-	if err := s.Store.MarkUnlockEmailsQueued(ctx, ev.ID); err != nil {
+	if err := s.Store.ClearUnlockEmailsPending(ctx, ev.ID); err != nil {
 		s.Log.ErrorContext(ctx, "unlock emails queued but not marked", "eventId", ev.ID, "error", err)
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"videosUnlockedAt": at, "emailsQueued": len(js)}), nil

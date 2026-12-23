@@ -22,6 +22,7 @@ export type ErrorCode =
   | 'SUPERCUT_LIMIT'
   | 'NOT_AVAILABLE'
   | 'RATE_LIMITED'
+  | 'EMAILS_NOT_SENT'
   | 'INTERNAL'
   | 'NETWORK';
 
@@ -71,6 +72,10 @@ export async function api<T>(
       throw new ApiError(0, 'NETWORK', "Couldn't reach Flockmas. Check your connection.");
     }
     if (res.status !== 429) break;
+    // API Gateway's own 429 has no error code and is worth retrying. One from the API is a limit that a retry would only
+    // use up further.
+    const limited = (await res.json().catch(() => null))?.error;
+    if (limited?.code) throw new ApiError(429, limited.code, limited.message);
     if (attempt === RATE_LIMIT_RETRIES) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');
     await sleep(500 * 2 ** attempt * (0.75 + Math.random() / 2));
   }

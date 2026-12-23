@@ -563,3 +563,49 @@ func TestCrashOrStallOnTheLastDeliveryFailsTheBuild(t *testing.T) {
 		}
 	})
 }
+
+// raceMedia runs another delivery of the same join while this one is joining.
+type raceMedia struct {
+	fakeMedia
+	during func()
+}
+
+func (m *raceMedia) Join(ctx context.Context, parts []string, out string) error {
+	if f := m.during; f != nil {
+		m.during = nil
+		f()
+	}
+	return m.fakeMedia.Join(ctx, parts, out)
+}
+
+func TestOverlappingJoinsKeepTheFinishedFile(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.deliver(ctx, 1, r.start("cut_1", "ana", "ben")...)
+	join := r.queue.take()[0]
+	r.w.Media = &raceMedia{during: func() { r.deliver(ctx, 1, join) }}
+	if resp := r.deliver(ctx, 1, join); len(resp.BatchItemFailures) != 0 {
+		t.Errorf("second join: %+v", resp)
+	}
+	if sc := r.supercut(); sc.Status != models.SupercutReady {
+		t.Fatalf("after both joins: %+v", sc)
+	}
+	if _, ok := r.bucket.get(models.SupercutKey(eventID, "cut_1")); !ok {
+		t.Error("the second join deleted the finished supercut")
+	}
+}
+
+func TestJoinOfAFailedRunDeletesItsFile(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.deliver(ctx, 1, r.start("cut_1", "ana")...)
+	r.w.Media = &raceMedia{during: func() {
+		if err := r.st.FailSupercut(ctx, eventID, "cut_1", "gave up", true); err != nil {
+			t.Error(err)
+		}
+	}}
+	r.deliver(ctx, 1, r.queue.take()[0])
+	if _, ok := r.bucket.get(models.SupercutKey(eventID, "cut_1")); ok {
+		t.Error("a failed run left its file behind")
+	}
+}

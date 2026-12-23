@@ -67,7 +67,8 @@ export class BackendStack extends cdk.Stack {
 
     this.videoBucket = createVideoBucket(this, {
       allowedOrigins: props.allowedOrigins,
-      expireAfter: cdk.Duration.days(60),
+      // Keep in step with VideoKeep (backend/internal/models/video.go) and VIDEO_KEEP_DAYS (web/src/lib/format.ts).
+      expireAfter: cdk.Duration.days(180),
       uploadsExpireAfter: cdk.Duration.days(2),
       supercutPartsExpireAfter: cdk.Duration.days(2),
     });
@@ -157,7 +158,8 @@ export class BackendStack extends cdk.Stack {
 
     const videoUploads = createJobQueue(this, {
       name: 'VideoUploads',
-      visibilityTimeout: cdk.Duration.seconds(TRANSCODE_TIMEOUT.toSeconds() * 6),
+      // Not 6x, like the supercut queue: a failed try comes back after this long, while the guest waits.
+      visibilityTimeout: TRANSCODE_TIMEOUT.plus(cdk.Duration.minutes(5)),
       alarmTopic,
       alarmDescription: 'A video upload failed to convert 3 times and is in the dead-letter queue.',
     });

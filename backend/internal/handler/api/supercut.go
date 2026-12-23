@@ -13,7 +13,10 @@ import (
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
 
-const msgSupercutNotQueued = "We couldn't start the supercut. Please try again in a minute."
+const (
+	msgSupercutNotQueued = "We couldn't start the supercut. Please try again in a minute."
+	msgSupercutStuck     = "Making the supercut took too long, so it stopped."
+)
 
 var (
 	errVideosLocked     = apiErr(http.StatusConflict, "VIDEOS_LOCKED", "unlock the videos first")
@@ -80,6 +83,7 @@ func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]in
 	})
 	sc := models.Supercut{Clips: []models.SupercutClip{}, Skipped: []models.SupercutSkip{}}
 	for _, v := range vs {
+		v = v.DropExpired(now)
 		santa, ok := byID[v.SantaID]
 		if _, ok2 := byID[v.SanteeID]; !ok || !ok2 || santa.SanteeID != v.SanteeID {
 			continue
@@ -88,12 +92,10 @@ func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]in
 		switch {
 		case v.Status == models.VideoUploading || v.Status == models.VideoProcessing:
 			sc.Busy = append(sc.Busy, v.SanteeID)
+		case v.Expired:
+			skip.Reason = models.SkipExpired
+			sc.Skipped = append(sc.Skipped, skip)
 		case v.OutputKey != "":
-			if at, err := time.Parse(time.RFC3339, v.UpdatedAt); err == nil && now.Sub(at) >= models.SupercutKeep {
-				skip.Reason = models.SkipExpired
-				sc.Skipped = append(sc.Skipped, skip)
-				continue
-			}
 			sc.Clips = append(sc.Clips, models.SupercutClip{
 				N: len(sc.Clips), SantaID: v.SantaID, SanteeID: v.SanteeID, Key: v.OutputKey, DurationSec: v.DurationSec,
 			})
@@ -234,6 +236,11 @@ func (s *Server) supercutView(ctx context.Context, ev models.Event, sc models.Su
 	name := make(map[string]string, len(ps))
 	for _, p := range ps {
 		name[p.ID] = p.Name
+	}
+	// StartSupercut counts a stuck build as a failed one, so show it as one, with its Try again button.
+	if sc.Stuck(s.now()) {
+		sc.Status, sc.Error = models.SupercutFailed, msgSupercutStuck
+		sc.Failures++
 	}
 	v := models.SupercutView{
 		Status: sc.Status, ClipsTotal: sc.ClipsTotal, ClipsDone: sc.ClipsDone, Error: sc.Error, StartedAt: sc.StartedAt,

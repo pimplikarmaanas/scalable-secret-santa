@@ -91,8 +91,9 @@ export default function SignIn() {
       setResendIn(RESEND_AFTER);
       setStep('sent');
     } catch (err) {
-      setError(err instanceof ApiError && err.code === 'VALIDATION_ERROR'
-        ? "That doesn't look like an email address."
+      const code = err instanceof ApiError ? err.code : undefined;
+      setError(code === 'VALIDATION_ERROR' ? "That doesn't look like an email address."
+        : code === 'RATE_LIMITED' ? 'Too many sign-in emails were requested. Try again in a few minutes.'
         : "We couldn't send the link. Check your connection and try again.");
     } finally {
       setSending(false);

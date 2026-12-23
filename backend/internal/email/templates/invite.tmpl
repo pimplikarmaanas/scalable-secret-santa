@@ -2,7 +2,7 @@
 {{define "text"}}Hi {{.RecipientName}},
 
 You've been added to the Secret Santa "{{.EventName}}".
-{{if .EventDate}}Date: {{.EventDate}}{{if .EventTime}} at {{.EventTime}} ({{.TimeZone}}){{end}}
+{{if .EventWhen}}Date: {{.EventWhen}}
 {{end}}{{if .Location}}Where: {{.Location}}
 {{else if .Virtual}}Where: Online
 {{end}}{{if .CallURL}}Call link: {{.CallURL}}

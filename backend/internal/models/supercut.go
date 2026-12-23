@@ -21,7 +21,7 @@ const (
 	// A finished supercut is final: the videos can't change after the unlock.
 	MaxSupercutFailures = 3
 	// Matches the video bucket's expiry, counted from when the supercut is written.
-	SupercutKeep = 60 * 24 * time.Hour
+	SupercutKeep = VideoKeep
 	// A build still "building" after this is assumed lost (its messages went to the DLQ). It counts as a failure, and the host may try again.
 	SupercutStaleAfter = 2 * time.Hour
 )
@@ -76,6 +76,11 @@ type Supercut struct {
 
 	// Busy is planning only, never stored: santees whose video is still uploading or converting.
 	Busy []string `json:"-" dynamodbav:"-"`
+}
+
+// Stuck reports a build that has been running too long to still finish.
+func (s Supercut) Stuck(now time.Time) bool {
+	return s.Status == SupercutBuilding && s.StartedAt < now.Add(-SupercutStaleAfter).UTC().Format(time.RFC3339)
 }
 
 func (s Supercut) ExpiresAt() string {

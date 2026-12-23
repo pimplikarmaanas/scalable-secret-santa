@@ -139,6 +139,9 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 500)
 	q.fail = nil
 	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 200)
+	if r := expect(t, do(t, s, "GET", base, hostToken, nil), 200); r.body["event"].(map[string]any)["unlockEmailsPending"] != true {
+		t.Errorf("after a failed queue the emails aren't pending: %s", r.raw)
+	}
 
 	r := expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
 	at := field(t, r, "videosUnlockedAt")
@@ -154,6 +157,9 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	}
 	if len(emailed) != 4 {
 		t.Errorf("emailed %v, want everyone", emailed)
+	}
+	if r := expect(t, do(t, s, "GET", base, hostToken, nil), 200); r.body["event"].(map[string]any)["unlockEmailsPending"] != nil {
+		t.Errorf("still pending after the emails were queued: %s", r.raw)
 	}
 	r = expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
 	if r.body["emailsQueued"] != 0.0 || field(t, r, "videosUnlockedAt") != at || len(q.take()) != 0 {

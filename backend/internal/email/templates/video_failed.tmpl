@@ -3,14 +3,14 @@
 
 The video you're making for {{.SanteeName}} in "{{.EventName}}" didn't work.
 
-{{.Reason}}
+{{if .Unlocked}}The host has unlocked the videos, so a new one can't be added now.{{else}}{{.Reason}}{{end}}
 {{if .KeptPrevious}}
-Your earlier video is still saved and will be played.
+Your earlier video is still saved{{if .Unlocked}}, and everyone can watch it{{else}} and will be played{{end}}.
 {{end}}
-Try again: {{.Link}}
+{{if .Unlocked}}Open Flockmas{{else}}Try again{{end}}: {{.Link}}
 This link is personal. Keep it to yourself: it's how you sign in.
-
+{{if not .Unlocked}}
 Don't worry, {{.SanteeName}} hasn't been told anything.
-{{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The video you're making for <strong>{{.SanteeName}}</strong> in <strong>{{.EventName}}</strong> didn't work.</p><p>{{.Reason}}</p>{{if .KeptPrevious}}<p>Your earlier video is still saved and will be played.</p>{{end}}<p>Don't worry, {{.SanteeName}} hasn't been told anything.</p>{{template "meButton" .}}{{end}}
+{{end}}{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>The video you're making for <strong>{{.SanteeName}}</strong> in <strong>{{.EventName}}</strong> didn't work.</p><p>{{if .Unlocked}}The host has unlocked the videos, so a new one can't be added now.{{else}}{{.Reason}}{{end}}</p>{{if .KeptPrevious}}<p>Your earlier video is still saved{{if .Unlocked}}, and everyone can watch it{{else}} and will be played{{end}}.</p>{{end}}{{if not .Unlocked}}<p>Don't worry, {{.SanteeName}} hasn't been told anything.</p>{{end}}{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}

@@ -3,7 +3,7 @@ import type { Pair } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Notice } from '../components/Feedback';
 import { cn } from '../lib/cn';
-import { duration } from '../lib/format';
+import { duration, VIDEO_KEEP_DAYS } from '../lib/format';
 import { YouTubeEmbed } from './YouTube';
 
 export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | 'grid' }) {
@@ -11,7 +11,7 @@ export function PairList({ pairs, layout }: { pairs: Pair[]; layout: 'phone' | '
   return (
     <>
       <Notice tone="gold" icon="clock" className="text-[14px]">
-        <strong>Videos are kept for 60 days</strong> after they were uploaded. Download the ones you want to keep.
+        <strong>Videos are kept for {VIDEO_KEEP_DAYS} days</strong> after they were uploaded. Download the ones you want to keep.
       </Notice>
       <ol aria-label="Every pair, by Secret Santa"
         className={cn('m-0 list-none p-0', layout === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3' : 'flex flex-col gap-2.5')}>

@@ -1,3 +1,6 @@
+// Matches the video bucket's expiry rule (infra/lib/backend-stack.ts).
+export const VIDEO_KEEP_DAYS = 180;
+
 const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function browserTimeZone(): string {

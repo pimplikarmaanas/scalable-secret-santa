@@ -13,7 +13,7 @@ import { useToast } from '../components/Toast';
 import { Tabs } from '../components/Toggle';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { cn } from '../lib/cn';
-import { duration, firstName, shortDate } from '../lib/format';
+import { duration, firstName, shortDate, VIDEO_KEEP_DAYS } from '../lib/format';
 import { UnwrapFirst } from '../components/UnwrapFirst';
 import { isUnwrapped } from '../lib/unwrap';
 import { useAsync } from '../lib/useAsync';
@@ -24,8 +24,10 @@ import { YouTubeEmbed } from '../video/YouTube';
 
 type Tab = 'send' | 'receive';
 const POLL_MS = 4000;
-const POLL_FOR_MS = 10 * 60 * 1000;
-const KEEP_NOTE = 'Videos are kept for 60 days after upload, so download any you want to keep.';
+// Conversion takes up to 15 minutes. After a while longer something needed a retry, so check less often.
+const POLL_FAST_FOR_MS = 20 * 60 * 1000;
+const POLL_SLOW_MS = 30_000;
+const KEEP_NOTE = `Videos are kept for ${VIDEO_KEEP_DAYS} days after upload, so download any you want to keep.`;
 
 export default function Video() {
   const { data } = useGuest();
@@ -74,13 +76,16 @@ type Local =
   | { mode: 'link' }
   | { mode: 'preview'; file: File; type: string; seconds: number | null; url: string }
   | { mode: 'uploading'; file: File; fraction: number }
-  | { mode: 'stopped'; file: File; type: string; seconds: number | null; url: string; fraction: number };
+  | { mode: 'stopped'; file: File; type: string; seconds: number | null; fraction: number };
 
 function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: string; hostFirst?: string }) {
   const toast = useToast();
   const [mine, setMine] = useState<MyVideo | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<unknown>();
-  const [local, setLocal] = useState<Local>({ mode: 'idle' });
+  const [draft, setLocal] = useState<Local>({ mode: 'idle' });
+  // No new videos after the unlock. An upload already on its way may finish.
+  const closed = !!event.videosUnlockedAt;
+  const local: Local = closed && draft.mode !== 'uploading' ? { mode: 'idle' } : draft;
   const [problem, setProblem] = useState('');
   const [lastName, setLastName] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
@@ -89,7 +94,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   const [deleted, setDeleted] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const cancelUpload = useRef<(() => void) | null>(null);
-  const pollUntil = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -107,13 +111,20 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
   const playable = !!(mine?.url || mine?.youtubeId);
   useEffect(() => {
     if (!busyOnServer || local.mode !== 'idle') return;
-    if (!pollUntil.current) pollUntil.current = Date.now() + POLL_FOR_MS;
-    if (Date.now() > pollUntil.current) return;
-    const t = window.setTimeout(() => void load(), POLL_MS);
-    return () => window.clearTimeout(t);
-  }, [busyOnServer, local.mode, mine, load]);
+    const began = Date.now();
+    let stopped = false;
+    let timer: number;
+    const next = () => {
+      timer = window.setTimeout(async () => {
+        if (document.visibilityState === 'visible') await load();
+        if (!stopped) next();
+      }, Date.now() - began < POLL_FAST_FOR_MS ? POLL_MS : POLL_SLOW_MS);
+    };
+    next();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [busyOnServer, local.mode, load]);
 
-  const previewUrl = local.mode === 'preview' || local.mode === 'stopped' ? local.url : null;
+  const previewUrl = local.mode === 'preview' ? local.url : null;
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   useEffect(() => () => cancelUpload.current?.(), []);
 
@@ -124,7 +135,9 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     setLocal({ mode: 'preview', file, type: checked.type, seconds: checked.seconds, url: URL.createObjectURL(file) });
   };
 
-  const send = async (file: File, type: string, seconds: number | null, url: string) => {
+  const send = async (file: File, type: string, seconds: number | null) => {
+    // Leaving the preview revoked its URL, so going back needs a new one.
+    const backToPreview = () => setLocal({ mode: 'preview', file, type, seconds, url: URL.createObjectURL(file) });
     setLocal({ mode: 'uploading', file, fraction: 0 });
     setLastName(file.name);
     let upload: Upload;
@@ -132,7 +145,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
       upload = (await api<{ upload: Upload }>('guest', 'POST', '/v1/me/video/upload', { contentType: type, size: file.size })).upload;
     } catch (err) {
       toast.show(err);
-      setLocal({ mode: 'preview', file, type, seconds, url });
+      backToPreview();
       return;
     }
     const job = postToS3(upload, file, file.name, (fraction) => setLocal((l) => (l.mode === 'uploading' ? { ...l, fraction } : l)));
@@ -140,7 +153,6 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     try {
       await job.done;
       cancelUpload.current = null;
-      pollUntil.current = Date.now() + POLL_FOR_MS;
       setMine((m) => ({ ...(m ?? { updatedAt: new Date().toISOString() }), status: 'processing', error: undefined }));
       setLocal({ mode: 'idle' });
       setReplacing(false);
@@ -150,7 +162,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
       if (err instanceof DOMException && err.name === 'AbortError') {
         try {
           await api('guest', 'DELETE', '/v1/me/video/upload');
-          setLocal({ mode: 'preview', file, type, seconds, url });
+          backToPreview();
           void load();
         } catch (cancelErr) {
           if (cancelErr instanceof ApiError && cancelErr.code === 'CONFLICT') {
@@ -158,14 +170,14 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
             setReplacing(false);
             void load();
           } else if (cancelErr instanceof ApiError && cancelErr.code === 'NOT_FOUND') {
-            setLocal({ mode: 'preview', file, type, seconds, url });
+            backToPreview();
           } else {
-            setLocal({ mode: 'preview', file, type, seconds, url });
+            backToPreview();
             toast.show(cancelErr);
           }
         }
       } else {
-        setLocal((l) => ({ mode: 'stopped', file, type, seconds, url, fraction: l.mode === 'uploading' ? l.fraction : 0 }));
+        setLocal((l) => ({ mode: 'stopped', file, type, seconds, fraction: l.mode === 'uploading' ? l.fraction : 0 }));
       }
     }
   };
@@ -188,7 +200,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
     setLastName(null);
     setDeleted(true);
   };
-  const deleteButton = !event.videosUnlockedAt && (
+  const deleteButton = !closed && (
     <Button variant="text" size="sm" icon="trash" className="self-center" onClick={() => setConfirmDelete(true)}>Delete video</Button>
   );
 
@@ -222,7 +234,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <h2 className="m-0 font-head text-[20px] font-semibold">Preview before uploading</h2>
         <Player src={local.url} label="Preview of your video" />
         <p className="m-0 text-[14px] text-muted">{[local.seconds && duration(local.seconds), megabytes(local.file.size)].filter(Boolean).join(' · ')}</p>
-        <Button icon="upload" className="min-h-14" onClick={() => void send(local.file, local.type, local.seconds, local.url)}>Save it for the party</Button>
+        <Button icon="upload" className="min-h-14" onClick={() => void send(local.file, local.type, local.seconds)}>Save it for the party</Button>
         <Button variant="secondary" onClick={startOver}>Re-record or pick another</Button>
       </>
     );
@@ -253,7 +265,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
           <Icon name="alert" size={22} className="text-primary-text" />
           <span className="text-[15px] leading-[1.45]"><strong>Upload stopped at {Math.round(local.fraction * 100)}%.</strong> Check your connection and try again. Nothing was sent.</span>
         </div>
-        <Button icon="refresh" onClick={() => void send(local.file, local.type, local.seconds, local.url)}>Retry upload</Button>
+        <Button icon="refresh" onClick={() => void send(local.file, local.type, local.seconds)}>Retry upload</Button>
         <Button variant="secondary" size="sm" onClick={startOver}>Pick another video</Button>
       </div>
     );
@@ -269,12 +281,12 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <strong className="font-head text-[22px] font-semibold">{waiting ? 'Waiting for your upload…' : 'Uploaded! Getting it ready…'}</strong>
         <span className="text-[15px] leading-normal text-muted">
           {waiting
-            ? 'An upload was started but hasn’t arrived yet. If you closed the page while it was sending, pick the video again.'
+            ? `An upload was started but hasn’t arrived yet.${closed ? '' : ' If you closed the page while it was sending, pick the video again.'}`
             : <>We're converting {lastName ?? 'your video'} so it plays on every phone and browser. A long clip can take up to 15 minutes.</>}
         </span>
         <p className="m-0 rounded-[14px] bg-surface2 px-3 py-2.5 text-left text-[14px] leading-[1.45]">You can close this page. If anything goes wrong, we'll email you (never {santeeFirst}).</p>
         {playable && <Notice tone="pine" icon="check" className="text-left text-[14px]">Your earlier video stays saved until this one is ready.</Notice>}
-        {waiting && <Button variant="secondary" size="sm" onClick={startOver}>Record or pick it again</Button>}
+        {waiting && !closed && <Button variant="secondary" size="sm" onClick={startOver}>Record or pick it again</Button>}
       </div>
     );
   } else if (mine?.status === 'failed') {
@@ -284,16 +296,16 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
           <Icon name="alert" size={22} className="text-primary-text" />
           <div className="flex flex-col gap-1">
             <strong className="font-head text-[19px] font-semibold">We couldn't use that video</strong>
-            <span className="text-[15px] leading-[1.45]">{mine.error ?? 'Something went wrong with that upload. Try again.'}</span>
+            <span className="text-[15px] leading-[1.45]">{closed ? "The videos are unlocked now, so a new one can't be added." : mine.error ?? 'Something went wrong with that upload. Try again.'}</span>
           </div>
         </div>
         {playable && (
           <p className="m-0 flex items-start gap-2 rounded-[14px] bg-surface p-3 text-[14px] leading-[1.45]">
             <Icon name="check" size={18} className="mt-px text-pine" />
-            <span><strong>Your earlier video is still saved.</strong> That one plays at the party unless a new one works.</span>
+            <span><strong>Your earlier video is still saved.</strong> {closed ? 'That one is what everyone can watch.' : 'That one plays at the party unless a new one works.'}</span>
           </p>
         )}
-        <Button onClick={startOver}>Pick another video</Button>
+        {!closed && <Button onClick={startOver}>Pick another video</Button>}
       </div>
     );
     if (playable) body = <>{body}<Player video={mine} label="Your earlier video" />{deleteButton}</>;
@@ -303,20 +315,21 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <Player video={mine} label={`Your video for ${santeeFirst}`} />
         <div className="flex flex-col items-center gap-3 rounded-card border-2 border-card-border bg-surface px-[18px] py-6 text-center">
           <PigeonFlying size={100} label="The pigeon flying off with your video" />
-          <strong className="font-head text-[22px] font-semibold">Ready for the party!</strong>
+          <strong className="font-head text-[22px] font-semibold">{closed ? 'Your video is out!' : 'Ready for the party!'}</strong>
           <span className="text-[15px] leading-normal text-muted">
-            It's saved for the party. {santeeFirst} won't see it, or know it exists, until your host plays it at the reveal. You can replace it any time before then; this one stays saved until the new one is ready.
+            {closed ? <>The videos are unlocked, so {santeeFirst} and everyone else can watch it. It can't be changed now.</> : <>It's saved for the party. {santeeFirst} won't see it, or know it exists, until your host plays it at the reveal. You can replace it any time before then; this one stays saved until the new one is ready.</>}
           </span>
-          <Button variant="secondary" size="sm" onClick={startOver}>Replace video</Button>
+          {!closed && <Button variant="secondary" size="sm" onClick={startOver}>Replace video</Button>}
           {deleteButton}
           <span className="text-[13px] leading-[1.45] text-muted">
-            {mine.url ? KEEP_NOTE : "Keep it Unlisted on YouTube, and don't delete it there, or it won't play at the party."}
+            {mine.url ? KEEP_NOTE : `Keep it Unlisted on YouTube, and don't delete it there, or ${closed ? "nobody can watch it" : "it won't play at the party"}.`}
           </span>
         </div>
       </>
     );
   }
-  const choosing = local.mode === 'idle' && mine !== undefined && (mine === null || replacing);
+  const none = mine === null || (!!mine?.expired && mine.status === 'ready');
+  const choosing = !closed && local.mode === 'idle' && mine !== undefined && (none || replacing);
 
   return (
     <>
@@ -324,14 +337,22 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
         <h1 className="m-0 font-head text-[30px] leading-[1.1] font-semibold">Video for {santeeFirst}</h1>
         <span className="font-hand text-[24px] font-bold text-primary-text">a little something for the big reveal…</span>
       </div>
-      {event.videoRequired && !playable && (
+      {event.videoRequired && !playable && !closed && (
         <Chip tone="gold" icon="video" className="self-start">{hostFirst ?? 'Your host'} asked everyone for one</Chip>
       )}
-      <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
+      {!closed && <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
         <strong>Nobody sees it before the party, not even {santeeFirst}.</strong> Your host plays it when they reveal who had whom, so it's your big moment. Until then, keep it a secret.
-      </Notice>
+      </Notice>}
+      {none && mine?.expired && (
+        <Notice tone="gold">Your video was deleted because it was more than {VIDEO_KEEP_DAYS} days old.{!closed && ' Record or upload it again below.'}</Notice>
+      )}
+      {closed && !playable && !busyOnServer && mine !== undefined && local.mode === 'idle' && (
+        <Notice tone="plain" icon="lock" className="px-3.5 text-[14px]">
+          <strong>Videos are closed.</strong> Your host has unlocked them for everyone, so new ones can't be added.
+        </Notice>
+      )}
       {problem && <Notice tone="red">{problem}</Notice>}
-      {deleted && mine === null && local.mode === 'idle' && (
+      {deleted && !closed && mine === null && local.mode === 'idle' && (
         <Notice tone="pine" icon="check">Your video is deleted. {santeeFirst}'s pair gets no video at the reveal, unless you make a new one before then.</Notice>
       )}
       <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" hidden
@@ -451,7 +472,7 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
         <span className="text-[15px] leading-normal text-night-muted">When {hostFirst ?? 'your host'} unlocks them, everyone can watch every video here, and we'll email the whole flock.</span>
       </div>
     );
-  } else if (received.data === undefined) {
+  } else if (received.data === undefined || (received.data === null && received.loading)) {
     body = received.error !== undefined
       ? <LoadFailed error={received.error} retry={() => void received.reload()} retrying={received.loading} />
       : <Loading label="Finding your video…" />;
@@ -481,7 +502,7 @@ function Receive({ event, hostFirst }: { event: Event; hostFirst?: string }) {
             </a>
           )}
         </div>
-        {v.url && <p className="m-0 text-[13px] text-muted">Kept for 60 days after it was uploaded. Download it to keep it.</p>}
+        {v.url && <p className="m-0 text-[13px] text-muted">Kept for {VIDEO_KEEP_DAYS} days after it was uploaded. Download it to keep it.</p>}
         <ButtonLink to="/me/messages?with=santa" variant="secondary" icon="chat" className="min-h-[52px] text-[17px]">Send a thank-you message</ButtonLink>
       </>
     );
