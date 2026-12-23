@@ -15,6 +15,8 @@ const (
 )
 
 const (
+	// Events this size or smaller can have a supercut: 30 five-minute clips make about 2.5 h, 2.4 GB.
+	MaxSupercutGuests = 30
 	// Each try re-encodes every clip, so a supercut that keeps failing stops after this many failures.
 	// A finished supercut is final: the videos can't change after the unlock.
 	MaxSupercutFailures = 3
@@ -28,6 +30,7 @@ const (
 	SkipYouTube = "youtube"
 	SkipExpired = "expired"
 	SkipMissing = "missing"
+	SkipFailed  = "failed"
 )
 
 var (
@@ -57,6 +60,7 @@ type Supercut struct {
 	Status     string         `dynamodbav:"status"`
 	ClipsTotal int            `dynamodbav:"clipsTotal"`
 	ClipsDone  int            `dynamodbav:"clipsDone"`
+	DoneClips  []int          `dynamodbav:"doneClips,numberset,omitempty"`
 	Clips      []SupercutClip `dynamodbav:"clips"`
 	Skipped    []SupercutSkip `dynamodbav:"skipped"`
 	Failures   int            `dynamodbav:"failures"`
@@ -147,4 +151,39 @@ func DecodeSupercutTask(body string) (SupercutTask, error) {
 		return t, fmt.Errorf("%w: unknown supercut task %q", ErrInvalidJob, t.Type)
 	}
 	return t, nil
+}
+
+func (s Supercut) Clip(n int) (SupercutClip, bool) {
+	for _, c := range s.Clips {
+		if c.N == n {
+			return c, true
+		}
+	}
+	return SupercutClip{}, false
+}
+
+func (s Supercut) ClipCounted(n int) bool {
+	for _, d := range s.DoneClips {
+		if d == n {
+			return true
+		}
+	}
+	return false
+}
+
+// UsableClips are the clips that weren't skipped while the supercut was made (source gone or unconvertible).
+func (s Supercut) UsableClips() []SupercutClip {
+	skipped := map[[2]string]bool{}
+	for _, sk := range s.Skipped {
+		if sk.Reason == SkipMissing || sk.Reason == SkipFailed {
+			skipped[[2]string{sk.SantaID, sk.SanteeID}] = true
+		}
+	}
+	var out []SupercutClip
+	for _, c := range s.Clips {
+		if !skipped[[2]string{c.SantaID, c.SanteeID}] {
+			out = append(out, c)
+		}
+	}
+	return out
 }

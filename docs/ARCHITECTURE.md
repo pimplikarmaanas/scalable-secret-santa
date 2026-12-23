@@ -29,6 +29,8 @@ User → UI (static site via CloudFront) → API Gateway (HTTP API) → API Lamb
 
 SQS jobs queue → Worker Lambda (Go) → SES (and DynamoDB). See Decision 8.
 
+SQS supercut queue → Supercut Lambda (Go + ffmpeg) → S3 (and DynamoDB). See Decision 9.
+
 The diagram image still shows ECS. It was drawn before Decision 1 was settled in favour of Lambda.
 
 ### Components
@@ -41,7 +43,8 @@ The diagram image still shows ECS. It was drawn before Decision 1 was settled in
 | **API Lambda** | Main backend, **written in Go**. Compiled and uploaded at deploy time, and runs only when a request arrives. Checks who's calling, reads and writes DynamoDB, runs the draw, and queues slow work on SQS. |
 | **SQS (jobs + DLQ)** | One message per background job (one email each). Failed jobs retry; after 3 receives they move to the dead-letter queue for 14 days. |
 | **Worker Lambda** | Reads the jobs queue in batches and sends each email through SES, so the website never waits on email. |
-| **S3 (blob)** | Stores uploaded videos |
+| **Supercut Lambda** | Makes an event's supercut: converts each clip, then joins them (Decision 9). |
+| **S3 (blob)** | Stores uploaded videos, converted MP4s and supercuts |
 | **DynamoDB** | Event status; Santa → Santee assignments; hashed participant tokens. Key layout: [DATA_MODEL.md](DATA_MODEL.md) |
 | **SES** | Sign-in links, invites, draw emails, new-message alerts. Sent only by the worker. |
 
@@ -133,7 +136,22 @@ The API Lambda saves its change, puts one job per email on the jobs queue, and r
 - **SES rate:** the sandbox allows 1 email/s and 200/day. At most 2 worker copies run at once (the lowest SQS allows), 5 jobs each, 2 s apart. After production access, lower `SEND_GAP_MS` in `infra/lib/backend-stack.ts`.
 - **Timeouts:** the worker times out after 60 s and the queue's visibility timeout is 360 s (6x, per AWS guidance).
 - **Video uploads** use their own queue (`VideoUploads`) and the transcode Lambda, not this worker: they need minutes, 3 GB and `/tmp`. Its dead-letter alarm shares the same alarm topic.
+- **Supercuts** use their own queue (`Supercut`) and Lambda too (Decision 9), with its own dead-letter alarm on the same topic.
 - **Not yet:** throttling new-message alerts.
+
+### 9. Supercut ✅ Built (`backend/internal/handler/supercut`)
+After the unlock and every reveal, the host can join all uploaded videos into one MP4 that guests can watch and download (`POST /v1/events/{eventId}/supercut`, API.md).
+- **Who and when:** host only, events of up to 30 guests, after the unlock and once every Santa is revealed. One build at a time; a finished supercut is final (videos can't change after the unlock); it stops after 3 failed tries. A build still running after 2 hours counts as failed.
+- **What goes in:** uploaded videos in santee-name order. YouTube links can't be downloaded and are listed as skipped. Videos 60+ days old have expired and are skipped; one gone by the time its clip runs is skipped as `missing`, and one ffmpeg can't convert as `failed`.
+- **Why not one Lambda:** no run can pass 15 minutes, and re-encoding 30 five-minute clips takes far longer. So each clip is its own run, then one join run.
+  - **Clip step** (`supercut.clip`, one per video): convert to the shared part format: 1280×720, 30 fps, H.264 capped at 2 Mbps with a keyframe every 2 s, AAC 48 kHz stereo. Portrait or square clips sit over a blurred, enlarged copy of themselves; silent clips get a silent track (joining fails otherwise). Parts go to `supercut-parts/{eventId}/{runId}/{n}.mp4`.
+  - **Counting:** each clip adds itself to the `SUPERCUT` item's `doneClips` set on condition it isn't there yet, so a repeated SQS delivery counts once. The run that counts the last clip queues `supercut.join`; a repeat may queue it twice, and the second finds the run finished.
+  - **Join step** (`supercut.join`): download the parts, join them with ffmpeg's concat demuxer without re-encoding, write `supercuts/{eventId}/{runId}.mp4`, mark it ready, delete the parts.
+- **Why faststart in `/tmp`, not streamed to S3:** tested 2026-12-21. A fragmented MP4 streamed while joining seeks fine but opens slowly: browsers read every fragment first (10 min at 2 MB/s: Chrome 2.6 s, WebKit 19.4 s, against 0.4 s for faststart), and it grows with length. faststart rewrites the file in place, so the disk needs about 1× its size. 30 five-minute clips make about 2.5 h and 2.4 GB; the Lambda has 10 GB of `/tmp`.
+- **Limits:** 3008 MB, 15 min, 10 GB `/tmp`, 5 runs at once (30 clips take about 6 rounds). ffmpeg stops 90 s before the deadline: a slow clip is skipped, a slow join fails the build.
+- **Failures:** a problem with the video itself (gone, or ffmpeg can't convert it in time) skips that clip, since trying again wouldn't help. Errors on our side (S3, DynamoDB, a crashed run) are retried, and on a task's 3rd delivery the whole build fails instead of leaving the clip out: a finished supercut is final, and the host can try a failed one again. Failed builds count toward the 3 tries, except a build whose clips couldn't be queued at all.
+- **Expiry:** the supercut gets 60 days from when it's made (the bucket's rule). Parts left behind expire after 2 days.
+- **Not yet:** an email to the host when it's ready; title cards (the pinned ffmpeg has no `drawtext`, so cards would be images made in Go).
 
 ## Task Breakdown
 1. **UI**

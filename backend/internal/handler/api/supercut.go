@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -18,6 +19,7 @@ var (
 	errRevealNotDone    = apiErr(http.StatusConflict, "REVEAL_NOT_DONE", "reveal every guest's Secret Santa first")
 	errNoSupercutClips  = apiErr(http.StatusConflict, "NO_CLIPS", "none of the videos can go in a supercut: YouTube links and expired videos are left out")
 	errSupercutBusy     = apiErr(http.StatusConflict, "SUPERCUT_BUSY", models.ErrSupercutBusy.Error())
+	errTooManyGuests    = apiErr(http.StatusConflict, "TOO_MANY_GUESTS", fmt.Sprintf("supercuts are for events of up to %d guests", models.MaxSupercutGuests))
 	errSupercutDone     = apiErr(http.StatusConflict, "SUPERCUT_DONE", models.ErrSupercutDone.Error())
 	errSupercutLimit    = apiErr(http.StatusConflict, "SUPERCUT_LIMIT", models.ErrSupercutLimit.Error())
 	errSupercutDisabled = apiErr(http.StatusServiceUnavailable, "NOT_AVAILABLE", "supercuts aren't available yet")
@@ -91,6 +93,9 @@ func startSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
 	ev, err := unlockedEvent(s, ctx, c)
 	if err != nil {
 		return Response{}, err
+	}
+	if ev.ParticipantCount > models.MaxSupercutGuests {
+		return Response{}, errTooManyGuests
 	}
 	ps, err := s.Store.ListParticipants(ctx, ev.ID)
 	if err != nil {

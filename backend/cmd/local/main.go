@@ -69,10 +69,11 @@ func main() {
 	srv := &api.Server{
 		Store: st, Queue: queue, Google: clients.NewGoogle(*clientID),
 		Uploads: localVideos{}, Playback: localVideos{}, SiteURL: *site, Now: time.Now, Log: log,
+		Supercuts: printSupercuts{log},
 	}
 
 	log.Info("API ready", "url", "http://"+*addr+"/v1/health", "email", *mode, "table", *table)
-	if err := http.ListenAndServe(*addr, handler(srv, log)); err != nil {
+	if err := http.ListenAndServe(*addr, handler(srv, st, log)); err != nil {
 		fail(log, "serve", err)
 	}
 }
@@ -82,7 +83,7 @@ func fail(log *slog.Logger, what string, err error) {
 	os.Exit(1)
 }
 
-func handler(srv *api.Server, log *slog.Logger) http.Handler {
+func handler(srv *api.Server, st *clients.DynamoDB, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil {
@@ -110,6 +111,9 @@ func handler(srv *api.Server, log *slog.Logger) http.Handler {
 			http.Error(rw, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/me/video/upload" && resp.StatusCode == http.StatusCreated {
+			fakeTranscode(r.Context(), st, resp.Body, log)
+		}
 		for k, v := range resp.Headers {
 			rw.Header().Set(k, v)
 		}
@@ -117,6 +121,42 @@ func handler(srv *api.Server, log *slog.Logger) http.Handler {
 		io.WriteString(rw, resp.Body)
 		log.Info("request", "method", r.Method, "path", r.URL.Path, "status", resp.StatusCode)
 	})
+}
+
+// fakeTranscode marks a started upload as converted, since locally there is no S3 or transcoder.
+// The video gets a made-up MP4 key and a 60 s length, so it can play its part in reveals and supercuts.
+func fakeTranscode(ctx context.Context, st *clients.DynamoDB, body string, log *slog.Logger) {
+	var out struct {
+		Upload models.VideoUpload `json:"upload"`
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		log.Error("fake transcode: bad upload response", "error", err)
+		return
+	}
+	src, err := models.ParseSourceKey(out.Upload.Fields["key"])
+	if err != nil {
+		log.Error("fake transcode: bad key", "error", err)
+		return
+	}
+	err = st.UpdateVideo(ctx, src.EventID, src.SantaID, src.SanteeID, src.UploadID, models.VideoUpdate{
+		Status: models.VideoReady, OutputKey: models.OutputKey(src.EventID, src.UploadID), DurationSec: 60,
+	})
+	if err != nil {
+		log.Error("fake transcode failed", "error", err)
+		return
+	}
+	log.Info("upload marked converted (local only: no S3 or transcoder)", "uploadId", src.UploadID)
+}
+
+// printSupercuts logs the supercut tasks instead of running them: there is no supercut worker yet,
+// so a started supercut stays "building" (after 2 hours it counts as stuck and can be started again).
+type printSupercuts struct{ log *slog.Logger }
+
+func (q printSupercuts) EnqueueSupercut(_ context.Context, ts ...models.SupercutTask) error {
+	for _, t := range ts {
+		q.log.Info("supercut task (not run locally)", "type", t.Type, "eventId", t.EventID, "runId", t.RunID, "n", t.N)
+	}
+	return nil
 }
 
 type inProcessQueue struct {

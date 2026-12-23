@@ -2,6 +2,7 @@ package clients
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,6 +31,10 @@ type S3 struct {
 
 func (b S3) Download(ctx context.Context, key, path string) error {
 	out, err := b.Client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.Bucket), Key: aws.String(key)})
+	var missing *types.NoSuchKey
+	if errors.As(err, &missing) {
+		return fmt.Errorf("%w: %s", models.ErrNotFound, key)
+	}
 	if err != nil {
 		return err
 	}

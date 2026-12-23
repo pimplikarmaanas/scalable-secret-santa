@@ -48,6 +48,21 @@ export function createTranscodeFunction(scope: Construct, options: TranscodeFunc
   });
 }
 
+export const SUPERCUT_TIMEOUT = cdk.Duration.minutes(15);
+
+export function createSupercutFunction(scope: Construct, options: TranscodeFunctionOptions): lambda.Function {
+  return goFunction(scope, 'SupercutFunction', {
+    ...options,
+    description: 'Makes event supercuts: converts each clip, then joins them, with ffmpeg (Go)',
+    mainPackage: './cmd/supercut',
+    timeout: SUPERCUT_TIMEOUT,
+    memorySize: 3008,
+    // The join writes the whole supercut here (about 2.4 GB for 30 five-minute clips) plus the parts it joins.
+    ephemeralStorageSize: cdk.Size.gibibytes(10),
+    layers: [options.ffmpegLayer],
+  });
+}
+
 interface GoFunctionProps extends GoFunctionOptions {
   readonly description: string;
   readonly mainPackage: string;

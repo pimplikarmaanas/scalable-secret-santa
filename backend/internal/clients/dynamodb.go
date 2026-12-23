@@ -1002,6 +1002,52 @@ func (s *DynamoDB) StartSupercut(ctx context.Context, eventID string, sc models.
 	return out, err
 }
 
+func (s *DynamoDB) ClipDone(ctx context.Context, eventID, runID string, n int, skip *models.SupercutSkip) (done, total int, already bool, err error) {
+	expr := "SET clipsDone = clipsDone + :one ADD doneClips :ns"
+	values := map[string]av{
+		":one": num(1), ":ns": &types.AttributeValueMemberNS{Value: []string{strconv.Itoa(n)}}, ":n": num(int64(n)),
+		":run": str(runID), ":building": str(models.SupercutBuilding),
+	}
+	if skip != nil {
+		sk, err := attributevalue.Marshal([]models.SupercutSkip{*skip})
+		if err != nil {
+			return 0, 0, false, err
+		}
+		expr = "SET clipsDone = clipsDone + :one, skipped = list_append(skipped, :skip) ADD doneClips :ns"
+		values[":skip"] = sk
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKSupercut),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String("runId = :run AND #status = :building AND NOT contains(doneClips, :n)"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status"},
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		cur, err := s.GetSupercut(ctx, eventID)
+		if errors.Is(err, models.ErrNotFound) {
+			return 0, 0, false, models.ErrStaleSupercut
+		}
+		if err != nil {
+			return 0, 0, false, err
+		}
+		if cur.RunID != runID || cur.Status != models.SupercutBuilding {
+			return 0, 0, false, models.ErrStaleSupercut
+		}
+		return cur.ClipsDone, cur.ClipsTotal, true, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	var out models.Supercut
+	if err := attributevalue.UnmarshalMap(res.Attributes, &out); err != nil {
+		return 0, 0, false, err
+	}
+	return out.ClipsDone, out.ClipsTotal, false, nil
+}
+
 // FinishSupercut records the build's output.
 func (s *DynamoDB) FinishSupercut(ctx context.Context, eventID, runID, outputKey string, durationSec float64) error {
 	now := s.Now().UTC()

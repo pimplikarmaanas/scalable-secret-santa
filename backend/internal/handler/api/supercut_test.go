@@ -290,3 +290,22 @@ func TestSupercutStopsAfterThreeFailures(t *testing.T) {
 		t.Errorf("after %d failures: %v", models.MaxSupercutFailures, err)
 	}
 }
+
+func TestSupercutIsForEventsOfUpTo30Guests(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback, s.Supercuts = fakeVideos{}, fakeVideos{}, &fakeSupercuts{}
+	eventID := newEvent(t, s)
+	names := make([]string, models.MaxSupercutGuests+1)
+	for i := range names {
+		names[i] = fmt.Sprintf("Guest%02d", i)
+	}
+	addPeople(t, s, eventID, names...)
+	inviteAll(t, s, q, eventID)
+	base := "/v1/events/" + eventID
+	expect(t, do(t, s, "POST", base+"/assign", hostToken, nil), 200)
+	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
+	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "TOO_MANY_GUESTS" {
+		t.Errorf("31 guests: %s", r.raw)
+	}
+}

@@ -1,7 +1,10 @@
 package clients
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -190,5 +193,76 @@ func TestParseProbeReadsTheVideoDetails(t *testing.T) {
 	}
 	if p.VideoCodec != "hevc" || p.Width != 1080 || p.Height != 1920 || p.FPS != 60 {
 		t.Errorf("got %+v", p)
+	}
+}
+
+func TestRealSupercutParts(t *testing.T) {
+	dir := os.Getenv("FFMPEG_DIR")
+	if dir == "" {
+		t.Skip("FFMPEG_DIR not set")
+	}
+	f := FFmpeg{FFmpegPath: filepath.Join(dir, "ffmpeg"), FFprobePath: filepath.Join(dir, "ffprobe")}
+	ctx := context.Background()
+	tmp := t.TempDir()
+	gen := func(name string, args ...string) string {
+		t.Helper()
+		out := filepath.Join(tmp, name)
+		cmd := exec.Command(f.FFmpegPath, append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...), out)...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("make %s: %v\n%s", name, err, b)
+		}
+		return out
+	}
+	// Shaped like transcode output: H.264/AAC, 720 px short side, up to 30 fps (but test 60 too).
+	sources := []string{
+		gen("landscape.mp4", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=4",
+			"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=4", "-c:v", "libx264", "-c:a", "aac"),
+		gen("portrait.mp4", "-f", "lavfi", "-i", "testsrc2=size=720x1280:rate=60:duration=3",
+			"-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=3", "-ac", "1", "-c:v", "libx264", "-c:a", "aac"),
+		gen("silent.mp4", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=2", "-c:v", "libx264"),
+		gen("square.mp4", "-f", "lavfi", "-i", "testsrc2=size=720x720:rate=25:duration=2",
+			"-f", "lavfi", "-i", "sine=frequency=550:duration=2", "-c:v", "libx264", "-c:a", "aac"),
+	}
+	var parts []string
+	var total float64
+	for i, src := range sources {
+		p, err := f.Probe(ctx, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		part := filepath.Join(tmp, fmt.Sprintf("part-%d.mp4", i))
+		if err := f.NormalizeClip(ctx, src, part, p); err != nil {
+			t.Fatalf("%s: %v", filepath.Base(src), err)
+		}
+		got, err := f.Probe(ctx, part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Width != partW || got.Height != partH || got.FPS != partFPS || !got.HasAudio || got.VideoCodec != "h264" {
+			t.Errorf("%s part = %+v, want %dx%d at %d fps with audio", filepath.Base(src), got, partW, partH, partFPS)
+		}
+		if math.Abs(got.DurationSec-p.DurationSec) > 0.1 {
+			t.Errorf("%s part lasts %.2f s, source %.2f s", filepath.Base(src), got.DurationSec, p.DurationSec)
+		}
+		parts = append(parts, part)
+		total += got.DurationSec
+	}
+
+	out := filepath.Join(tmp, "supercut.mp4")
+	if err := f.Join(ctx, parts, out); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Probe(ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Width != partW || got.Height != partH || !got.HasAudio || math.Abs(got.DurationSec-total) > 0.2 {
+		t.Errorf("supercut = %+v, want %.1f s at %dx%d with audio", got, total, partW, partH)
+	}
+	if b, err := exec.Command(f.FFmpegPath, "-v", "error", "-i", out, "-f", "null", "-").CombinedOutput(); err != nil || len(b) > 0 {
+		t.Errorf("supercut doesn't decode cleanly: %v\n%s", err, b)
+	}
+	if head, _ := os.ReadFile(out); !strings.Contains(string(head[:min(len(head), 64)]), "ftyp") || !bytes.Contains(head[:min(len(head), 1<<20)], []byte("moov")) {
+		t.Error("supercut index isn't at the front (no faststart)")
 	}
 }

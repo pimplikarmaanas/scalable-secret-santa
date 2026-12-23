@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -147,4 +148,79 @@ func ConvertArgs(in, out string, p models.Probe, maxSec int) []string {
 		"-movflags", "+faststart",
 		"-max_muxing_queue_size", "1024",
 		out)
+}
+
+// Every supercut part has exactly this format, so the join copies them without re-encoding.
+const (
+	partW, partH = 1280, 720
+	partFPS      = 30
+	// Caps a part at about 2 Mbps (~80 MB for 5 minutes), so a 30-guest supercut stays near 2.4 GB.
+	partMaxRate = "2M"
+)
+
+func (f FFmpeg) NormalizeClip(ctx context.Context, in, out string, p models.Probe) error {
+	_, err := run(ctx, f.FFmpegPath, ClipArgs(in, out, p)...)
+	return err
+}
+
+func (f FFmpeg) Join(ctx context.Context, parts []string, out string) error {
+	list := out + ".txt"
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString("file '" + strings.ReplaceAll(p, "'", `'\''`) + "'\n")
+	}
+	if err := os.WriteFile(list, []byte(b.String()), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(list)
+	_, err := run(ctx, f.FFmpegPath, JoinArgs(list, out)...)
+	return err
+}
+
+// ClipArgs converts a clip to a 1280x720, 30 fps part. A clip of another shape (portrait, square) is centered over
+// a blurred, enlarged copy of itself instead of black bars. A clip with no sound gets a silent track, since joining
+// parts with and without audio fails.
+func ClipArgs(in, out string, p models.Probe) []string {
+	w, h, fps := strconv.Itoa(partW), strconv.Itoa(partH), strconv.Itoa(partFPS)
+	args := []string{"-hide_banner", "-nostdin", "-y", "-i", in}
+	if !p.HasAudio {
+		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
+	}
+	var video string
+	if p.Width*partH == p.Height*partW {
+		video = "[0:v:0]fps=" + fps + ",scale=" + w + ":" + h + ",setsar=1,format=yuv420p[v]"
+	} else {
+		video = "[0:v:0]fps=" + fps + ",split=2[a][b];" +
+			"[a]scale=" + w + ":" + h + ":force_original_aspect_ratio=increase,crop=" + w + ":" + h + ",boxblur=20:2[bg];" +
+			"[b]scale=" + w + ":" + h + ":force_original_aspect_ratio=decrease[fg];" +
+			"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]"
+	}
+	args = append(args, "-filter_complex", video, "-map", "[v]")
+	if p.HasAudio {
+		args = append(args, "-map", "0:"+strconv.Itoa(p.AudioIndex))
+	} else {
+		args = append(args, "-map", "1:a", "-shortest")
+	}
+	return append(args,
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", partMaxRate, "-bufsize", "4M",
+		"-profile:v", "high", "-level", "4.0",
+		// A keyframe every 2 s, so seeking in the supercut lands within 2 s.
+		"-g", strconv.Itoa(2*partFPS), "-keyint_min", strconv.Itoa(2*partFPS), "-sc_threshold", "0",
+		"-video_track_timescale", "30000",
+		"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+		"-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+		"-movflags", "+faststart",
+		"-max_muxing_queue_size", "1024",
+		out)
+}
+
+// JoinArgs joins parts listed in a concat file without re-encoding. faststart puts the index first (rewriting the
+// file in place, so the disk needs about 1x its size), which lets browsers start playing at once.
+func JoinArgs(list, out string) []string {
+	return []string{
+		"-hide_banner", "-nostdin", "-y",
+		"-f", "concat", "-safe", "0", "-i", list,
+		"-c", "copy", "-movflags", "+faststart",
+		out,
+	}
 }

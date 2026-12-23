@@ -30,6 +30,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | 409 | `VIDEOS_UNLOCKED` | Deleting a video after the host unlocked the videos |
 | 409 | `VIDEOS_LOCKED` | Starting a supercut before the host unlocked the videos |
 | 409 | `REVEAL_NOT_DONE` | Starting a supercut before every guest's Secret Santa has been revealed |
+| 409 | `TOO_MANY_GUESTS` | Starting a supercut for an event of more than 30 guests |
 | 409 | `NO_CLIPS` | Starting a supercut when no video can go in it (only YouTube links or expired videos) |
 | 409 | `SUPERCUT_BUSY` | Starting a supercut while one is being made |
 | 409 | `SUPERCUT_DONE` | Starting a supercut when it's already made |
@@ -80,7 +81,7 @@ Once the videos are unlocked and every guest's Secret Santa has been revealed, t
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST /v1/events/{eventId}/supercut` | | `202 {"supercut":<view>}`. Starts a build. YouTube links can't be downloaded and videos 60+ days old have expired, so both are left out and listed in `skipped`. One build at a time: a second press while one runs, even at the same moment, gets `409 SUPERCUT_BUSY`. A build still running after 2 hours counts as failed and can be started again. A finished supercut is final (`409 SUPERCUT_DONE`), since the videos can't change after the unlock. After 3 failures it can't be tried again (`409 SUPERCUT_LIMIT`). `409 VIDEOS_LOCKED` before the unlock, `409 REVEAL_NOT_DONE` until every guest's Secret Santa has been revealed, `409 NO_CLIPS` if nothing can go in. If the clips can't be queued it returns `500`, marks the build failed and doesn't count it as a failure. |
+| `POST /v1/events/{eventId}/supercut` | | `202 {"supercut":<view>}`. Starts a build. YouTube links can't be downloaded and videos 60+ days old have expired, so both are left out and listed in `skipped`. One build at a time: a second press while one runs, even at the same moment, gets `409 SUPERCUT_BUSY`. A build still running after 2 hours counts as failed and can be started again. A finished supercut is final (`409 SUPERCUT_DONE`), since the videos can't change after the unlock. After 3 failures it can't be tried again (`409 SUPERCUT_LIMIT`). `409 VIDEOS_LOCKED` before the unlock, `409 TOO_MANY_GUESTS` for events of more than 30 guests (30 five-minute clips make about 2.5 h, 2.4 GB), `409 REVEAL_NOT_DONE` until every guest's Secret Santa has been revealed, `409 NO_CLIPS` if nothing can go in. If the clips can't be queued it returns `500`, marks the build failed and doesn't count it as a failure. |
 | `GET /v1/events/{eventId}/supercut` | | `200 {"supercut":<view>\|null,"triesLeft"}`. Poll it for progress. |
 
 `<view>` is `{"status":"building"|"ready"|"failed","clipsTotal","clipsDone","triesLeft","error"?,"startedAt","skipped":[{"santaName","santeeName","reason":"youtube"|"expired"|"missing","youtubeId"?}],"ready"?:{"url","downloadUrl","durationSec","readyAt","expiresAt"}}`. `triesLeft` is how many more times the host can start it now: 3 minus the failures when the last try failed (or with no supercut yet), otherwise 0. `ready` is there once it's made. It's gone 60 days after `readyAt` (`expiresAt`). `downloadUrl` saves it as `<event name> Secret Santa supercut.mp4`.

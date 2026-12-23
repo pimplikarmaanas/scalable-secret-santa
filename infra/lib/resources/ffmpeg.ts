@@ -10,11 +10,16 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 export const FFMPEG = {
   version: '7.0.2',
   sha256: 'f4149bb2b0784e30e99bdda85471c9b5930d3402014e934a5098b41d0f7201b1',
-  urls: [
-    'https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz',
-    'https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz',
-  ],
+  // Our own copy, tried first, so a deploy doesn't depend on johnvansickle.com keeping this build up.
+  // The bucket was made by hand (layers/ffmpeg/README.md); the GitHub deploy role may read this prefix.
+  bucket: 'flockmas-build-artifacts-074259854367',
+  key: 'ffmpeg/ffmpeg-7.0.2-arm64-static.tar.xz',
+  // Fallback for builds without AWS credentials (e.g. the Docker path). It serves only the newest release,
+  // so it matches the pinned hash only while 7.0.2 is current.
+  urls: ['https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz'],
 };
+
+export const FFMPEG_KEY_PREFIX = 'ffmpeg/';
 
 const LAYER_DIR = path.join(__dirname, '..', '..', 'layers', 'ffmpeg');
 
@@ -80,11 +85,16 @@ function downloadVerified(): string {
     return cached;
   }
   const partial = `${cached}.download`;
+  const s3Uri = `s3://${FFMPEG.bucket}/${FFMPEG.key}`;
+  const sources: [string, string, string[]][] = [
+    [s3Uri, 'aws', ['s3', 'cp', s3Uri, partial, '--only-show-errors', '--region', 'us-east-2']],
+    ...FFMPEG.urls.map((url): [string, string, string[]] => [url, 'curl', ['-fsSL', '--retry', '2', '-o', partial, url]]),
+  ];
   const seen: string[] = [];
-  for (const url of FFMPEG.urls) {
-    const res = spawnSync('curl', ['-fsSL', '--retry', '2', '-o', partial, url], { shell: false, stdio: 'inherit' });
+  for (const [source, cmd, args] of sources) {
+    const res = spawnSync(cmd, args, { shell: false, stdio: 'inherit' });
     if (res.status !== 0) {
-      seen.push(`${url}: download failed`);
+      seen.push(`${source}: download failed`);
       continue;
     }
     const got = sha256(partial);
@@ -92,7 +102,7 @@ function downloadVerified(): string {
       fs.renameSync(partial, cached);
       return cached;
     }
-    seen.push(`${url}: sha256 ${got}`);
+    seen.push(`${source}: sha256 ${got}`);
   }
   fs.rmSync(partial, { force: true });
   throw new Error(
