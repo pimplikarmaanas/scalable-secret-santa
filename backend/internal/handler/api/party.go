@@ -129,6 +129,15 @@ func unlockVideos(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
+	ps, err := s.Store.ListParticipants(ctx, ev.ID)
+	if err != nil {
+		return Response{}, err
+	}
+	// Unlocking ends the party flow, so every Secret Santa must be revealed first (a supercut needs it too).
+	// Pressing it again after the unlock, to resend emails, still works.
+	if !unlocked(ev) && !allRevealed(ev, ps) {
+		return Response{}, errRevealNotDone
+	}
 	at := s.now().Format(time.RFC3339)
 	first, err := s.Store.UnlockVideos(ctx, ev.ID, at)
 	if errors.Is(err, models.ErrEventLocked) {
@@ -145,10 +154,6 @@ func unlockVideos(s *Server, ctx context.Context, c *call) (Response, error) {
 		if ev.UnlockEmailsQueued {
 			return jsonResponse(http.StatusOK, map[string]any{"videosUnlockedAt": at, "emailsQueued": 0}), nil
 		}
-	}
-	ps, err := s.Store.ListParticipants(ctx, ev.ID)
-	if err != nil {
-		return Response{}, err
 	}
 	js := make([]models.Job, len(ps))
 	for i, p := range ps {

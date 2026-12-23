@@ -25,14 +25,43 @@ var (
 	errSupercutDisabled = apiErr(http.StatusServiceUnavailable, "NOT_AVAILABLE", "supercuts aren't available yet")
 )
 
-// planSupercut picks the uploaded videos of current pairs, ordered by santee name like the reveal page.
-// YouTube links can't be downloaded, and videos older than the bucket's expiry are gone or about to be, so both are skipped.
-func planSupercut(ps []models.Participant, vs []models.Video, now time.Time) models.Supercut {
+// supercutOrder ranks santees by the host's chosen order. Every ID must be a guest of the event, once.
+func supercutOrder(ps []models.Participant, order []string) (map[string]int, error) {
+	known := make(map[string]bool, len(ps))
+	for _, p := range ps {
+		known[p.ID] = true
+	}
+	rank := make(map[string]int, len(order))
+	for i, id := range order {
+		if !known[id] {
+			return nil, badRequest("order: " + id + " isn't a guest of this event")
+		}
+		if _, dup := rank[id]; dup {
+			return nil, badRequest("order: " + id + " is listed twice")
+		}
+		rank[id] = i
+	}
+	return rank, nil
+}
+
+// planSupercut picks the uploaded videos of current pairs. They go in the host's order (rank, by santee); any santee it
+// leaves out follows, ordered by name like the reveal page. YouTube links can't be downloaded, and videos older than the
+// bucket's expiry are gone or about to be, so both are skipped.
+func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]int, now time.Time) models.Supercut {
 	byID := make(map[string]models.Participant, len(ps))
 	for _, p := range ps {
 		byID[p.ID] = p
 	}
+	pos := func(v models.Video) int {
+		if r, ok := rank[v.SanteeID]; ok {
+			return r
+		}
+		return len(rank)
+	}
 	sort.Slice(vs, func(i, j int) bool {
+		if a, b := pos(vs[i]), pos(vs[j]); a != b {
+			return a < b
+		}
 		a, b := byID[vs[i].SanteeID].Name, byID[vs[j].SanteeID].Name
 		if a != b {
 			return a < b
@@ -90,6 +119,12 @@ func startSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
 	if s.Supercuts == nil {
 		return Response{}, errSupercutDisabled
 	}
+	var in struct {
+		Order []string `json:"order"`
+	}
+	if err := decode(c.req, &in); err != nil {
+		return Response{}, err
+	}
 	ev, err := unlockedEvent(s, ctx, c)
 	if err != nil {
 		return Response{}, err
@@ -104,11 +139,15 @@ func startSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
 	if !allRevealed(ev, ps) {
 		return Response{}, errRevealNotDone
 	}
+	rank, err := supercutOrder(ps, in.Order)
+	if err != nil {
+		return Response{}, err
+	}
 	vs, err := s.Store.ListVideos(ctx, ev.ID)
 	if err != nil {
 		return Response{}, err
 	}
-	sc := planSupercut(ps, vs, s.now())
+	sc := planSupercut(ps, vs, rank, s.now())
 	if len(sc.Clips) == 0 {
 		return Response{}, errNoSupercutClips
 	}

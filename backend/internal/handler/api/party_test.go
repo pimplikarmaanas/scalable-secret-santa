@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -19,6 +20,24 @@ func pairList(t *testing.T, r result) []map[string]any {
 		out[i] = p.(map[string]any)
 	}
 	return out
+}
+
+// revealAllAndUnlock reveals every Secret Santa, which the unlock requires, then unlocks the videos.
+func revealAllAndUnlock(t *testing.T, s *Server, eventID string) result {
+	t.Helper()
+	base := "/v1/events/" + eventID
+	var rv struct {
+		Santees []struct {
+			SanteeID string `json:"santeeId"`
+		} `json:"santees"`
+	}
+	if err := json.Unmarshal([]byte(expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200).raw), &rv); err != nil || len(rv.Santees) == 0 {
+		t.Fatalf("reveal list: %v", err)
+	}
+	for _, sn := range rv.Santees {
+		expect(t, do(t, s, "POST", base+"/reveal/"+sn.SanteeID, hostToken, nil), 200)
+	}
+	return expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
 }
 
 func TestPartyRevealAndUnlock(t *testing.T) {
@@ -96,6 +115,18 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 	if strings.Contains(expect(t, do(t, s, "GET", base+"/reveal", hostToken, nil), 200).raw, "videosUnlockedAt") {
 		t.Error("reveal shows videosUnlockedAt before the unlock")
 	}
+
+	if r := expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 409); errCode(r) != "REVEAL_NOT_DONE" {
+		t.Errorf("unlock with 3 santas hidden: %s", r.raw)
+	}
+	for _, n := range []string{"Alice", "Bob"} {
+		expect(t, do(t, s, "POST", base+"/reveal/"+ids[n], hostToken, nil), 200)
+	}
+	if r := expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 409); errCode(r) != "REVEAL_NOT_DONE" {
+		t.Errorf("unlock with Host's santa hidden: %s", r.raw)
+	}
+	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 404)
+	expect(t, do(t, s, "POST", base+"/reveal/"+ids["Host"], hostToken, nil), 200)
 
 	q.fail = errors.New("sqs down")
 	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 500)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,6 +23,8 @@ import (
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/clients"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/api"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/supercut"
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/transcode"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/handler/worker"
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
@@ -33,6 +36,9 @@ func main() {
 	mode := flag.String("email", "print", `"print" shows emails here; "ses" really sends them through SES (sandbox: verified addresses only)`)
 	from := flag.String("from", "Flockmas <noreply@flockmas.xyz>", "sender for -email ses")
 	site := flag.String("site", "https://flockmas.xyz", "site address used in email links")
+	ffmpegDir := flag.String("ffmpeg-dir", "", "folder with ffmpeg and ffprobe: runs the real upload, transcode and supercut pipeline (see scripts/dev-video.sh)")
+	filesDir := flag.String("files", "/tmp/flockmas-local-bucket", "with -ffmpeg-dir: folder standing in for the S3 bucket")
+	publicURL := flag.String("public-url", "", "with -ffmpeg-dir: address browsers use to reach this server (default http://<addr>)")
 	clientID := flag.String("google-client-id", "535824273539-uh1d9n3d6ooahf13c269qbvtoia6a48n.apps.googleusercontent.com", "Google OAuth client ID")
 	flag.Parse()
 
@@ -72,8 +78,27 @@ func main() {
 		Supercuts: printSupercuts{log},
 	}
 
+	mux := http.NewServeMux()
+	if *ffmpegDir == "" {
+		mux.Handle("/", handler(srv, st, true, log))
+	} else {
+		if *publicURL == "" {
+			*publicURL = "http://" + *addr
+		}
+		bucket := localBucket{dir: *filesDir, publicURL: strings.TrimRight(*publicURL, "/")}
+		media := clients.FFmpeg{FFmpegPath: filepath.Join(*ffmpegDir, "ffmpeg"), FFprobePath: filepath.Join(*ffmpegDir, "ffprobe")}
+		tr := &transcode.Transcoder{Store: st, Objects: bucket, Media: media, Queue: queue, TmpDir: os.TempDir(), Log: log}
+		cuts := &supercutQueue{slot: make(chan struct{}, 5), log: log}
+		cuts.w = &supercut.Worker{Store: st, Objects: bucket, Media: media, Queue: cuts, TmpDir: os.TempDir(), Log: log}
+		srv.Uploads, srv.Playback, srv.Supercuts = bucket, bucket, cuts
+		mux.Handle(uploadPath, bucket.uploads(tr, log))
+		mux.Handle(filesPath, bucket.files())
+		mux.Handle("/", handler(srv, st, false, log))
+		log.Info("real video pipeline on", "ffmpeg", *ffmpegDir, "files", *filesDir)
+	}
+
 	log.Info("API ready", "url", "http://"+*addr+"/v1/health", "email", *mode, "table", *table)
-	if err := http.ListenAndServe(*addr, handler(srv, st, log)); err != nil {
+	if err := http.ListenAndServe(*addr, mux); err != nil {
 		fail(log, "serve", err)
 	}
 }
@@ -83,7 +108,7 @@ func fail(log *slog.Logger, what string, err error) {
 	os.Exit(1)
 }
 
-func handler(srv *api.Server, st *clients.DynamoDB, log *slog.Logger) http.Handler {
+func handler(srv *api.Server, st *clients.DynamoDB, fakeUploads bool, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil {
@@ -111,7 +136,7 @@ func handler(srv *api.Server, st *clients.DynamoDB, log *slog.Logger) http.Handl
 			http.Error(rw, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if r.Method == http.MethodPost && r.URL.Path == "/v1/me/video/upload" && resp.StatusCode == http.StatusCreated {
+		if fakeUploads && r.Method == http.MethodPost && r.URL.Path == "/v1/me/video/upload" && resp.StatusCode == http.StatusCreated {
 			fakeTranscode(r.Context(), st, resp.Body, log)
 		}
 		for k, v := range resp.Headers {

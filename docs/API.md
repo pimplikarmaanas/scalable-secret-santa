@@ -29,7 +29,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | 409 | `NOT_ASSIGNED` | Names haven't been drawn yet |
 | 409 | `VIDEOS_UNLOCKED` | Deleting a video after the host unlocked the videos |
 | 409 | `VIDEOS_LOCKED` | Starting a supercut before the host unlocked the videos |
-| 409 | `REVEAL_NOT_DONE` | Starting a supercut before every guest's Secret Santa has been revealed |
+| 409 | `REVEAL_NOT_DONE` | Unlocking the videos, or starting a supercut, before every guest's Secret Santa has been revealed |
 | 409 | `TOO_MANY_GUESTS` | Starting a supercut for an event of more than 30 guests |
 | 409 | `NO_CLIPS` | Starting a supercut when no video can go in it (only YouTube links or expired videos) |
 | 409 | `SUPERCUT_BUSY` | Starting a supercut while one is being made |
@@ -71,17 +71,17 @@ At the party, each guest opens their gift in turn. The host picks that guest on 
 |---|---|---|
 | `GET /v1/events/{eventId}/reveal` | | `200 {"santees":[{"santeeId","santeeName","santaName"?,"video":{"url"\|"youtubeId","durationSec"}\|null}],"videosUnlockedAt"?}`, sorted by santee name. `santaName` is there only once that santee's Santa has been revealed, so the host can play a video without seeing who made it. |
 | `POST /v1/events/{eventId}/reveal/{santeeId}` | | `200 {"santeeId","santaName"}`. Reveals that santee's Secret Santa. Safe to repeat. `404` for an unknown santee. |
-| `POST /v1/events/{eventId}/unlock` | | `200 {"videosUnlockedAt","emailsQueued"}`. Immediate. Emails every participant (`email.videos_unlocked`) once; pressing it again sends nothing. If the emails can't be queued, the videos are still unlocked but it returns `500`, and pressing again queues them. Doesn't need the reveal first. |
+| `POST /v1/events/{eventId}/unlock` | | `200 {"videosUnlockedAt","emailsQueued"}`. Immediate. Emails every participant (`email.videos_unlocked`) once; pressing it again sends nothing. If the emails can't be queued, the videos are still unlocked but it returns `500`, and pressing again queues them. `409 REVEAL_NOT_DONE` until every guest's Secret Santa has been revealed (the first time only: pressing again after the unlock still works). Reveals are still accepted after the unlock, so an event unlocked before this rule can finish them. |
 | `GET /v1/events/{eventId}/pairs` | | After the unlock: `200 {"pairs":[{"santaName","santeeName","video":{"url","downloadUrl","durationSec"}\|null}],"videosUnlockedAt"}`, sorted by santa. `404` before. |
 
 Reveal and unlock need the names drawn (`409 NOT_ASSIGNED`). Links are signed for 6 hours; `downloadUrl` saves the file as `Secret Santa video from <santa> to <santee>.mp4`.
 
 ### Supercut
-Once the videos are unlocked and every guest's Secret Santa has been revealed, the host can join every uploaded video into one MP4, ordered by santee name like the reveal page. The supercut worker makes it in the background (see ARCHITECTURE.md).
+Once the videos are unlocked and every guest's Secret Santa has been revealed, the host can join every uploaded video into one MP4, in the order they choose (by default by santee name, like the reveal page). The supercut worker makes it in the background (see ARCHITECTURE.md).
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST /v1/events/{eventId}/supercut` | | `202 {"supercut":<view>}`. Starts a build. YouTube links can't be downloaded and videos 60+ days old have expired, so both are left out and listed in `skipped`. One build at a time: a second press while one runs, even at the same moment, gets `409 SUPERCUT_BUSY`. A build still running after 2 hours counts as failed and can be started again. A finished supercut is final (`409 SUPERCUT_DONE`), since the videos can't change after the unlock. After 3 failures it can't be tried again (`409 SUPERCUT_LIMIT`). `409 VIDEOS_LOCKED` before the unlock, `409 TOO_MANY_GUESTS` for events of more than 30 guests (30 five-minute clips make about 2.5 h, 2.4 GB), `409 REVEAL_NOT_DONE` until every guest's Secret Santa has been revealed, `409 NO_CLIPS` if nothing can go in. If the clips can't be queued it returns `500`, marks the build failed and doesn't count it as a failure. |
+| `POST /v1/events/{eventId}/supercut` | `{"order"?:[santeeId]}` | `202 {"supercut":<view>}`. Starts a build. `order` lists santees in the order their videos play; santees it leaves out follow, by name. An ID that isn't a guest of the event, or one listed twice, is `400 VALIDATION_ERROR`. YouTube links can't be downloaded and videos 60+ days old have expired, so both are left out and listed in `skipped`. One build at a time: a second press while one runs, even at the same moment, gets `409 SUPERCUT_BUSY`. A build still running after 2 hours counts as failed and can be started again. A finished supercut is final (`409 SUPERCUT_DONE`), since the videos can't change after the unlock. After 3 failures it can't be tried again (`409 SUPERCUT_LIMIT`). `409 VIDEOS_LOCKED` before the unlock, `409 TOO_MANY_GUESTS` for events of more than 30 guests (30 five-minute clips make about 2.5 h, 2.4 GB), `409 REVEAL_NOT_DONE` until every guest's Secret Santa has been revealed, `409 NO_CLIPS` if nothing can go in. If the clips can't be queued it returns `500`, marks the build failed and doesn't count it as a failure. |
 | `GET /v1/events/{eventId}/supercut` | | `200 {"supercut":<view>\|null,"triesLeft"}`. Poll it for progress. |
 
 `<view>` is `{"status":"building"|"ready"|"failed","clipsTotal","clipsDone","triesLeft","error"?,"startedAt","skipped":[{"santaName","santeeName","reason":"youtube"|"expired"|"missing","youtubeId"?}],"ready"?:{"url","downloadUrl","durationSec","readyAt","expiresAt"}}`. `triesLeft` is how many more times the host can start it now: 3 minus the failures when the last try failed (or with no supercut yet), otherwise 0. `ready` is there once it's made. It's gone 60 days after `readyAt` (`expiresAt`). `downloadUrl` saves it as `<event name> Secret Santa supercut.mp4`.

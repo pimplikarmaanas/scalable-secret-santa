@@ -54,7 +54,7 @@ func TestPlanSupercut(t *testing.T) {
 		{SantaID: "x", SanteeID: "a", OutputKey: "videos/e/old-pair.mp4", UpdatedAt: fresh},
 		{SantaID: "a", SanteeID: "c", OutputKey: "videos/e/not-a-pair.mp4", UpdatedAt: fresh},
 	}
-	sc := planSupercut(ps, vs, now)
+	sc := planSupercut(ps, vs, nil, now)
 
 	// Santee names: Ana (from d), Ben (from a), Cy (YouTube), Abe (expired).
 	want := []models.SupercutClip{
@@ -71,6 +71,37 @@ func TestPlanSupercut(t *testing.T) {
 	if !slices.Equal(sc.Skipped, wantSkips) {
 		t.Errorf("skipped = %+v, want %+v", sc.Skipped, wantSkips)
 	}
+
+	// The host's order puts Ben first; santees it leaves out (Ana) follow by name.
+	sc = planSupercut(ps, vs, map[string]int{"c": 0, "b": 1}, now)
+	if len(sc.Clips) != 2 || sc.Clips[0].SanteeID != "b" || sc.Clips[0].N != 0 || sc.Clips[1].SanteeID != "a" || sc.Clips[1].N != 1 {
+		t.Errorf("ordered clips = %+v", sc.Clips)
+	}
+}
+
+func TestSupercutAfterAnEarlyUnlockWaitsForTheReveals(t *testing.T) {
+	// Events unlocked before every reveal was required can still finish the reveal, then make a supercut.
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback, s.Supercuts = fakeVideos{}, fakeVideos{}, &fakeSupercuts{}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	base := "/v1/events/" + eventID
+	expect(t, do(t, s, "POST", base+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	santa := people[ids["Alice"]].SantaID
+	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	markReady(t, st, eventID, santa, ids["Alice"])
+	if _, err := st.UnlockVideos(context.Background(), eventID, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "REVEAL_NOT_DONE" {
+		t.Errorf("before the reveals: %s", r.raw)
+	}
+	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200) // resending the emails still works
+	revealAllAndUnlock(t, s, eventID)
+	expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 202)
 }
 
 func supercutOf(t *testing.T, r result) map[string]any {
@@ -116,18 +147,7 @@ func TestSupercut(t *testing.T) {
 	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "VIDEOS_LOCKED" {
 		t.Errorf("before the unlock: %s", r.raw)
 	}
-	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
-
-	for _, n := range []string{"Alice", "Bob", "Carol"} {
-		if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "REVEAL_NOT_DONE" {
-			t.Errorf("before revealing every santa: %s", r.raw)
-		}
-		expect(t, do(t, s, "POST", base+"/reveal/"+ids[n], hostToken, nil), 200)
-	}
-	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "REVEAL_NOT_DONE" {
-		t.Errorf("with Host's santa still hidden: %s", r.raw)
-	}
-	expect(t, do(t, s, "POST", base+"/reveal/"+ids["Host"], hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 
 	s.Supercuts = nil
 	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 503); errCode(r) != "NOT_AVAILABLE" {
@@ -146,14 +166,21 @@ func TestSupercut(t *testing.T) {
 	expect(t, do(t, s, "POST", base+"/supercut", "google.other.token", nil), 404)
 	expect(t, do(t, s, "GET", base+"/supercut", "google.other.token", nil), 404)
 
-	// Two presses at once start one build.
+	for _, order := range [][]string{{"nobody"}, {ids["Carol"], ids["Carol"]}} {
+		if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, map[string]any{"order": order}), 400); errCode(r) != "VALIDATION_ERROR" {
+			t.Errorf("order %v: %s", order, r.raw)
+		}
+	}
+
+	// Two presses at once start one build, in the host's order: Carol, then Alice (Bob's YouTube link can't go in).
 	var wg sync.WaitGroup
 	presses := make([]result, 2)
+	order := map[string]any{"order": []string{ids["Carol"], ids["Bob"]}}
 	for i := range presses {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			presses[i] = do(t, s, "POST", base+"/supercut", hostToken, nil)
+			presses[i] = do(t, s, "POST", base+"/supercut", hostToken, order)
 		}()
 	}
 	wg.Wait()
@@ -189,7 +216,7 @@ func TestSupercut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.RunID != runID || len(stored.Clips) != 2 || stored.Clips[0].SanteeID != ids["Alice"] || stored.Clips[1].SanteeID != ids["Carol"] {
+	if stored.RunID != runID || len(stored.Clips) != 2 || stored.Clips[0].SanteeID != ids["Carol"] || stored.Clips[1].SanteeID != ids["Alice"] {
 		t.Errorf("stored = %+v", stored)
 	}
 	if _, ok := expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 200).body["supercut"]; ok {
@@ -304,7 +331,7 @@ func TestSupercutIsForEventsOfUpTo30Guests(t *testing.T) {
 	inviteAll(t, s, q, eventID)
 	base := "/v1/events/" + eventID
 	expect(t, do(t, s, "POST", base+"/assign", hostToken, nil), 200)
-	expect(t, do(t, s, "POST", base+"/unlock", hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 	if r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409); errCode(r) != "TOO_MANY_GUESTS" {
 		t.Errorf("31 guests: %s", r.raw)
 	}

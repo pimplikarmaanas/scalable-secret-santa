@@ -165,7 +165,7 @@ func TestVideoSurpriseRules(t *testing.T) {
 	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[otherSantee], nil), 404)
 	expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[otherSantee], nil), 404)
 
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 	r = expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[otherSantee], nil), 200)
 	if field(t, r, "video", "url") == "" {
 		t.Errorf("received = %s", r.raw)
@@ -190,7 +190,7 @@ func TestReceivedVideoNeedsAReadyVideo(t *testing.T) {
 	}
 	santee := people[santa].SanteeID
 	expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[santa], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 	expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 404)
 	markReady(t, st, eventID, santa, santee)
 	r := expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
@@ -303,7 +303,7 @@ func TestDeletingMyVideo(t *testing.T) {
 	markReady(t, st, eventID, santa, santee)
 	expect(t, do(t, s, "GET", "/v1/me/video", tok, nil), 200)
 
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 	r := expect(t, do(t, s, "DELETE", "/v1/me/video", tok, nil), 409)
 	if errCode(r) != "VIDEOS_UNLOCKED" {
 		t.Errorf("delete after unlock = %s", r.raw)
@@ -411,7 +411,7 @@ func TestYouTubeLink(t *testing.T) {
 		t.Errorf("after cancelling an upload over a link = %s", r.raw)
 	}
 
-	expect(t, do(t, s, "POST", "/v1/events/"+eventID+"/unlock", hostToken, nil), 200)
+	revealAllAndUnlock(t, s, eventID)
 	r = expect(t, do(t, s, "GET", "/v1/me/video/received", tokens[santee], nil), 200)
 	if field(t, r, "video", "youtubeId") != "dQw4w9WgXcQ" || strings.Contains(r.raw, "downloadUrl") {
 		t.Errorf("received = %s", r.raw)

@@ -109,3 +109,24 @@ export interface WishItem {
 }
 
 export type WishInput = Omit<WishItem, 'itemId'>;
+
+export interface SupercutFile {
+  url: string;
+  downloadUrl: string;
+  durationSec: number;
+  readyAt: string;
+  expiresAt: string;
+}
+
+export type SkipReason = 'youtube' | 'expired' | 'missing' | 'failed';
+
+export interface Supercut {
+  status: 'building' | 'ready' | 'failed';
+  clipsTotal: number;
+  clipsDone: number;
+  triesLeft: number;
+  error?: string;
+  startedAt: string;
+  skipped: { santaName: string; santeeName: string; reason: SkipReason; youtubeId?: string }[];
+  ready?: SupercutFile;
+}
