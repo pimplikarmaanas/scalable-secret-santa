@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'REVEAL_NOT_DONE'
   | 'TOO_MANY_GUESTS'
   | 'NO_CLIPS'
+  | 'VIDEOS_CONVERTING'
   | 'SUPERCUT_BUSY'
   | 'SUPERCUT_DONE'
   | 'SUPERCUT_LIMIT'

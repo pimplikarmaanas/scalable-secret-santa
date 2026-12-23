@@ -336,3 +336,57 @@ func TestSupercutIsForEventsOfUpTo30Guests(t *testing.T) {
 		t.Errorf("31 guests: %s", r.raw)
 	}
 }
+
+func TestPlanSupercutWaitsForConvertingVideos(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	fresh := now.Add(-time.Hour).Format(time.RFC3339)
+	ps := []models.Participant{
+		{ID: "a", Name: "Ana", SanteeID: "b"},
+		{ID: "b", Name: "Ben", SanteeID: "c"},
+		{ID: "c", Name: "Cy", SanteeID: "d"},
+		{ID: "d", Name: "Dee", SanteeID: "a"},
+	}
+	vs := []models.Video{
+		{SantaID: "a", SanteeID: "b", Status: models.VideoProcessing, UpdatedAt: fresh},
+		{SantaID: "b", SanteeID: "c", Status: models.VideoFailed, UpdatedAt: fresh},
+		// A failed replacement keeps the earlier video, which is what plays at the party.
+		{SantaID: "c", SanteeID: "d", Status: models.VideoFailed, OutputKey: "videos/e/earlier.mp4", UpdatedAt: fresh},
+		{SantaID: "d", SanteeID: "a", Status: models.VideoUploading, UpdatedAt: fresh},
+	}
+	sc := planSupercut(ps, vs, nil, now)
+	if !slices.Equal(sc.Busy, []string{"a", "b"}) {
+		t.Errorf("busy = %v, want Ana's and Ben's santees (the uploading and converting videos)", sc.Busy)
+	}
+	if len(sc.Clips) != 1 || sc.Clips[0].Key != "videos/e/earlier.mp4" {
+		t.Errorf("clips = %+v, want the earlier video of the failed replacement", sc.Clips)
+	}
+	if want := []models.SupercutSkip{{SantaID: "b", SanteeID: "c", Reason: models.SkipFailed}}; !slices.Equal(sc.Skipped, want) {
+		t.Errorf("skipped = %+v, want the failed video listed", sc.Skipped)
+	}
+}
+
+func TestSupercutWaitsWhileAVideoIsConverting(t *testing.T) {
+	st := testStore(t)
+	s, q := newServer(st)
+	s.Uploads, s.Playback, s.Supercuts = fakeVideos{}, fakeVideos{}, &fakeSupercuts{}
+	eventID := newEvent(t, s)
+	ids := addPeople(t, s, eventID, "Alice", "Bob", "Carol")
+	tokens := inviteAll(t, s, q, eventID)
+	base := "/v1/events/" + eventID
+	expect(t, do(t, s, "POST", base+"/assign", hostToken, nil), 200)
+	people := requireOneCircle(t, st, eventID, 3)
+	for _, n := range []string{"Alice", "Bob"} {
+		expect(t, do(t, s, "POST", "/v1/me/video/upload", tokens[people[ids[n]].SantaID], map[string]any{"contentType": "video/mp4", "size": 10}), 201)
+	}
+	markReady(t, st, eventID, people[ids["Alice"]].SantaID, ids["Alice"])
+	revealAllAndUnlock(t, s, eventID)
+
+	r := expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 409)
+	if errCode(r) != "VIDEOS_CONVERTING" || !strings.Contains(r.raw, "Bob") {
+		t.Errorf("with Bob's video still uploading: %s", r.raw)
+	}
+	markReady(t, st, eventID, people[ids["Bob"]].SantaID, ids["Bob"])
+	if sc := supercutOf(t, expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 202)); sc["clipsTotal"] != 2.0 {
+		t.Errorf("once converted: %v", sc)
+	}
+}

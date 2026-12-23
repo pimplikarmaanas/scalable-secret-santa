@@ -87,9 +87,12 @@ export class BackendStack extends cdk.Stack {
       alarmDescription: 'A background job failed 3 times and is in the dead-letter queue.',
     });
     this.jobsQueue = jobs.queue;
+    // Not 6x like the others: a failed task comes back after this long, and all 3 tries must fit well inside the
+    // 2 hours after which a build counts as stuck (SupercutStaleAfter). The event source's max concurrency keeps
+    // it from receiving more than it can run, so tasks aren't throttled and retried early.
     const supercuts = createJobQueue(this, {
       name: 'Supercut',
-      visibilityTimeout: cdk.Duration.seconds(SUPERCUT_TIMEOUT.toSeconds() * 6),
+      visibilityTimeout: SUPERCUT_TIMEOUT.plus(cdk.Duration.minutes(5)),
       alarmTopic,
       alarmDescription: 'A supercut task failed 3 times and is in the dead-letter queue.',
     });
@@ -195,10 +198,12 @@ export class BackendStack extends cdk.Stack {
         TABLE_NAME: this.table.tableName,
         VIDEO_BUCKET: this.videoBucket.bucketName,
         SUPERCUT_QUEUE_URL: supercuts.queue.queueUrl,
+        JOBS_QUEUE_URL: jobs.queue.queueUrl,
       },
     });
     this.table.grantReadWriteData(this.supercutFunction);
     supercuts.queue.grantSendMessages(this.supercutFunction);
+    jobs.queue.grantSendMessages(this.supercutFunction);
     this.videoBucket.grantRead(this.supercutFunction, `${VIDEO_OUTPUT_PREFIX}*`);
     this.videoBucket.grantReadWrite(this.supercutFunction, `${SUPERCUT_PART_PREFIX}*`);
     this.videoBucket.grantPut(this.supercutFunction, `${SUPERCUT_PREFIX}*`);

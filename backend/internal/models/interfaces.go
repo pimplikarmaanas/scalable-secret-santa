@@ -76,4 +76,6 @@ type WorkerStore interface {
 	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u VideoUpdate) error
 	MarkNoteAlertSent(ctx context.Context, eventID, participantID, from, jobID string, at time.Time) (bool, error)
 	AddEmailLink(ctx context.Context, p Participant, rawToken string, expires time.Time) error
+	GetHost(ctx context.Context, hostID string) (Host, error)
+	GetSupercut(ctx context.Context, eventID string) (Supercut, error)
 }

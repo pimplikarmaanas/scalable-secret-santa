@@ -24,6 +24,10 @@ const MaxReceives = 3
 // ffmpeg is stopped this long before the Lambda's deadline, to leave time to record the result.
 const convertReserve = 90 * time.Second
 
+// Each task stops this long before the Lambda's deadline, so a slow download or upload ends as an error the task can
+// handle (on the last delivery, by failing the build) instead of the Lambda being killed with the build left running.
+const taskReserve = 30 * time.Second
+
 const (
 	msgNoClips     = "None of the videos could be used in the supercut."
 	msgJoinFailed  = "We couldn't join the videos into a supercut."
@@ -36,6 +40,7 @@ type Worker struct {
 	Objects models.SupercutObjects
 	Media   models.SupercutMedia
 	Queue   models.SupercutQueue
+	Jobs    models.Enqueuer // emails the host when a build fails
 	TmpDir  string
 	Log     *slog.Logger
 }
@@ -45,7 +50,7 @@ var errDrop = errors.New("dropped")
 func (w *Worker) Handle(ctx context.Context, ev events.SQSEvent) (events.SQSEventResponse, error) {
 	var resp events.SQSEventResponse
 	for _, rec := range ev.Records {
-		err := w.message(ctx, rec.Body)
+		err := w.guarded(ctx, rec.Body)
 		switch {
 		case err == nil:
 		case errors.Is(err, errDrop):
@@ -59,6 +64,19 @@ func (w *Worker) Handle(ctx context.Context, ev events.SQSEvent) (events.SQSEven
 		}
 	}
 	return resp, nil
+}
+
+// guarded runs one task with taskReserve left before the Lambda's deadline, and turns a panic into an error, so the
+// caller can still fail the build on the last delivery.
+func (w *Worker) guarded(ctx context.Context, body string) (err error) {
+	taskCtx, cancel := deadlineBefore(ctx, taskReserve)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return w.message(taskCtx, body)
 }
 
 func (w *Worker) message(ctx context.Context, body string) error {
@@ -111,9 +129,14 @@ func (w *Worker) clip(ctx context.Context, t models.SupercutTask, sc models.Supe
 	if err != nil {
 		return err
 	}
+	// The input is a video our transcoder made, so a probe error is trouble on our side (disk, process, time):
+	// retry it, and fail the build if it keeps happening, rather than leave the video out of a final supercut.
 	p, err := w.Media.Probe(ctx, in)
-	if err != nil || !p.HasVideo {
-		log.WarnContext(ctx, "clip is not a video, leaving it out", "error", err)
+	if err != nil {
+		return fmt.Errorf("probe clip %d: %w", t.N, err)
+	}
+	if !p.HasVideo {
+		log.WarnContext(ctx, "clip has no video stream, leaving it out")
 		return skip(models.SkipFailed)
 	}
 
@@ -234,7 +257,22 @@ func (w *Worker) fail(ctx context.Context, t models.SupercutTask, msg string) er
 	}
 	w.Log.WarnContext(ctx, "supercut failed", "eventId", t.EventID, "runId", t.RunID, "reason", msg)
 	w.deleteParts(ctx, w.partsOf(ctx, t))
+	w.emailHost(ctx, t)
 	return nil
+}
+
+// emailHost tells the host the build failed. The build is already marked failed, so an error here is only logged:
+// the host still sees it on the videos page.
+func (w *Worker) emailHost(ctx context.Context, t models.SupercutTask) {
+	if w.Jobs == nil {
+		return
+	}
+	j := models.NewJob(models.JobSupercutFailed)
+	j.ID = "supercut-failed-" + t.RunID
+	j.EventID, j.RunID = t.EventID, t.RunID
+	if err := w.Jobs.Enqueue(ctx, j); err != nil {
+		w.Log.ErrorContext(ctx, "could not queue the supercut failed email", "eventId", t.EventID, "runId", t.RunID, "error", err)
+	}
 }
 
 func (w *Worker) partsOf(ctx context.Context, t models.SupercutTask) []string {

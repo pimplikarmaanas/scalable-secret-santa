@@ -1,0 +1,15 @@
+{{define "subject"}}Your supercut for {{.EventName}} couldn't be made{{end}}
+{{define "text"}}Hi {{.RecipientName}},
+
+We couldn't make the supercut of "{{.EventName}}".
+
+{{.Reason}}
+{{if .TriesLeft}}
+You can try again {{if eq .TriesLeft 1}}1 more time{{else}}{{.TriesLeft}} more times{{end}} from the event's videos page: {{.Link}}
+{{else}}
+It failed 3 times, so it can't be tried again. Every video can still be watched and downloaded from the event's videos page: {{.Link}}
+{{end}}
+Your guests haven't been told anything.
+{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>We couldn't make the supercut of <strong>{{.EventName}}</strong>.</p><p>{{.Reason}}</p>{{if .TriesLeft}}<p>You can try again {{if eq .TriesLeft 1}}1 more time{{else}}{{.TriesLeft}} more times{{end}} from the event's videos page.</p>{{else}}<p>It failed 3 times, so it can't be tried again. Every video can still be watched and downloaded from the event's videos page.</p>{{end}}<p>Your guests haven't been told anything.</p>{{template "button" .Link}}{{end}}
+{{define "html"}}{{template "page" .}}{{end}}

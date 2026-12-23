@@ -30,6 +30,7 @@ func main() {
 			FFprobePath: envOr("FFPROBE_PATH", "/opt/bin/ffprobe"),
 		},
 		Queue:  clients.SQS{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "SUPERCUT_QUEUE_URL")},
+		Jobs:   clients.SQS{Client: sqs.NewFromConfig(cfg), URL: mustEnv(log, "JOBS_QUEUE_URL")},
 		TmpDir: os.TempDir(),
 		Log:    log,
 	}

@@ -26,6 +26,8 @@ export function errorText(err: unknown): { title: string; detail?: string } {
       return { title: 'Supercuts are for events of up to 30 people.' };
     case 'NO_CLIPS':
       return { title: 'There are no videos to put in a supercut.', detail: "YouTube links and videos older than 60 days can't go in." };
+    case 'VIDEOS_CONVERTING':
+      return { title: 'A video is still uploading or converting.', detail: 'It would be left out, so wait a few minutes and try again.' };
     case 'SUPERCUT_BUSY':
       return { title: 'Your supercut is already being made.' };
     case 'SUPERCUT_DONE':

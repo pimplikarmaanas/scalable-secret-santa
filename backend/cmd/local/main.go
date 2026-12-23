@@ -89,7 +89,7 @@ func main() {
 		media := clients.FFmpeg{FFmpegPath: filepath.Join(*ffmpegDir, "ffmpeg"), FFprobePath: filepath.Join(*ffmpegDir, "ffprobe")}
 		tr := &transcode.Transcoder{Store: st, Objects: bucket, Media: media, Queue: queue, TmpDir: os.TempDir(), Log: log}
 		cuts := &supercutQueue{slot: make(chan struct{}, 5), log: log}
-		cuts.w = &supercut.Worker{Store: st, Objects: bucket, Media: media, Queue: cuts, TmpDir: os.TempDir(), Log: log}
+		cuts.w = &supercut.Worker{Store: st, Objects: bucket, Media: media, Queue: cuts, Jobs: queue, TmpDir: os.TempDir(), Log: log}
 		srv.Uploads, srv.Playback, srv.Supercuts = bucket, bucket, cuts
 		mux.Handle(uploadPath, bucket.uploads(tr, log))
 		mux.Handle(filesPath, bucket.files())

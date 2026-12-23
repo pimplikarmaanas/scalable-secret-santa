@@ -73,6 +73,9 @@ type Supercut struct {
 	DurationSec float64 `dynamodbav:"durationSec,omitempty"`
 
 	TTL int64 `dynamodbav:"ttl,omitempty"`
+
+	// Busy is planning only, never stored: santees whose video is still uploading or converting.
+	Busy []string `json:"-" dynamodbav:"-"`
 }
 
 func (s Supercut) ExpiresAt() string {

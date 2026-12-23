@@ -429,7 +429,10 @@ test('supercut Lambda has ffmpeg and 10 GB of disk, and its queue waits 6x its t
     EphemeralStorage: { Size: 10240 },
     Layers: [{ Ref: Match.stringLikeRegexp('^FfmpegLayer') }],
     Environment: {
-      Variables: { TABLE_NAME: Match.anyValue(), VIDEO_BUCKET: Match.anyValue(), SUPERCUT_QUEUE_URL: { Ref: Match.stringLikeRegexp('^SupercutQueue') } },
+      Variables: {
+        TABLE_NAME: Match.anyValue(), VIDEO_BUCKET: Match.anyValue(),
+        SUPERCUT_QUEUE_URL: { Ref: Match.stringLikeRegexp('^SupercutQueue') }, JOBS_QUEUE_URL: { Ref: Match.stringLikeRegexp('^JobsQueue') },
+      },
     },
   });
   template.resourceCountIs('AWS::Lambda::LayerVersion', 1);
@@ -439,8 +442,9 @@ test('supercut Lambda has ffmpeg and 10 GB of disk, and its queue waits 6x its t
     FunctionResponseTypes: ['ReportBatchItemFailures'],
     ScalingConfig: { MaximumConcurrency: 5 },
   });
+  // 3 tries 20 min apart fit inside the 2 h after which a build counts as stuck.
   template.hasResourceProperties('AWS::SQS::Queue', {
-    VisibilityTimeout: 5400,
+    VisibilityTimeout: 1200,
     RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^SupercutDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
   });
   template.hasResourceProperties('AWS::CloudWatch::Alarm', {

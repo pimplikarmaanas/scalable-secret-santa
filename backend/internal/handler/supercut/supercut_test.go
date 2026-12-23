@@ -27,9 +27,17 @@ type fakeBucket struct {
 	mu      sync.Mutex
 	objects map[string]string
 	failGet error
+	hang    bool // downloads run until the task's time is up, like a stalled transfer
 }
 
-func (b *fakeBucket) Download(_ context.Context, key, path string) error {
+func (b *fakeBucket) Download(ctx context.Context, key, path string) error {
+	b.mu.Lock()
+	hang := b.hang
+	b.mu.Unlock()
+	if hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.failGet != nil {
@@ -88,7 +96,8 @@ func (b *fakeBucket) keysWithPrefix(prefix string) []string {
 	return out
 }
 
-// fakeMedia reads a file's text: "notvideo" fails the probe, "broken" fails conversion, "slow" runs until stopped.
+// fakeMedia reads a file's text: "notvideo" has no video stream, "probefail" makes ffprobe error, "broken" fails
+// conversion, "slow" runs until stopped, "panic" panics.
 type fakeMedia struct{ failJoin bool }
 
 func (fakeMedia) Probe(_ context.Context, path string) (models.Probe, error) {
@@ -96,8 +105,13 @@ func (fakeMedia) Probe(_ context.Context, path string) (models.Probe, error) {
 	if err != nil {
 		return models.Probe{}, err
 	}
-	if strings.Contains(string(b), "notvideo") {
-		return models.Probe{}, errors.New("Invalid data found when processing input")
+	switch s := string(b); {
+	case strings.Contains(s, "notvideo"):
+		return models.Probe{HasAudio: true, DurationSec: 60}, nil
+	case strings.Contains(s, "probefail"):
+		return models.Probe{}, errors.New("ffprobe: signal: killed")
+	case strings.Contains(s, "panic"):
+		panic("nil map in probe")
 	}
 	return models.Probe{HasVideo: true, HasAudio: true, Width: 1280, Height: 720, DurationSec: 60}, nil
 }
@@ -149,6 +163,18 @@ func (q *fakeQueue) take() []models.SupercutTask {
 	return ts
 }
 
+type fakeJobs struct {
+	mu   sync.Mutex
+	jobs []models.Job
+}
+
+func (q *fakeJobs) Enqueue(_ context.Context, js ...models.Job) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.jobs = append(q.jobs, js...)
+	return nil
+}
+
 func localStore(t *testing.T) *clients.DynamoDB {
 	t.Helper()
 	endpoint := os.Getenv("DYNAMODB_ENDPOINT")
@@ -175,14 +201,15 @@ type rig struct {
 	st     *clients.DynamoDB
 	bucket *fakeBucket
 	queue  *fakeQueue
+	jobs   *fakeJobs
 	w      *Worker
 }
 
 func newRig(t *testing.T) *rig {
 	st := localStore(t)
-	r := &rig{t: t, st: st, bucket: &fakeBucket{objects: map[string]string{}}, queue: &fakeQueue{}}
+	r := &rig{t: t, st: st, bucket: &fakeBucket{objects: map[string]string{}}, queue: &fakeQueue{}, jobs: &fakeJobs{}}
 	r.w = &Worker{
-		Store: st, Objects: r.bucket, Media: fakeMedia{}, Queue: r.queue, TmpDir: t.TempDir(),
+		Store: st, Objects: r.bucket, Media: fakeMedia{}, Queue: r.queue, Jobs: r.jobs, TmpDir: t.TempDir(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	return r
@@ -343,7 +370,7 @@ func TestClipOfAReplacedRunIsIgnored(t *testing.T) {
 func TestSlowClipIsLeftOut(t *testing.T) {
 	r := newRig(t)
 	tasks := r.start("cut_1", "slow", "ana")
-	ctx, cancel := context.WithTimeout(context.Background(), convertReserve+200*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), taskReserve+convertReserve+200*time.Millisecond)
 	defer cancel()
 	if resp := r.deliver(ctx, 1, tasks[0]); len(resp.BatchItemFailures) != 0 {
 		t.Fatalf("slow clip: %+v", resp)
@@ -436,4 +463,103 @@ func TestUsableClipsKeepTheirOrder(t *testing.T) {
 	if !slices.Equal(got, []int{0, 2}) {
 		t.Errorf("usable = %v", got)
 	}
+}
+
+// failedEmails returns the runs the host was emailed about.
+func (r *rig) failedEmails() []string {
+	r.jobs.mu.Lock()
+	defer r.jobs.mu.Unlock()
+	var runs []string
+	for _, j := range r.jobs.jobs {
+		if j.Type != models.JobSupercutFailed || j.EventID != eventID || j.ID != "supercut-failed-"+j.RunID {
+			r.t.Errorf("queued %+v", j)
+		}
+		runs = append(runs, j.RunID)
+	}
+	return runs
+}
+
+func TestFailedBuildEmailsTheHost(t *testing.T) {
+	r := newRig(t)
+	r.w.Media = fakeMedia{failJoin: true}
+	ctx := context.Background()
+	r.deliver(ctx, 1, r.start("cut_1", "ana", "ben")...)
+	if got := r.failedEmails(); len(got) != 0 {
+		t.Fatalf("emailed before anything failed: %v", got)
+	}
+	r.deliver(ctx, 1, r.queue.take()[0])
+	if got := r.failedEmails(); !slices.Equal(got, []string{"cut_1"}) {
+		t.Errorf("emails = %v, want one for cut_1", got)
+	}
+}
+
+func TestTryAgainAfterAFailureFinishes(t *testing.T) {
+	// The failed run had counted clip 0; the new run must count it again, not think it's done.
+	r := newRig(t)
+	ctx := context.Background()
+	first := r.start("cut_1", "ana", "ben")
+	r.deliver(ctx, 1, first[0])
+	if err := r.st.FailSupercut(ctx, eventID, "cut_1", "ffmpeg broke", true); err != nil {
+		t.Fatal(err)
+	}
+	r.queue.take()
+	r.deliver(ctx, 1, r.start("cut_2", "ana", "ben")...)
+	sc := r.supercut()
+	if sc.ClipsDone != 2 || len(sc.DoneClips) != 2 {
+		t.Fatalf("second try: clipsDone = %d, doneClips = %v; want both clips counted", sc.ClipsDone, sc.DoneClips)
+	}
+	joins := r.queue.take()
+	if len(joins) == 0 {
+		t.Fatal("the second try never queued its join")
+	}
+	r.deliver(ctx, 1, joins[0])
+	if sc := r.supercut(); sc.Status != models.SupercutReady {
+		t.Errorf("second try: %+v", sc)
+	}
+}
+
+func TestProbeErrorIsRetriedNotLeftOut(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	tasks := r.start("cut_1", "probefail", "ana")
+	if resp := r.deliver(ctx, 1, tasks[0]); len(resp.BatchItemFailures) != 1 {
+		t.Fatalf("probe error should be retried: %+v", resp)
+	}
+	if sc := r.supercut(); sc.ClipsDone != 0 || len(sc.Skipped) != 0 {
+		t.Errorf("probe error left the clip out: %+v", sc)
+	}
+	r.deliver(ctx, MaxReceives, tasks[0])
+	if sc := r.supercut(); sc.Status != models.SupercutFailed || sc.Error != msgGaveUp {
+		t.Errorf("probe error on the last delivery: %+v", sc)
+	}
+}
+
+func TestCrashOrStallOnTheLastDeliveryFailsTheBuild(t *testing.T) {
+	t.Run("panic", func(t *testing.T) {
+		r := newRig(t)
+		tasks := r.start("cut_1", "panic")
+		if resp := r.deliver(context.Background(), MaxReceives, tasks[0]); len(resp.BatchItemFailures) != 1 {
+			t.Fatalf("panic: %+v", resp)
+		}
+		if sc := r.supercut(); sc.Status != models.SupercutFailed || sc.Error != msgGaveUp {
+			t.Errorf("after a panic: %+v", sc)
+		}
+	})
+	t.Run("stalled download", func(t *testing.T) {
+		r := newRig(t)
+		tasks := r.start("cut_1", "ana")
+		r.bucket.hang = true
+		// The Lambda has taskReserve + a moment left: the download is stopped in time to mark the build failed.
+		ctx, cancel := context.WithTimeout(context.Background(), taskReserve+200*time.Millisecond)
+		defer cancel()
+		if resp := r.deliver(ctx, MaxReceives, tasks[0]); len(resp.BatchItemFailures) != 1 {
+			t.Fatalf("stalled: %+v", resp)
+		}
+		if sc := r.supercut(); sc.Status != models.SupercutFailed || sc.Error != msgGaveUp {
+			t.Errorf("after a stall: %+v", sc)
+		}
+		if got := r.failedEmails(); len(got) != 1 {
+			t.Errorf("emails = %v", got)
+		}
+	})
 }

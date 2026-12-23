@@ -985,7 +985,7 @@ func (s *DynamoDB) StartSupercut(ctx context.Context, eventID string, sc models.
 		Key:       key(EventPK(eventID), SKSupercut),
 		UpdateExpression: aws.String("SET runId = :run, #status = :building, clipsTotal = :total, clipsDone = :zero, " +
 			"clips = :clips, skipped = :skipped, startedAt = :at, failures = :failures, #ttl = :ttl " +
-			"REMOVE #error, outputKey, readyAt, durationSec"),
+			"REMOVE #error, outputKey, readyAt, durationSec, doneClips"),
 		ConditionExpression:       aws.String(cond),
 		ExpressionAttributeNames:  names,
 		ExpressionAttributeValues: values,

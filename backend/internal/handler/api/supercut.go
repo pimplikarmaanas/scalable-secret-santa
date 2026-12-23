@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/auth"
@@ -24,6 +25,13 @@ var (
 	errSupercutLimit    = apiErr(http.StatusConflict, "SUPERCUT_LIMIT", models.ErrSupercutLimit.Error())
 	errSupercutDisabled = apiErr(http.StatusServiceUnavailable, "NOT_AVAILABLE", "supercuts aren't available yet")
 )
+
+// errVideosConverting refuses a supercut while a video is still uploading or converting: it would be left out, and a
+// finished supercut is final.
+func errVideosConverting(names []string) error {
+	return apiErr(http.StatusConflict, "VIDEOS_CONVERTING",
+		fmt.Sprintf("still uploading or converting: %s; try again in a few minutes", strings.Join(names, ", ")))
+}
 
 // supercutOrder ranks santees by the host's chosen order. Every ID must be a guest of the event, once.
 func supercutOrder(ps []models.Participant, order []string) (map[string]int, error) {
@@ -46,7 +54,9 @@ func supercutOrder(ps []models.Participant, order []string) (map[string]int, err
 
 // planSupercut picks the uploaded videos of current pairs. They go in the host's order (rank, by santee); any santee it
 // leaves out follows, ordered by name like the reveal page. YouTube links can't be downloaded, and videos older than the
-// bucket's expiry are gone or about to be, so both are skipped.
+// bucket's expiry are gone or about to be, so both are skipped, and so is a video whose conversion failed with no earlier
+// one to fall back on. A failed replacement keeps the earlier video, which plays at the party, so that one goes in.
+// busy lists the santees whose video is still uploading or converting.
 func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]int, now time.Time) models.Supercut {
 	byID := make(map[string]models.Participant, len(ps))
 	for _, p := range ps {
@@ -76,6 +86,8 @@ func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]in
 		}
 		skip := models.SupercutSkip{SantaID: v.SantaID, SanteeID: v.SanteeID}
 		switch {
+		case v.Status == models.VideoUploading || v.Status == models.VideoProcessing:
+			sc.Busy = append(sc.Busy, v.SanteeID)
 		case v.OutputKey != "":
 			if at, err := time.Parse(time.RFC3339, v.UpdatedAt); err == nil && now.Sub(at) >= models.SupercutKeep {
 				skip.Reason = models.SkipExpired
@@ -87,6 +99,9 @@ func planSupercut(ps []models.Participant, vs []models.Video, rank map[string]in
 			})
 		case v.YouTubeID != "":
 			skip.Reason, skip.YouTubeID = models.SkipYouTube, v.YouTubeID
+			sc.Skipped = append(sc.Skipped, skip)
+		case v.Status == models.VideoFailed:
+			skip.Reason = models.SkipFailed
 			sc.Skipped = append(sc.Skipped, skip)
 		}
 	}
@@ -148,6 +163,17 @@ func startSupercut(s *Server, ctx context.Context, c *call) (Response, error) {
 		return Response{}, err
 	}
 	sc := planSupercut(ps, vs, rank, s.now())
+	if len(sc.Busy) > 0 {
+		names := make([]string, len(sc.Busy))
+		for i, id := range sc.Busy {
+			for _, p := range ps {
+				if p.ID == id {
+					names[i] = p.Name
+				}
+			}
+		}
+		return Response{}, errVideosConverting(names)
+	}
 	if len(sc.Clips) == 0 {
 		return Response{}, errNoSupercutClips
 	}
