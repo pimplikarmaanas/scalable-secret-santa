@@ -19,7 +19,7 @@ One table holds everything (single-table design). The key builders in
 | Event | `EVENT#<eventId>` | `META` | `HOST#<hostId>` / `EVENT#<createdAt>` | `hostId`, `name`, `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl`, `budget`, `videoRequired`, `notes`, `status`, `assignedAt`, `participantCount`, `version`, `revealedSantees` (string set of santee IDs whose Santa has been revealed), `revealed` (how many), `videosUnlockedAt` |
 | Participant | `EVENT#<eventId>` | `PART#<participantId>` | | `name`, `email`, `joined`, `invitedAt`, `tokenHash`, `santeeId`, `santaId` |
 | Email guard | `EVENT#<eventId>` | `EMAIL#<lowercase email>` | | `participantId` |
-| Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl`; email links also have `fromEmail: true` and `inviteHash` (the participant's `tokenHash` when the link was made) |
+| Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl` (180 days after the event, or after it's sent if that's later, like the videos); email links also have `fromEmail: true` and `inviteHash` (the participant's `tokenHash` when the link was made) |
 | Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `title`, `url`, `price`, `note`, `rank` (0 = favorite; sorted in code) |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
 | Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `outputAt` (when it was made; it expires 180 days later), `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |

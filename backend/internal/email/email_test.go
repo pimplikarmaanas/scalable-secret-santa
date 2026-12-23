@@ -9,7 +9,7 @@ import (
 
 func TestEveryTemplateRenders(t *testing.T) {
 	d := models.EmailData{
-		RecipientName: "Alice", EventName: "Office Party", EventDate: "2026-12-18", Budget: "$25",
+		RecipientName: "Alice", EventName: "Office Party", EventWhen: "Fri, Dec 18, 2026", Budget: "$25",
 		SanteeName: "Bob", FromLabel: "Secret Santa", Link: "https://flockmas.xyz/join?token=inv_x",
 		SiteURL: "https://flockmas.xyz",
 	}
@@ -32,22 +32,35 @@ func TestEveryTemplateRenders(t *testing.T) {
 
 func TestTimeAndCallLinkAppear(t *testing.T) {
 	d := models.EmailData{
-		RecipientName: "Alice", EventName: "Party", EventDate: "2026-12-18", EventTime: "18:30",
-		TimeZone: "America/New_York", Virtual: true, CallURL: "https://meet.example.com/abc?x=1&y=2",
+		RecipientName: "Alice", EventName: "Party", EventWhen: When("2026-12-18", "18:30", "America/New_York"),
+		Virtual: true, CallURL: "https://meet.example.com/abc?x=1&y=2",
 	}
 	for _, name := range []string{Invite, Draw} {
 		m, err := Render(name, "a@example.com", d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(m.HTML, "18:30 (America/New_York)") || !strings.Contains(m.HTML, "Where: Online") ||
+		if !strings.Contains(m.HTML, "Date: Fri, Dec 18, 2026 at 6:30 PM (New York time)") || !strings.Contains(m.HTML, "Where: Online") ||
 			!strings.Contains(m.HTML, `href="https://meet.example.com/abc?x=1&amp;y=2"`) {
 			t.Errorf("%s HTML is missing the time or call link:\n%s", name, m.HTML)
 		}
 	}
 	m, _ := Render(Invite, "a@example.com", d)
-	if !strings.Contains(m.Text, "Date: 2026-12-18 at 18:30 (America/New_York)") || !strings.Contains(m.Text, "Call link: https://meet.example.com/abc?x=1&y=2") {
+	if !strings.Contains(m.Text, "Date: Fri, Dec 18, 2026 at 6:30 PM (New York time)") || !strings.Contains(m.Text, "Call link: https://meet.example.com/abc?x=1&y=2") {
 		t.Errorf("invite text is missing the time or call link:\n%s", m.Text)
+	}
+}
+
+func TestWhen(t *testing.T) {
+	for _, tc := range []struct{ date, clock, zone, want string }{
+		{"", "", "", ""},
+		{"2026-12-18", "", "", "Fri, Dec 18, 2026"},
+		{"2027-01-02", "09:05", "America/Argentina/Buenos_Aires", "Sat, Jan 2, 2027 at 9:05 AM (Buenos Aires time)"},
+		{"2026-12-31", "00:00", "UTC", "Thu, Dec 31, 2026 at 12:00 AM (UTC time)"},
+	} {
+		if got := When(tc.date, tc.clock, tc.zone); got != tc.want {
+			t.Errorf("When(%q, %q, %q) = %q, want %q", tc.date, tc.clock, tc.zone, got, tc.want)
+		}
 	}
 }
 

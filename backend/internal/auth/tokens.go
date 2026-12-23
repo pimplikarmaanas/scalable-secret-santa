@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
 
 const (
@@ -17,19 +19,14 @@ const (
 	LoginPrefix   = "lgn_"
 )
 
-const (
-	inviteMinLifetime = 90 * 24 * time.Hour
-	inviteAfterEvent  = 30 * 24 * time.Hour
-)
-
+// InviteExpiry is when a guest's link stops working: as long after the event (or after it's sent, if that's later) as
+// videos are kept, so a link never runs out before the videos made for the party.
 func InviteExpiry(now time.Time, eventDate string) time.Time {
-	expires := now.Add(inviteMinLifetime)
-	if d, err := time.Parse(time.DateOnly, eventDate); err == nil {
-		if after := d.Add(inviteAfterEvent); after.After(expires) {
-			expires = after
-		}
+	from := now
+	if d, err := time.Parse(time.DateOnly, eventDate); err == nil && d.After(from) {
+		from = d
 	}
-	return expires
+	return from.Add(models.VideoKeep)
 }
 
 func NewToken(prefix string) string {

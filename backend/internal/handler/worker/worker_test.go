@@ -73,9 +73,15 @@ func (f *fakeStore) UpdateVideo(_ context.Context, _, santaID, santeeID, uploadI
 	return nil
 }
 
-type fakeQueue struct{ jobs []models.Job }
+type fakeQueue struct {
+	jobs []models.Job
+	err  error
+}
 
 func (q *fakeQueue) Enqueue(_ context.Context, js ...models.Job) error {
+	if q.err != nil {
+		return q.err
+	}
 	q.jobs = append(q.jobs, js...)
 	return nil
 }
@@ -226,7 +232,7 @@ func TestFollowUpEmailsCarryTheirOwnSignInLink(t *testing.T) {
 		if strings.Contains(m.Text, "flockmas.xyz/me") {
 			t.Errorf("email %d still links to /me", i)
 		}
-		if !l.expires.After(now.Add(80 * 24 * time.Hour)) {
+		if !l.expires.After(now.Add(models.VideoKeep - time.Hour)) {
 			t.Errorf("link %d expires %s, too soon", i, l.expires)
 		}
 	}
@@ -327,7 +333,7 @@ func TestEventUpdatedEmailShowsTheDetailsAsTheyAreNow(t *testing.T) {
 		t.Fatalf("failures %v, sent %d", failedIDs(resp), len(sender.sent))
 	}
 	m := sender.sent[0]
-	for _, want := range []string{"2026-12-19 at 19:00 (Europe/London)", "https://meet.example.com/new", "$25"} {
+	for _, want := range []string{"Sat, Dec 19, 2026 at 7:00 PM (London time)", "https://meet.example.com/new", "$25"} {
 		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
 			t.Errorf("email is missing %q: %s", want, m.Text)
 		}
@@ -419,6 +425,26 @@ func TestVideoFailedEmailGoesToTheSantaOnly(t *testing.T) {
 	for _, want := range []string{"Bob", "took too long", "earlier video is still saved", "Office Party"} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("email text is missing %q:\n%s", want, m.Text)
+		}
+	}
+}
+
+func TestVideoFailedEmailAfterTheUnlockDoesNotAskForANewVideo(t *testing.T) {
+	w, st, sender := setup()
+	ev := st.events["evt_1"]
+	ev.VideosUnlockedAt = "2026-12-20T20:00:00Z"
+	st.events["evt_1"] = ev
+	st.videos["alice"] = models.Video{SantaID: "alice", SanteeID: "bob", UploadID: "vid_2",
+		Status: models.VideoFailed, Error: models.MsgUploadNotDone}
+
+	run(t, w, videoJob(models.JobVideoFailed, "vid_2"))
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d emails, want 1", len(sender.sent))
+	}
+	m := sender.sent[0]
+	for _, body := range []string{m.Text, m.HTML} {
+		if strings.Contains(strings.ToLower(body), "try again") || strings.Contains(body, "told anything") || !strings.Contains(body, "unlocked the videos") {
+			t.Errorf("email after the unlock:\n%s", body)
 		}
 	}
 }
@@ -541,6 +567,35 @@ func TestUploadCheckCatchesAStuckConversion(t *testing.T) {
 	run(t, w, q.jobs[1])
 	if len(sender.sent) != 1 || !strings.Contains(sender.sent[0].Text, "on our side") {
 		t.Errorf("sent %+v", sender.sent)
+	}
+}
+
+func TestUploadCheckQueuesTheEmailOnARetryAndSendsItOnce(t *testing.T) {
+	for _, status := range []string{models.VideoUploading, models.VideoProcessing} {
+		t.Run(status, func(t *testing.T) {
+			w, st, sender := setup()
+			w.Now = func() time.Time { return now }
+			v := uploading(now.Add(-models.UploadGiveUpAfter - time.Minute))
+			v.Status = status
+			st.videos["alice"] = v
+			q := w.Queue.(*fakeQueue)
+			check := videoJob(models.JobVideoUploadCheck, "vid_2")
+
+			q.err = errors.New("queue down")
+			if resp := run(t, w, check); len(resp.BatchItemFailures) != 1 || st.videos["alice"].Status != models.VideoFailed {
+				t.Fatalf("with the queue down: %+v, video %+v; want a retry", resp, st.videos["alice"])
+			}
+			q.err = nil
+			run(t, w, check)
+			if len(q.jobs) != 1 || q.jobs[0].Type != models.JobVideoFailed {
+				t.Fatalf("the retry queued %+v, want the failure email", q.jobs)
+			}
+			run(t, w, q.jobs[0])
+			run(t, w, models.VideoFailedJob("evt_1", "alice", "vid_2"))
+			if len(sender.sent) != 1 {
+				t.Errorf("sent %d emails, want 1", len(sender.sent))
+			}
+		})
 	}
 }
 

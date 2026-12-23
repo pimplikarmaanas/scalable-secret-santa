@@ -65,7 +65,7 @@ function Skipped({ list }: { list: Supercut['skipped'] }) {
 
 /**
  * The host's supercut card at the top of their videos page. Shows nothing for events too big for a supercut or with
- * no uploaded videos; otherwise the suggestion, the build's progress, a retry, or the finished supercut.
+ * no uploaded videos and no finished supercut; otherwise the suggestion, the build's progress, a retry, or the finished supercut.
  */
 export function HostSupercut({ event, santees }: { event: Event; santees: RevealSantee[] }) {
   const toast = useToast();
@@ -89,7 +89,7 @@ export function HostSupercut({ event, santees }: { event: Event; santees: Reveal
       setLoadError(e);
     }
   }, [path]);
-  useEffect(() => { if (!tooBig && clips.length) void load(); }, [load, tooBig, clips.length]);
+  useEffect(() => { if (!tooBig) void load(); }, [load, tooBig]);
 
   const building = cut?.status === 'building';
   useEffect(() => {
@@ -111,7 +111,8 @@ export function HostSupercut({ event, santees }: { event: Event; santees: Reveal
     }
   };
 
-  if (tooBig || !clips.length) return null;
+  // A finished supercut can outlast the videos it was made from.
+  if (tooBig || (!clips.length && !cut?.ready)) return null;
   if (cut?.status === 'ready' && cut.ready) {
     return (
       <div className="flex flex-col gap-2">

@@ -12,6 +12,7 @@ npm run dev        # http://localhost:5173
 To use the deployed API instead: `VITE_API_URL=https://… npm run dev`.
 
 ## Build and deploy
+Merging to `main` builds and deploys the site through GitHub Actions. By hand:
 ```sh
 npm run build      # type-checks, then writes dist/
 cd ../infra && npx cdk deploy SecretSantaStaticSite

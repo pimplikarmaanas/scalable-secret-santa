@@ -45,6 +45,8 @@ export function errorText(err: unknown): { title: string; detail?: string } {
       return { title: 'Your sign-in has expired.', detail: 'Sign in again to carry on.' };
     case 'NOT_FOUND':
       return { title: "We couldn't find that.", detail: 'It may have been removed.' };
+    case 'EMAILS_NOT_SENT':
+      return { title: "Saved, but the emails didn't send.", detail: 'Press Save again to resend them.' };
     case 'RATE_LIMITED':
       return { title: 'Flockmas is busy right now.', detail: 'Try again in a moment.' };
     default:

@@ -13,7 +13,7 @@ Send a token as `Authorization: Bearer <token>`.
 |---|---|
 | Public | none |
 | Host | A `ses_…` session token from email or Google sign-in (a Google ID token also works directly, but only lasts an hour) |
-| Participant | The `inv_…` token from their invite link |
+| Participant | The `inv_…` token from their invite link. It lasts until 180 days after the event, or after it was sent if that's later |
 
 A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body `{"message":"Too Many Requests"}`, no `error`) when the whole API is over 200 requests a second; that request never reached the API, so it's safe to send again after a short wait. The API itself answers `429 RATE_LIMITED` only for too many sign-in emails. Another host's event gives `404 NOT_FOUND`, so event IDs can't be probed.
 
@@ -37,6 +37,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | 409 | `SUPERCUT_DONE` | Starting a supercut when it's already made |
 | 409 | `SUPERCUT_LIMIT` | Starting a supercut after it failed 3 times |
 | 409 | `CONFLICT` | Someone else changed the event at the same moment. Try again. |
+| 500 | `EMAILS_NOT_SENT` | An event edit was saved, but its emails couldn't be queued. Saving again queues them. |
 | 500 | `INTERNAL` | Anything else (details are in the Lambda logs) |
 | 503 | `NOT_AVAILABLE` | Starting a supercut before its queue is deployed (`SUPERCUT_QUEUE_URL` unset) |
 
@@ -57,7 +58,7 @@ A missing or bad token gives `401 UNAUTHORIZED`. API Gateway answers `429` (body
 | `GET /v1/events` | | `200 {"events":[…]}`, newest first |
 | `POST /v1/events` | `{"name", "date"?: "YYYY-MM-DD", "time"?: "HH:MM", "timeZone"?, "location"?, "virtual"?, "callUrl"?, "budget"?, "notes"?, "videoRequired"?}` | `201 {"event"}`. `time` is 24-hour local time in `timeZone`, an IANA name like `America/New_York`; it needs a `date` and a `timeZone`, and a `timeZone` needs a `time`. `callUrl` must be an `http(s)` link. `date` can't be in the past (`400`): a date counts as past once it has ended everywhere (UTC-12), since the host's zone isn't known without a time. A `PATCH` may keep an event's own date after it has passed. Invite and draw emails show the time and call link, and say "Online" for a virtual event with no `location`. |
 | `GET /v1/events/{eventId}` | | `200 {"event","participants":[{"participantId","name","email","joined","invitedAt"}]}`. Never includes pairs. |
-| `PATCH /v1/events/{eventId}` | Any of the `POST /v1/events` fields | `200 {"event","emailsQueued"}`. Fields left out stay as they are; `""` clears one (except `name`). The result is checked as a whole, so clearing `date` under a `time` is `400`; clear all three together. Works before and after the draw and never changes pairs. If `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl` or `budget` actually changed, every participant already sent an invite gets `email.event_updated`. One PATCH sends at most one email per guest, so the host page should send the whole form in a single PATCH when the host presses Save, never a PATCH per field or as they type. Unchanged fields in that PATCH are fine: only real changes trigger the email. If the emails can't be queued the edit is still saved but it returns `500`, and the next `PATCH` (even one that changes nothing) queues them; each guest is emailed once per edit. Invite links already sent keep their expiry. |
+| `PATCH /v1/events/{eventId}` | Any of the `POST /v1/events` fields | `200 {"event","emailsQueued"}`. Fields left out stay as they are; `""` clears one (except `name`). The result is checked as a whole, so clearing `date` under a `time` is `400`; clear all three together. Works before and after the draw and never changes pairs. If `date`, `time`, `timeZone`, `location`, `virtual`, `callUrl` or `budget` actually changed, every participant already sent an invite gets `email.event_updated`. One PATCH sends at most one email per guest, so the host page should send the whole form in a single PATCH when the host presses Save, never a PATCH per field or as they type. Unchanged fields in that PATCH are fine: only real changes trigger the email. If the emails can't be queued the edit is still saved but it returns `500 EMAILS_NOT_SENT`, and the next `PATCH` (even one that changes nothing) queues them; each guest is emailed once per edit. Invite links already sent keep their expiry. |
 | `DELETE /v1/events/{eventId}` | | `204`. Deletes the event for good: everyone in it, their links (which stop working at once), notes, pairs and video files. Guests aren't emailed. Emails already queued for it are dropped. Works before and after the draw. |
 | `POST /v1/events/{eventId}/participants` | `{"name","email"}` | `201 {"participant"}`. Doesn't email them; send their invite with `POST …/invites`. Before the draw only: after it, `409 EVENT_LOCKED` (the flock is fixed once names are drawn). |
 | `DELETE /v1/events/{eventId}/participants/{participantId}` | | `200 {"emailsQueued":0}`. Their link stops working. Before the draw only: after it, `409 EVENT_LOCKED`. |

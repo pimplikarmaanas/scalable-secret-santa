@@ -82,6 +82,14 @@ func cancelReasons(err error) []bool {
 	return failed
 }
 
+// writesCollided reports a transaction cancelled because another write touched the same items at the same moment.
+func writesCollided(err error) bool {
+	var tce *types.TransactionCanceledException
+	return errors.As(err, &tce) && slices.ContainsFunc(tce.CancellationReasons, func(r types.CancellationReason) bool {
+		return aws.ToString(r.Code) == "TransactionConflict"
+	})
+}
+
 func (s *DynamoDB) get(ctx context.Context, pk, sk string, out any) error {
 	res, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{TableName: s.table, Key: key(pk, sk), ConsistentRead: aws.Bool(true)})
 	if err != nil {
@@ -765,7 +773,7 @@ func (s *DynamoDB) ReorderWishes(ctx context.Context, eventID, participantID str
 		}}
 	}
 	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
-	if cancelReasons(err) != nil {
+	if cancelReasons(err) != nil || writesCollided(err) {
 		return models.ErrConflict
 	}
 	return err

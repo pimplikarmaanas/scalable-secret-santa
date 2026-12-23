@@ -408,7 +408,8 @@ func updateEvent(s *Server, ctx context.Context, c *call) (Response, error) {
 	queued := 0
 	if saved.DetailEmailsPending != "" {
 		if queued, err = s.emailDetailsChanged(ctx, saved); err != nil {
-			return Response{}, err
+			s.Log.ErrorContext(ctx, "event saved but its emails weren't queued", "eventId", ev.ID, "error", err)
+			return Response{}, apiErr(http.StatusInternalServerError, "EMAILS_NOT_SENT", "the event was saved, but the emails didn't send")
 		}
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"event": saved, "emailsQueued": queued}), nil

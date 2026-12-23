@@ -154,7 +154,7 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 		return models.EmailMessage{}, gone(err, "participant")
 	}
 	d := models.EmailData{
-		RecipientName: p.Name, EventName: ev.Name, EventDate: ev.Date, EventTime: ev.Time, TimeZone: ev.TimeZone,
+		RecipientName: p.Name, EventName: ev.Name, EventWhen: email.When(ev.Date, ev.Time, ev.TimeZone),
 		Location: ev.Location, Virtual: ev.Virtual, CallURL: ev.CallURL,
 		Budget: ev.Budget, Link: job.Link, SiteURL: w.SiteURL,
 	}
@@ -183,6 +183,7 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 			return models.EmailMessage{}, gone(err, "santee")
 		}
 		d.SanteeName, d.Reason, d.KeptPrevious = santee.Name, v.Error, v.DropExpired(w.Now()).Playable()
+		d.Unlocked = ev.VideosUnlockedAt != ""
 	case models.JobVideosUnlocked:
 		name = email.VideosUnlocked
 		if ev.VideosUnlockedAt == "" {
@@ -280,7 +281,8 @@ func (w *Worker) checkUpload(ctx context.Context, job models.Job) error {
 		msg = models.MsgConvertGaveUp
 	}
 	switch {
-	case v.Status == models.VideoFailed && v.Error == models.MsgUploadNotDone:
+	case v.Status == models.VideoFailed && (v.Error == models.MsgUploadNotDone || v.Error == models.MsgConvertGaveUp):
+		// An earlier try may have failed the video but not queued its email.
 	case v.Status != models.VideoUploading && v.Status != models.VideoProcessing:
 		return nil
 	default:
@@ -301,7 +303,5 @@ func (w *Worker) checkUpload(ctx context.Context, job models.Job) error {
 		}
 		w.Log.InfoContext(ctx, "upload never arrived or never finished converting", "status", v.Status, "eventId", job.EventID, "uploadId", job.UploadID)
 	}
-	alert := models.NewJob(models.JobVideoFailed)
-	alert.EventID, alert.ParticipantID, alert.UploadID = job.EventID, job.ParticipantID, job.UploadID
-	return w.Queue.Enqueue(ctx, alert)
+	return w.Queue.Enqueue(ctx, models.VideoFailedJob(job.EventID, job.ParticipantID, job.UploadID))
 }

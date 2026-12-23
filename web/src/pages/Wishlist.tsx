@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import type { WishInput, WishItem } from '../api/types';
 import { useGuest } from '../auth/guest';
@@ -40,12 +40,20 @@ export default function Wishlist() {
   const editFormId = useId();
 
   const items = list.data;
+  // The list as it is now, for requests that finish after it has changed again.
+  const latest = useRef<WishItem[]>([]);
+  latest.current = items ?? [];
+  const update = (change: (ws: WishItem[]) => WishItem[]) => {
+    latest.current = change(latest.current);
+    list.setData(latest.current);
+  };
+  const order = useRef({ saving: false, changed: false });
 
   const add = async (v: WishInput) => {
     setAdding(true);
     try {
       const r = await api<{ item: WishItem }>('guest', 'POST', '/v1/me/wishlist', cleaned(v));
-      list.setData([...(list.data ?? []), r.item]);
+      update((ws) => [...ws, r.item]);
       setFormKey((k) => k + 1);
     } catch (err) {
       toast.show(err);
@@ -59,7 +67,7 @@ export default function Wishlist() {
     setSaving(true);
     try {
       const r = await api<{ item: WishItem }>('guest', 'PUT', `/v1/me/wishlist/${editing.itemId}`, cleaned(v));
-      list.setData((list.data ?? []).map((w) => (w.itemId === r.item.itemId ? r.item : w)));
+      update((ws) => ws.map((w) => (w.itemId === r.item.itemId ? r.item : w)));
       setEditing(undefined);
     } catch (err) {
       toast.show(err);
@@ -73,7 +81,7 @@ export default function Wishlist() {
     setBusyDelete(true);
     try {
       await api('guest', 'DELETE', `/v1/me/wishlist/${deleting.itemId}`);
-      list.setData((list.data ?? []).filter((w) => w.itemId !== deleting.itemId));
+      update((ws) => ws.filter((w) => w.itemId !== deleting.itemId));
       setDeleting(undefined);
     } catch (err) {
       toast.show(err);
@@ -82,17 +90,29 @@ export default function Wishlist() {
     }
   };
 
+  // One save at a time: moves made during a save go out together in the next one, so the last order always wins.
   const move = async (from: number, to: number) => {
-    if (!items) return;
-    const next = [...items];
-    const [it] = next.splice(from, 1);
-    next.splice(to, 0, it);
-    list.setData(next);
+    update((ws) => {
+      const next = [...ws];
+      const [it] = next.splice(from, 1);
+      next.splice(to, 0, it);
+      return next;
+    });
+    const o = order.current;
+    o.changed = true;
+    if (o.saving) return;
+    o.saving = true;
     try {
-      await api('guest', 'PUT', '/v1/me/wishlist/order', { itemIds: next.map((w) => w.itemId) });
+      while (o.changed) {
+        o.changed = false;
+        await api('guest', 'PUT', '/v1/me/wishlist/order', { itemIds: latest.current.map((w) => w.itemId) });
+      }
     } catch (err) {
+      o.changed = false;
       toast.show(err);
       void list.reload();
+    } finally {
+      o.saving = false;
     }
   };
 

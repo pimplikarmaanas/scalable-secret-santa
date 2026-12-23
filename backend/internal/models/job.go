@@ -51,6 +51,15 @@ func NewJob(t JobType) Job {
 	return Job{V: JobVersion, ID: hex.EncodeToString(b[:]), Type: t}
 }
 
+// VideoFailedJob emails a guest that their upload failed. The ID is fixed per upload, so queuing it again can't email
+// them twice.
+func VideoFailedJob(eventID, santaID, uploadID string) Job {
+	j := NewJob(JobVideoFailed)
+	j.ID = "video-failed-" + uploadID
+	j.EventID, j.ParticipantID, j.UploadID = eventID, santaID, uploadID
+	return j
+}
+
 func DecodeJob(body string) (Job, error) {
 	var j Job
 	if err := json.Unmarshal([]byte(body), &j); err != nil {

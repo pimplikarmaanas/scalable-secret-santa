@@ -566,15 +566,11 @@ func TestExpiredVideosArentPlayable(t *testing.T) {
 	if v := host(); v["playable"] != false || v["expired"] != true {
 		t.Errorf("host's list after it expired = %v", v)
 	}
-	// Alice's link lasts 90 days, so look through the store's rules rather than her page.
-	v, err := st.GetVideo(ctx, eventID, alice.ID, alice.SanteeID)
-	if err != nil {
-		t.Fatal(err)
+	r := expect(t, do(t, s, "GET", "/v1/me/video", tokens[alice.ID], nil), 200)
+	if v := r.body["video"].(map[string]any); v["expired"] != true || v["url"] != nil {
+		t.Errorf("my expired video = %s", r.raw)
 	}
-	if got := v.DropExpired(s.Now()); !got.Expired || got.Playable() {
-		t.Errorf("my expired video = %+v", got)
-	}
-	r := expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/reveal", hostToken, nil), 200)
+	r = expect(t, do(t, s, "GET", "/v1/events/"+eventID+"/reveal", hostToken, nil), 200)
 	if strings.Contains(r.raw, "cdn.test") {
 		t.Errorf("the reveal links to an expired video: %s", r.raw)
 	}

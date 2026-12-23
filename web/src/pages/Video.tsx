@@ -296,7 +296,7 @@ function Send({ event, santeeFirst, hostFirst }: { event: Event; santeeFirst: st
           <Icon name="alert" size={22} className="text-primary-text" />
           <div className="flex flex-col gap-1">
             <strong className="font-head text-[19px] font-semibold">We couldn't use that video</strong>
-            <span className="text-[15px] leading-[1.45]">{mine.error ?? 'Something went wrong with that upload. Try again.'}</span>
+            <span className="text-[15px] leading-[1.45]">{closed ? "The videos are unlocked now, so a new one can't be added." : mine.error ?? 'Something went wrong with that upload. Try again.'}</span>
           </div>
         </div>
         {playable && (

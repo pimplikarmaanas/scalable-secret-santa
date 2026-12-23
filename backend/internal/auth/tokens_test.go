@@ -3,8 +3,11 @@ package auth
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-lambda-go/events"
+
+	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
 
 func TestHostIDIgnoresCaseAndSpaces(t *testing.T) {
@@ -38,5 +41,22 @@ func TestNewTokenIsPrefixedAndUnique(t *testing.T) {
 	}
 	if IsJWT(a) {
 		t.Error("our tokens must not look like JWTs")
+	}
+}
+
+func TestLinksLastAsLongAsTheVideos(t *testing.T) {
+	now := time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		date string
+		want time.Time
+	}{
+		"no date":        {"", now.Add(models.VideoKeep)},
+		"past event":     {"2026-12-18", now.Add(models.VideoKeep)},
+		"event to come":  {"2027-03-01", time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC).Add(models.VideoKeep)},
+		"unreadable day": {"soon", now.Add(models.VideoKeep)},
+	} {
+		if got := InviteExpiry(now, tc.date); !got.Equal(tc.want) {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
 	}
 }

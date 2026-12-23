@@ -209,9 +209,7 @@ func (t *Transcoder) fail(ctx context.Context, src models.VideoSource, key, msg 
 	if err := t.update(ctx, src, models.VideoUpdate{Status: models.VideoFailed, Error: msg}); err != nil {
 		return t.staleOr(ctx, key, err)
 	}
-	alert := models.NewJob(models.JobVideoFailed)
-	alert.EventID, alert.ParticipantID, alert.UploadID = src.EventID, src.SantaID, src.UploadID
-	if err := t.Queue.Enqueue(ctx, alert); err != nil {
+	if err := t.Queue.Enqueue(ctx, models.VideoFailedJob(src.EventID, src.SantaID, src.UploadID)); err != nil {
 		t.Log.ErrorContext(ctx, "could not queue the failure email", "uploadId", src.UploadID, "error", err)
 	}
 	return t.cleanUp(ctx, src, key)
@@ -238,9 +236,7 @@ func (t *Transcoder) giveUp(ctx context.Context, body string) {
 			}
 			continue
 		}
-		alert := models.NewJob(models.JobVideoFailed)
-		alert.EventID, alert.ParticipantID, alert.UploadID = src.EventID, src.SantaID, src.UploadID
-		if err := t.Queue.Enqueue(ctx, alert); err != nil {
+		if err := t.Queue.Enqueue(ctx, models.VideoFailedJob(src.EventID, src.SantaID, src.UploadID)); err != nil {
 			t.Log.ErrorContext(ctx, "could not queue the failure email", "uploadId", src.UploadID, "error", err)
 		}
 	}

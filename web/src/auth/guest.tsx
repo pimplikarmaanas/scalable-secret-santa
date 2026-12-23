@@ -78,7 +78,8 @@ export function RequireGuest() {
       </GuestLayout>
     );
   }
-  return <Ctx.Provider value={{ data: state.data }}><Outlet /></Ctx.Provider>;
+  // Opening another event's link in a second tab changes who this tab is signed in as, so the pages start over.
+  return <Ctx.Provider key={state.data.me.participantId} value={{ data: state.data }}><Outlet /></Ctx.Provider>;
 }
 
 export function ExpiredLink() {

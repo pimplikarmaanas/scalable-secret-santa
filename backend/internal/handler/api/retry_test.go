@@ -65,13 +65,16 @@ func TestDetailEmailsAreQueuedAgainIfTheyFailed(t *testing.T) {
 	path := "/v1/events/" + eventID
 
 	q.fail = errors.New("queue down")
-	expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"budget": "$40"}), 500)
+	r := expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"budget": "$40"}), 500)
+	if errCode(r) != "EMAILS_NOT_SENT" {
+		t.Errorf("code = %s", errCode(r))
+	}
 	if ev, _ := st.GetEvent(context.Background(), eventID); ev.Budget != "$40" || ev.DetailEmailsPending == "" {
 		t.Fatalf("after a failed queue: budget %q, pending %q", ev.Budget, ev.DetailEmailsPending)
 	}
 
 	q.fail = nil
-	r := expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"budget": "$40"}), 200)
+	r = expect(t, do(t, s, "PATCH", path, hostToken, map[string]any{"budget": "$40"}), 200)
 	if n := countType(q.take(), models.JobEventUpdated); n != 3 || r.body["emailsQueued"] != float64(3) {
 		t.Errorf("retry queued %d detail emails (%s), want 3", n, r.raw)
 	}

@@ -5,7 +5,9 @@ import (
 	"embed"
 	"fmt"
 	htmltemplate "html/template"
+	"strings"
 	texttemplate "text/template"
+	"time"
 
 	"github.com/pimplikarmaanas/scalable-secret-santa/backend/internal/models"
 )
@@ -39,6 +41,26 @@ func init() {
 			html: htmltemplate.Must(htmltemplate.ParseFS(files, "templates/layout.tmpl", file)),
 		}
 	}
+}
+
+// When writes an event's date and time the way people do, like "Fri, Dec 18, 2026 at 6:30 PM (New York time)".
+// The time is the host's, so it names their zone's city. It's "" without a date.
+func When(date, clock, timeZone string) string {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	when := d.Format("Mon, Jan 2, 2006")
+	t, err := time.Parse("15:04", clock)
+	if err != nil {
+		return when
+	}
+	when += " at " + t.Format("3:04 PM")
+	if timeZone != "" {
+		city := timeZone[strings.LastIndex(timeZone, "/")+1:]
+		when += " (" + strings.ReplaceAll(city, "_", " ") + " time)"
+	}
+	return when
 }
 
 func Render(name, to string, d models.EmailData) (models.EmailMessage, error) {
