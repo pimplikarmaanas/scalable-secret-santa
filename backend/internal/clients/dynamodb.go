@@ -497,6 +497,47 @@ func (s *DynamoDB) RotateInvite(ctx context.Context, p models.Participant, rawTo
 	return err
 }
 
+// UndoInvite puts back the invite p had before RotateInvite, when the email with the new link couldn't be queued: the old
+// link works again, and someone never invited before shows as not invited. The new link keeps working too, in case the
+// email was sent after all.
+func (s *DynamoDB) UndoInvite(ctx context.Context, p models.Participant, rawToken string, expires time.Time) error {
+	hash := p.TokenHash
+	if hash == "" {
+		hash = HashToken(rawToken)
+	}
+	expr := "SET tokenHash = :hash REMOVE invitedAt"
+	values := map[string]av{":hash": str(hash), ":new": str(HashToken(rawToken))}
+	if p.InvitedAt != "" {
+		expr = "SET tokenHash = :hash, invitedAt = :at"
+		values[":at"] = str(p.InvitedAt)
+	}
+	writes := []types.TransactWriteItem{{Update: &types.Update{
+		TableName:                 s.table,
+		Key:                       key(EventPK(p.EventID), ParticipantSK(p.ID)),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String("tokenHash = :new"),
+		ExpressionAttributeValues: values,
+	}}}
+	if p.TokenHash != "" {
+		old, err := item(TokenPKForHash(p.TokenHash), SKToken, inviteToken{EventID: p.EventID, ParticipantID: p.ID, TTL: expires.Unix()}, nil)
+		if err != nil {
+			return err
+		}
+		link, err := item(TokenPK(rawToken), SKToken, inviteToken{p.EventID, p.ID, expires.Unix(), true, p.TokenHash}, nil)
+		if err != nil {
+			return err
+		}
+		writes = append(writes,
+			types.TransactWriteItem{Put: &types.Put{TableName: s.table, Item: old}},
+			types.TransactWriteItem{Put: &types.Put{TableName: s.table, Item: link}})
+	}
+	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: writes})
+	if cancelReasons(err) != nil {
+		return models.ErrConflict
+	}
+	return err
+}
+
 func (s *DynamoDB) LookupInvite(ctx context.Context, rawToken string) (eventID, participantID, inviteHash string, err error) {
 	var tok inviteToken
 	if err := s.get(ctx, TokenPK(rawToken), SKToken, &tok); err != nil {
@@ -846,7 +887,7 @@ func (s *DynamoDB) UpdateVideo(ctx context.Context, eventID, santaID, santeeID, 
 	}
 	if u.OutputKey != "" {
 		// Update expressions read the old item, so previousKey gets the old outputKey.
-		set = append(set, "previousKey = if_not_exists(outputKey, :none)", "outputKey = :out", "durationSec = :dur")
+		set = append(set, "previousKey = if_not_exists(outputKey, :none)", "outputKey = :out", "outputAt = :at", "durationSec = :dur")
 		values[":out"], values[":none"] = str(u.OutputKey), str("")
 		values[":dur"] = &types.AttributeValueMemberN{Value: strconv.FormatFloat(u.DurationSec, 'f', 1, 64)}
 		remove = append(remove, "youtubeId")
@@ -906,10 +947,10 @@ func (s *DynamoDB) UnlockVideos(ctx context.Context, eventID, at string) (bool, 
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 s.table,
 		Key:                       key(EventPK(eventID), SKMeta),
-		UpdateExpression:          aws.String("SET videosUnlockedAt = :at"),
+		UpdateExpression:          aws.String("SET videosUnlockedAt = :at, unlockEmailsPending = :yes"),
 		ConditionExpression:       aws.String("attribute_not_exists(videosUnlockedAt) AND #status = :assigned"),
 		ExpressionAttributeNames:  map[string]string{"#status": "status"},
-		ExpressionAttributeValues: map[string]av{":at": str(at), ":assigned": str(models.StatusAssigned)},
+		ExpressionAttributeValues: map[string]av{":at": str(at), ":assigned": str(models.StatusAssigned), ":yes": &types.AttributeValueMemberBOOL{Value: true}},
 	})
 	if !conditionFailed(err) {
 		return err == nil, err
@@ -951,7 +992,7 @@ func (s *DynamoDB) StartSupercut(ctx context.Context, eventID string, sc models.
 		case models.SupercutReady:
 			return cur, models.ErrSupercutDone
 		case models.SupercutBuilding:
-			if cur.StartedAt >= now.Add(-models.SupercutStaleAfter).Format(time.RFC3339) {
+			if !cur.Stuck(now) {
 				return cur, models.ErrSupercutBusy
 			}
 			failures++
@@ -1120,18 +1161,8 @@ func (s *DynamoDB) clearPending(ctx context.Context, eventID, attr string, value
 	return err
 }
 
-func (s *DynamoDB) MarkUnlockEmailsQueued(ctx context.Context, eventID string) error {
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                 s.table,
-		Key:                       key(EventPK(eventID), SKMeta),
-		UpdateExpression:          aws.String("SET unlockEmailsQueued = :yes"),
-		ConditionExpression:       aws.String("attribute_exists(PK)"),
-		ExpressionAttributeValues: map[string]av{":yes": &types.AttributeValueMemberBOOL{Value: true}},
-	})
-	if conditionFailed(err) {
-		return models.ErrNotFound
-	}
-	return err
+func (s *DynamoDB) ClearUnlockEmailsPending(ctx context.Context, eventID string) error {
+	return s.clearPending(ctx, eventID, "unlockEmailsPending", &types.AttributeValueMemberBOOL{Value: true})
 }
 
 type loginToken struct {
@@ -1209,6 +1240,25 @@ func (s *DynamoDB) AllowOnce(ctx context.Context, rateKey string, window time.Du
 		ConditionExpression:       aws.String("attribute_not_exists(PK) OR #ttl <= :now"),
 		ExpressionAttributeNames:  map[string]string{"#ttl": AttrTTL},
 		ExpressionAttributeValues: map[string]av{":now": num(now.Unix())},
+	})
+	if conditionFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// AllowN allows max calls per window for rateKey. Windows are fixed, not sliding, and refused calls aren't counted.
+func (s *DynamoDB) AllowN(ctx context.Context, rateKey string, max int, window time.Duration) (bool, error) {
+	start := s.Now().Truncate(window)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                s.table,
+		Key:                      key(RatePK(rateKey+"#"+strconv.FormatInt(start.Unix(), 10)), SKRate),
+		UpdateExpression:         aws.String("SET #ttl = :ttl ADD hits :one"),
+		ConditionExpression:      aws.String("attribute_not_exists(hits) OR hits < :max"),
+		ExpressionAttributeNames: map[string]string{"#ttl": AttrTTL},
+		ExpressionAttributeValues: map[string]av{
+			":ttl": num(start.Add(window).Unix()), ":one": num(1), ":max": num(int64(max)),
+		},
 	})
 	if conditionFailed(err) {
 		return false, nil

@@ -113,7 +113,7 @@ Test those on the deployed backend; see "Video, for real" at the end.
 
 ## 6. The draw
 - [x] The draw dialog warns that the guest list is set afterwards. Confirm: "Names drawn", the party card appears, and the board says "No videos yet".
-- [x] One draw email per person is printed. It still names the santee; making it spoiler-free is shelved.
+- [x] One draw email per person is printed. It says the santee is ready to unwrap and **doesn't name them**.
 - [x] **No "Add person" and no remove buttons** after the draw, and the guest list says why.
 - [x] Trying to add someone through the API is refused (`409 EVENT_LOCKED`):
   ```sh

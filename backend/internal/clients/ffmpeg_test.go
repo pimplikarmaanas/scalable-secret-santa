@@ -71,6 +71,10 @@ func TestConvertArgs(t *testing.T) {
 		t.Error("SDR video was tone mapped")
 	}
 
+	if !strings.Contains(sdr, "trunc(min(720,iw)/2)*2") || !strings.Contains(sdr, "trunc(min(720,ih)/2)*2") {
+		t.Errorf("an odd short side stays odd, which H.264 rejects: %s", sdr)
+	}
+
 	if !strings.Contains(sdr, "-fpsmax 30") {
 		t.Errorf("no frame-rate cap: %s", sdr)
 	}
@@ -136,6 +140,20 @@ func TestRealFFmpeg(t *testing.T) {
 			in: gen("small.mp4",
 				"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2", "-c:v", "libx264", "-preset", "ultrafast"),
 			wantW: 640, wantH: 360, wantDuration: 2, maxSec: 125,
+		},
+		{
+			name: "odd 1001x563 screen recording",
+			in: gen("odd.webm",
+				"-f", "lavfi", "-i", "testsrc2=size=1001x563:rate=30:duration=2",
+				"-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"),
+			wantW: 1000, wantH: 562, wantDuration: 2, maxSec: 125,
+		},
+		{
+			name: "odd portrait 563x1001",
+			in: gen("odd-portrait.webm",
+				"-f", "lavfi", "-i", "testsrc2=size=563x1001:rate=30:duration=2",
+				"-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"),
+			wantW: 562, wantH: 1000, wantDuration: 2, maxSec: 125,
 		},
 	}
 	for _, tc := range cases {

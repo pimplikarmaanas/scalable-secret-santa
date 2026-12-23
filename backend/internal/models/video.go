@@ -15,6 +15,9 @@ const (
 	VideoFailed     = "failed"
 )
 
+// VideoKeep matches the video bucket's expiry rule (infra/lib/backend-stack.ts).
+const VideoKeep = 180 * 24 * time.Hour
+
 type Video struct {
 	SantaID  string `json:"-" dynamodbav:"santaId"`
 	SanteeID string `json:"-" dynamodbav:"santeeId"`
@@ -27,15 +30,32 @@ type Video struct {
 	UpdatedAt   string `json:"updatedAt" dynamodbav:"updatedAt"`
 
 	OutputKey   string  `json:"-" dynamodbav:"outputKey,omitempty"`
+	OutputAt    string  `json:"-" dynamodbav:"outputAt,omitempty"`
 	DurationSec float64 `json:"durationSec,omitempty" dynamodbav:"durationSec,omitempty"`
 	PreviousKey string  `json:"-" dynamodbav:"previousKey,omitempty"`
 
 	YouTubeID string `json:"youtubeId,omitempty" dynamodbav:"youtubeId,omitempty"`
 
-	URL string `json:"url,omitempty" dynamodbav:"-"`
+	URL     string `json:"url,omitempty" dynamodbav:"-"`
+	Expired bool   `json:"expired,omitempty" dynamodbav:"-"`
 }
 
 func (v Video) Playable() bool { return v.OutputKey != "" || v.YouTubeID != "" }
+
+// DropExpired forgets the converted file once the bucket has deleted it, so the video no longer counts as playable.
+func (v Video) DropExpired(now time.Time) Video {
+	if v.OutputKey == "" {
+		return v
+	}
+	made := v.OutputAt
+	if made == "" { // converted before outputAt was stored
+		made = v.UpdatedAt
+	}
+	if at, err := time.Parse(time.RFC3339, made); err == nil && now.Sub(at) >= VideoKeep {
+		v.OutputKey, v.DurationSec, v.Expired = "", 0, true
+	}
+	return v
+}
 
 func (v Video) Files() []string {
 	var keys []string
@@ -51,6 +71,7 @@ type HostVideo struct {
 	SanteeName  string  `json:"santeeName"`
 	Status      string  `json:"status"`
 	Playable    bool    `json:"playable"`
+	Expired     bool    `json:"expired,omitempty"`
 	YouTube     bool    `json:"youtube,omitempty"`
 	DurationSec float64 `json:"durationSec,omitempty"`
 }
@@ -83,6 +104,7 @@ const (
 	UploadCheckEvery  = 15 * time.Minute
 	UploadGiveUpAfter = 2 * time.Hour
 	MsgUploadNotDone  = "Your upload didn't finish. Open your invite link and try again."
+	MsgConvertGaveUp  = "Something went wrong on our side while preparing that video. Please try uploading it again."
 )
 
 var VideoContentTypes = map[string]bool{

@@ -233,6 +233,17 @@ func (w *Worker) join(ctx context.Context, t models.SupercutTask, sc models.Supe
 	}
 	err = w.Store.FinishSupercut(ctx, t.EventID, t.RunID, outKey, duration)
 	if errors.Is(err, models.ErrStaleSupercut) {
+		// Every join of a run writes the same key, so if this run is already ready (a second join running at the same
+		// time, or a retried write that had worked), the file is the finished supercut: keep it.
+		cur, err := w.Store.GetSupercut(ctx, t.EventID)
+		if err != nil && !errors.Is(err, models.ErrNotFound) {
+			return err
+		}
+		if err == nil && cur.Status == models.SupercutReady && cur.OutputKey == outKey {
+			log.InfoContext(ctx, "supercut was already ready", "key", outKey)
+			w.deleteParts(ctx, keys)
+			return nil
+		}
 		if err := w.Objects.Delete(ctx, outKey); err != nil {
 			return err
 		}

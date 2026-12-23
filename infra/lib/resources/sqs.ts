@@ -11,7 +11,7 @@ export const MAX_RECEIVE_COUNT = 3;
 export interface JobQueueOptions {
   // Changing the prefix replaces the queues.
   readonly name: string;
-  // Must be at least 6x the consumer Lambda's timeout.
+  // Longer than the consumer Lambda's timeout; a failed job is retried after this long. AWS suggests 6x.
   readonly visibilityTimeout: cdk.Duration;
   readonly alarmTopic: sns.ITopic;
   readonly alarmDescription: string;

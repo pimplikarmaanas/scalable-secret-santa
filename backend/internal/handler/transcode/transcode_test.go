@@ -27,9 +27,14 @@ type fakeBucket struct {
 	mu      sync.Mutex
 	objects map[string]string
 	failGet error
+	hang    bool // downloads run until the time is up, like a stalled transfer
 }
 
-func (b *fakeBucket) Download(_ context.Context, key, path string) error {
+func (b *fakeBucket) Download(ctx context.Context, key, path string) error {
+	if b.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.failGet != nil {
@@ -382,7 +387,7 @@ func TestFailuresEmailTheSanta(t *testing.T) {
 func TestAConversionThatRunsOutOfTimeFailsWithoutRetrying(t *testing.T) {
 	r := newRig(t)
 	key := r.upload("vid_1", "slow video")
-	ctx, cancel := context.WithTimeout(context.Background(), convertReserve+300*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), taskReserve+convertReserve+300*time.Millisecond)
 	defer cancel()
 
 	if r.handleCtx(ctx, notification(key)) {
@@ -400,4 +405,40 @@ func TestAConversionThatRunsOutOfTimeFailsWithoutRetrying(t *testing.T) {
 	if _, ok := r.bucket.objects[key]; ok {
 		t.Error("the original was kept")
 	}
+}
+
+func TestACrashOrStallOnTheLastTryFailsTheVideo(t *testing.T) {
+	last := func(r *rig, ctx context.Context, key string) {
+		r.t.Helper()
+		resp, err := r.tc.Handle(ctx, events.SQSEvent{Records: []events.SQSMessage{{
+			MessageId: "m1", Body: notification(key), Attributes: map[string]string{"ApproximateReceiveCount": strconv.Itoa(MaxReceives)},
+		}}})
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if len(resp.BatchItemFailures) != 1 {
+			r.t.Errorf("response = %+v, want the message reported as failed", resp)
+		}
+		if ctx.Err() != nil {
+			r.t.Error("the Lambda's deadline passed")
+		}
+		if v := r.video(); v.Status != models.VideoFailed || v.Error != msgGaveUp {
+			r.t.Errorf("video = %+v", v)
+		}
+		if len(r.queue.jobs) != 1 || r.queue.jobs[0].Type != models.JobVideoFailed {
+			r.t.Errorf("queued %+v, want the failure email", r.queue.jobs)
+		}
+	}
+	t.Run("panic", func(t *testing.T) {
+		r := newRig(t)
+		r.media.duringConvert = func() { panic("boom") }
+		last(r, context.Background(), r.upload("vid_1", "a video"))
+	})
+	t.Run("stalled download", func(t *testing.T) {
+		r := newRig(t)
+		r.bucket.hang = true
+		ctx, cancel := context.WithTimeout(context.Background(), taskReserve+300*time.Millisecond)
+		defer cancel()
+		last(r, ctx, r.upload("vid_1", "a video"))
+	})
 }

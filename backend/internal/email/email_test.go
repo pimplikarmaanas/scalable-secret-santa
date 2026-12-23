@@ -57,8 +57,8 @@ func TestLinksAndNamesAppear(t *testing.T) {
 		t.Error("invite link missing")
 	}
 	m, _ = Render(Draw, "a@example.com", models.EmailData{RecipientName: "Alice", EventName: "Party", SanteeName: "Bob"})
-	if !strings.Contains(m.Text, "Bob") || !strings.Contains(m.HTML, "Bob") {
-		t.Error("santee name missing")
+	if strings.Contains(m.Subject+m.Text+m.HTML, "Bob") {
+		t.Error("the draw email gives away the santee's name")
 	}
 }
 

@@ -77,6 +77,9 @@ func startVideoUpload(s *Server, ctx context.Context, c *call) (Response, error)
 	if c.me.SanteeID == "" {
 		return Response{}, errNotAssigned
 	}
+	if unlocked(c.event) {
+		return Response{}, apiErr(http.StatusConflict, "VIDEOS_UNLOCKED", "the videos are unlocked, so new ones can't be added")
+	}
 	var in struct {
 		ContentType string `json:"contentType"`
 		Size        int64  `json:"size"`
@@ -122,7 +125,7 @@ func getMyVideo(s *Server, ctx context.Context, c *call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if v, err = s.withURL(ctx, v); err != nil {
+	if v, err = s.withURL(ctx, v.DropExpired(s.now())); err != nil {
 		return Response{}, err
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"video": v}), nil
@@ -180,7 +183,7 @@ func getReceivedVideo(s *Server, ctx context.Context, c *call) (Response, error)
 	if err != nil {
 		return Response{}, err
 	}
-	if !v.Playable() {
+	if v = v.DropExpired(s.now()); !v.Playable() {
 		return Response{}, models.ErrNotFound
 	}
 	santa, err := s.Store.GetParticipant(ctx, c.event.ID, c.me.SantaID)
@@ -217,8 +220,9 @@ func listEventVideos(s *Server, ctx context.Context, c *call) (Response, error) 
 		if !ok || santa.SanteeID != v.SanteeID {
 			continue
 		}
+		v = v.DropExpired(s.now())
 		out = append(out, models.HostVideo{
-			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(),
+			SanteeName: byID[v.SanteeID].Name, Status: v.Status, Playable: v.Playable(), Expired: v.Expired,
 			YouTube: v.OutputKey == "" && v.YouTubeID != "", DurationSec: v.DurationSec,
 		})
 	}

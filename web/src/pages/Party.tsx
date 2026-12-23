@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { Pigeon, PigeonGiftTag } from '../components/Mascot';
 import { NightSky } from '../components/NightSky';
 import { errorText, useToast } from '../components/Toast';
-import { duration, people } from '../lib/format';
+import { duration, people, VIDEO_KEEP_DAYS } from '../lib/format';
 import { YouTubeEmbed } from '../video/YouTube';
 
 interface Reveal { santees: RevealSantee[]; videosUnlockedAt?: string }
@@ -38,6 +38,7 @@ export default function Party() {
       setSantees(rv.santees);
       setUnlockedAt(rv.videosUnlockedAt);
       setLoadError(undefined);
+      return ev;
     } catch (e) {
       setLoadError(e);
     }
@@ -69,6 +70,27 @@ export default function Party() {
     return () => window.removeEventListener('keydown', onKey);
   }, [openId, unlockOpen]);
 
+  const sendUnlockEmails = async () => {
+    setBusy(true);
+    try {
+      await api('host', 'POST', `/v1/events/${eventId}/unlock`);
+      setEvent((ev) => ev && { ...ev, unlockEmailsPending: false });
+    } catch (e) {
+      toast.show(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The unlock is saved before its emails are queued, so after a server error ask what happened.
+  const unlockFailed = async (e: unknown) => {
+    const ev = e instanceof ApiError && e.code === 'INTERNAL' ? await load() : undefined;
+    if (!ev?.videosUnlockedAt) { toast.show(e); return; }
+    setUnlockOpen(false);
+    setOpenId(null);
+    toast.show({ title: "Unlocked, but the emails didn't send.", detail: 'Press “Send them now” to try again.' });
+  };
+
   const total = santees.length;
   const revealed = santees.filter((s) => s.santaName).length;
   const open = santees.find((s) => s.santeeId === openId);
@@ -99,9 +121,14 @@ export default function Party() {
         <span className="flex size-24 items-center justify-center rounded-full border-2 border-[#2A1E16] bg-[#E3EEDF] text-[#2F5D3A]"><Icon name="check" size={46} /></span>
         <h1 className="m-0 font-head text-[clamp(36px,6vw,52px)] leading-[1.05] font-semibold">Videos unlocked</h1>
         <p className="m-0 max-w-[560px] text-[19px] leading-normal text-night-muted">
-          We've emailed all {people(event.participantCount)}. Everyone can now see every pair and watch or download every video from their own link. Videos are kept for 60 days after upload.
+          {event.unlockEmailsPending ? "The emails didn't go out, so nobody has been told yet." : `We've emailed all ${people(event.participantCount)}.`} Everyone can now see every pair and watch or download every video from their own link. Videos are kept for {VIDEO_KEEP_DAYS} days after upload.
         </p>
         <div className="flex flex-wrap justify-center gap-3">
+          {event.unlockEmailsPending && (
+            <Button icon="mail" busy={busy} onClick={() => void sendUnlockEmails()} className="min-h-[58px] px-7 text-[19px] shadow-[4px_4px_0_#2A1E16]">
+              {busy ? 'Sending…' : 'Send them now'}
+            </Button>
+          )}
           <ButtonLink to={`/events/${eventId}/videos`} className="min-h-[58px] px-7 text-[19px] shadow-[4px_4px_0_#2A1E16]">See all pairs and videos</ButtonLink>
           <CreamLink to={`/events/${eventId}`}>Back to dashboard</CreamLink>
         </div>
@@ -231,6 +258,7 @@ export default function Party() {
 
       {event && !unlockedAt && allRevealed && (
         <UnlockDialog open={unlockOpen} event={event} onClose={() => setUnlockOpen(false)}
+          onFailed={unlockFailed}
           onUnlocked={(at) => { setUnlockOpen(false); setOpenId(null); setUnlockedAt(at); }} />
       )}
     </div>
@@ -251,8 +279,9 @@ function CreamLink({ to, children }: { to: string; children: ReactNode }) {
   return <Link to={to} className={cream}>{children}</Link>;
 }
 
-function UnlockDialog({ open, event, onClose, onUnlocked }: { open: boolean; event: Event; onClose: () => void; onUnlocked: (at: string) => void }) {
-  const toast = useToast();
+function UnlockDialog({ open, event, onClose, onFailed, onUnlocked }: {
+  open: boolean; event: Event; onClose: () => void; onFailed: (e: unknown) => Promise<void>; onUnlocked: (at: string) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const unlock = async () => {
     setBusy(true);
@@ -260,9 +289,7 @@ function UnlockDialog({ open, event, onClose, onUnlocked }: { open: boolean; eve
       const r = await api<{ videosUnlockedAt: string }>('host', 'POST', `/v1/events/${event.eventId}/unlock`);
       onUnlocked(r.videosUnlockedAt);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'INTERNAL') {
-        toast.show({ title: "Unlocked, but the emails didn't send.", detail: 'Press Unlock again to resend them.' });
-      } else toast.show(e);
+      await onFailed(e);
     } finally {
       setBusy(false);
     }

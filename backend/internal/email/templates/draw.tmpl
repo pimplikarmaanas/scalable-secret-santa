@@ -1,11 +1,11 @@
 {{define "subject"}}Names are drawn for {{.EventName}}{{end}}
 {{define "text"}}Hi {{.RecipientName}},
 
-Names have been drawn for "{{.EventName}}". You're the Secret Santa for: {{.SanteeName}}
+Names have been drawn for "{{.EventName}}", and your Secret Santee is wrapped up and waiting.
 {{if .Budget}}Budget: {{.Budget}}
 {{end}}
-See their wishlist and send them a message: {{.Link}}
+Unwrap to find out who you got: {{.Link}}
 This link is personal. Keep it to yourself: it's how you sign in.
 {{end}}
-{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Names have been drawn for <strong>{{.EventName}}</strong>. You're the Secret Santa for:</p><p style="font-size:22px;margin:8px 0"><strong>{{.SanteeName}}</strong></p>{{template "details" .}}<p>See their wishlist and send them a message.</p>{{template "meButton" .}}{{end}}
+{{define "content"}}<p>Hi {{.RecipientName}},</p><p>Names have been drawn for <strong>{{.EventName}}</strong>, and your Secret Santee is wrapped up and waiting.</p>{{template "details" .}}<p>Open Flockmas to unwrap who you got, see their wishlist and send them a message.</p>{{template "meButton" .}}{{end}}
 {{define "html"}}{{template "page" .}}{{end}}

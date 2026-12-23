@@ -49,7 +49,7 @@ func TestPlanSupercut(t *testing.T) {
 	vs := []models.Video{
 		{SantaID: "a", SanteeID: "b", OutputKey: "videos/e/1.mp4", DurationSec: 30, UpdatedAt: fresh},
 		{SantaID: "b", SanteeID: "c", YouTubeID: "dQw4w9WgXcQ", UpdatedAt: fresh},
-		{SantaID: "c", SanteeID: "d", OutputKey: "videos/e/2.mp4", UpdatedAt: now.Add(-61 * 24 * time.Hour).Format(time.RFC3339)},
+		{SantaID: "c", SanteeID: "d", OutputKey: "videos/e/2.mp4", UpdatedAt: now.Add(-models.VideoKeep - time.Hour).Format(time.RFC3339)},
 		{SantaID: "d", SanteeID: "a", OutputKey: "videos/e/3.mp4", UpdatedAt: fresh},
 		{SantaID: "x", SanteeID: "a", OutputKey: "videos/e/old-pair.mp4", UpdatedAt: fresh},
 		{SantaID: "a", SanteeID: "c", OutputKey: "videos/e/not-a-pair.mp4", UpdatedAt: fresh},
@@ -237,6 +237,10 @@ func TestSupercut(t *testing.T) {
 	stuck := cuts.take()[0].RunID
 	clock := time.Now().Add(models.SupercutStaleAfter + time.Minute)
 	s.Now, st.Now = func() time.Time { return clock }, func() time.Time { return clock }
+	r = expect(t, do(t, s, "GET", base+"/supercut", hostToken, nil), 200)
+	if sc := supercutOf(t, r); sc["status"] != "failed" || sc["error"] != msgSupercutStuck || sc["triesLeft"] != 1.0 {
+		t.Errorf("a stuck build = %s, want failed with 1 try left", r.raw)
+	}
 	expect(t, do(t, s, "POST", base+"/supercut", hostToken, nil), 202)
 	last := cuts.take()[0].RunID
 	if stored, _ := st.GetSupercut(ctx, eventID); stored.RunID != last || stored.Failures != 2 {
@@ -274,13 +278,13 @@ func TestSupercut(t *testing.T) {
 		t.Errorf("start after it's ready: %s", r.raw)
 	}
 
-	// After 60 days the supercut is gone.
+	// Once its time is up the supercut is gone.
 	clock = clock.Add(models.SupercutKeep + time.Hour)
 	if r := expect(t, do(t, s, "GET", base+"/supercut", hostToken, nil), 200); r.body["supercut"] != nil {
-		t.Errorf("after 60 days = %s", r.raw)
+		t.Errorf("after it expired = %s", r.raw)
 	}
 	if _, ok := expect(t, do(t, s, "GET", "/v1/me/pairs", tokens[ids["Alice"]], nil), 200).body["supercut"]; ok {
-		t.Error("guests still see the supercut after 60 days")
+		t.Error("guests still see the supercut after it expired")
 	}
 	clock = time.Now()
 

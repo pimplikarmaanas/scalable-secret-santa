@@ -1,6 +1,6 @@
 # Flockmas (scalable-secret-santa)
 
-A Secret Santa web app for 2026, made by yours truly James Wang and Maanas Pimplikar.
+A Secret Santa web app for our friend group, made by yours truly James Wang and Maanas Pimplikar.
 
 A host signs in (Google or an emailed link), creates an event and invites people. Guests don't make accounts; they get their own link. The host runs the draw, everyone learns who their santee is, and they can record a video for their santee and send messages. The host unlocks the videos at the party, one pair at a time.
 

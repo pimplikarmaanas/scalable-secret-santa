@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
+import { VIDEO_KEEP_DAYS } from '../lib/format';
 import { Icon } from './Icon';
 import { Button } from './Button';
 
@@ -18,6 +19,8 @@ export function errorText(err: unknown): { title: string; detail?: string } {
       return { title: 'Names have already been drawn.', detail: 'Nobody can be added or removed now.' };
     case 'CONFLICT':
       return { title: 'Someone else changed this at the same moment.', detail: 'We reloaded it. Try again.' };
+    case 'VIDEOS_UNLOCKED':
+      return { title: 'The videos are unlocked.', detail: "Everyone can watch them now, so they can't be added or changed." };
     case 'VIDEOS_LOCKED':
       return { title: 'Unlock the videos first.', detail: 'A supercut can be saved once everyone can see the videos.' };
     case 'REVEAL_NOT_DONE':
@@ -25,7 +28,7 @@ export function errorText(err: unknown): { title: string; detail?: string } {
     case 'TOO_MANY_GUESTS':
       return { title: 'Supercuts are for events of up to 30 people.' };
     case 'NO_CLIPS':
-      return { title: 'There are no videos to put in a supercut.', detail: "YouTube links and videos older than 60 days can't go in." };
+      return { title: 'There are no videos to put in a supercut.', detail: `YouTube links and videos older than ${VIDEO_KEEP_DAYS} days can't go in.` };
     case 'VIDEOS_CONVERTING':
       return { title: 'A video is still uploading or converting.', detail: 'It would be left out, so wait a few minutes and try again.' };
     case 'SUPERCUT_BUSY':

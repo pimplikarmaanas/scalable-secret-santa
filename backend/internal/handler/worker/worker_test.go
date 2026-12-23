@@ -196,13 +196,13 @@ func TestOnlyTheFailedJobIsRetried(t *testing.T) {
 	}
 }
 
-func TestDrawEmailNamesTheCurrentSantee(t *testing.T) {
+func TestDrawEmailKeepsTheSanteeASurprise(t *testing.T) {
 	w, _, sender := setup()
 	if _, err := w.Handle(context.Background(), events.SQSEvent{Records: []events.SQSMessage{record(t, "m1", job(models.JobDraw, "alice"))}}); err != nil {
 		t.Fatal(err)
 	}
 	m := sender.sent[0]
-	if m.To != "alice@example.com" || !strings.Contains(m.Text, "Bob") || !strings.Contains(m.Subject, "Office Party") {
+	if m.To != "alice@example.com" || strings.Contains(m.Subject+m.Text+m.HTML, "Bob") || !strings.Contains(m.Subject, "Office Party") {
 		t.Errorf("unexpected email: %+v", m)
 	}
 }
@@ -493,10 +493,9 @@ func TestUploadCheckGivesUpAndEmails(t *testing.T) {
 
 func TestUploadCheckStopsOnceTheFileArrived(t *testing.T) {
 	for name, v := range map[string]models.Video{
-		"converting": {SantaID: "alice", SanteeID: "bob", UploadID: "vid_2", Status: models.VideoProcessing},
-		"ready":      {SantaID: "alice", SanteeID: "bob", UploadID: "vid_2", Status: models.VideoReady},
-		"replaced":   uploading(now.Add(-3 * time.Hour)),
-		"bad file":   {SantaID: "alice", SanteeID: "bob", UploadID: "vid_2", Status: models.VideoFailed, Error: "We couldn't read that file as a video."},
+		"ready":    {SantaID: "alice", SanteeID: "bob", UploadID: "vid_2", Status: models.VideoReady},
+		"replaced": uploading(now.Add(-3 * time.Hour)),
+		"bad file": {SantaID: "alice", SanteeID: "bob", UploadID: "vid_2", Status: models.VideoFailed, Error: "We couldn't read that file as a video."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, st, sender := setup()
@@ -515,6 +514,33 @@ func TestUploadCheckStopsOnceTheFileArrived(t *testing.T) {
 				t.Error("the video was changed or an email sent")
 			}
 		})
+	}
+}
+
+func TestUploadCheckCatchesAStuckConversion(t *testing.T) {
+	w, st, sender := setup()
+	w.Now = func() time.Time { return now }
+	v := uploading(now.Add(-20 * time.Minute))
+	v.Status = models.VideoProcessing
+	st.videos["alice"] = v
+	run(t, w, videoJob(models.JobVideoUploadCheck, "vid_2"))
+	q := w.Queue.(*fakeQueue)
+	if len(q.jobs) != 1 || q.jobs[0].Type != models.JobVideoUploadCheck || st.videos["alice"].Status != models.VideoProcessing {
+		t.Fatalf("still converting: queued %+v, video %+v; want one more check", q.jobs, st.videos["alice"])
+	}
+
+	v.UpdatedAt = now.Add(-models.UploadGiveUpAfter - time.Minute).Format(time.RFC3339)
+	st.videos["alice"] = v
+	run(t, w, q.jobs[0])
+	if v := st.videos["alice"]; v.Status != models.VideoFailed || v.Error != models.MsgConvertGaveUp {
+		t.Fatalf("stuck video = %+v, want failed", v)
+	}
+	if len(q.jobs) != 2 || q.jobs[1].Type != models.JobVideoFailed {
+		t.Fatalf("queued %+v, want the failure email", q.jobs)
+	}
+	run(t, w, q.jobs[1])
+	if len(sender.sent) != 1 || !strings.Contains(sender.sent[0].Text, "on our side") {
+		t.Errorf("sent %+v", sender.sent)
 	}
 }
 

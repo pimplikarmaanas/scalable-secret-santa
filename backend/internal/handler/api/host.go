@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // the Lambda image may not have zoneinfo
@@ -20,7 +22,12 @@ import (
 const (
 	loginLinkLifetime = 15 * time.Minute
 	signInEmailEvery  = time.Minute
-	sessionLifetime   = 30 * 24 * time.Hour
+	// Sign-in emails anyone can ask for: per caller, and in total. The total stays well under the worker's sending rate
+	// (about 60 a minute), so a flood can't hold up everyone else's email.
+	signInsPerIP       = 10
+	signInsPerIPWindow = 10 * time.Minute
+	signInsPerMinute   = 20
+	sessionLifetime    = 30 * 24 * time.Hour
 )
 
 const (
@@ -48,6 +55,22 @@ func emailAddress(value string) (string, error) {
 	return value, nil
 }
 
+var errTooManySignIns = apiErr(http.StatusTooManyRequests, "RATE_LIMITED", "too many sign-in emails were requested; try again in a few minutes")
+
+// callerKey is the caller's address for rate limits. One IPv6 customer gets a whole /64, so that counts as one caller.
+func callerKey(sourceIP string) string {
+	ip, err := netip.ParseAddr(sourceIP)
+	if err != nil {
+		return ""
+	}
+	if ip = ip.Unmap(); ip.Is6() {
+		if p, err := ip.WithZone("").Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return ip.String()
+}
+
 func startEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error) {
 	var in struct {
 		Email string `json:"email"`
@@ -59,7 +82,17 @@ func startEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error)
 	if err != nil {
 		return Response{}, err
 	}
-	// Always the same answer, so the endpoint can't probe addresses or flood inboxes.
+	// Only the local server has no source IP; API Gateway always sets it.
+	if caller := callerKey(c.req.RequestContext.HTTP.SourceIP); caller != "" {
+		ok, err := s.Store.AllowN(ctx, "signin-ip#"+caller, signInsPerIP, signInsPerIPWindow)
+		if err != nil {
+			return Response{}, err
+		}
+		if !ok {
+			return Response{}, errTooManySignIns
+		}
+	}
+	// The same answer for every address, so the endpoint can't probe addresses or flood inboxes.
 	accepted := jsonResponse(http.StatusAccepted, map[string]string{"status": "sent"})
 
 	rateKey := "signin#" + email
@@ -70,7 +103,13 @@ func startEmailSignIn(s *Server, ctx context.Context, c *call) (Response, error)
 	token := auth.NewToken(auth.LoginPrefix)
 	job := models.NewJob(models.JobSignIn)
 	job.Email, job.Link = email, s.SiteURL+"/signin?token="+token
-	err = s.Store.PutLogin(ctx, token, email, s.now().Add(loginLinkLifetime))
+	ok, err = s.Store.AllowN(ctx, "signin-all", signInsPerMinute, time.Minute)
+	if err == nil && !ok {
+		err = errTooManySignIns
+	}
+	if err == nil {
+		err = s.Store.PutLogin(ctx, token, email, s.now().Add(loginLinkLifetime))
+	}
 	if err == nil {
 		err = s.Queue.Enqueue(ctx, job)
 	}
@@ -602,9 +641,17 @@ func sendInvites(s *Server, ctx context.Context, c *call) (Response, error) {
 	return jsonResponse(http.StatusOK, map[string]any{"invited": invited, "failed": failed}), nil
 }
 
+// SQS takes 10 messages per request.
+const inviteBatch = 10
+
 func (s *Server) invite(ctx context.Context, ev models.Event, ps []models.Participant) (invited int, failed []string, err error) {
 	expires := s.inviteExpiry(ev)
-	var js []models.Job
+	type sent struct {
+		p     models.Participant // as it was before the new link
+		token string
+		job   models.Job
+	}
+	var out []sent
 	failed = []string{}
 	var firstErr error
 	for _, p := range ps {
@@ -617,15 +664,32 @@ func (s *Server) invite(ctx context.Context, ev models.Event, ps []models.Partic
 		}
 		j := drawJob(models.JobInvite, ev.ID, p.ID)
 		j.Link = s.SiteURL + "/join?token=" + token
-		js = append(js, j)
+		out = append(out, sent{p, token, j})
 	}
-	if len(js) == 0 && firstErr != nil {
+	// One SQS batch at a time, so an error undoes only the invites in the batch that failed.
+	for batch := range slices.Chunk(out, inviteBatch) {
+		js := make([]models.Job, len(batch))
+		for i, o := range batch {
+			js[i] = o.job
+		}
+		err := s.Queue.Enqueue(ctx, js...)
+		if err == nil {
+			invited += len(batch)
+			continue
+		}
+		s.Log.ErrorContext(ctx, "could not queue invites", "eventId", ev.ID, "invites", len(batch), "error", err)
+		firstErr = cmp.Or(firstErr, err)
+		for _, o := range batch {
+			failed = append(failed, o.p.ID)
+			if err := s.Store.UndoInvite(ctx, o.p, o.token, expires); err != nil {
+				s.Log.ErrorContext(ctx, "could not undo an invite that wasn't queued", "eventId", ev.ID, "participantId", o.p.ID, "error", err)
+			}
+		}
+	}
+	if invited == 0 && firstErr != nil {
 		return 0, nil, firstErr
 	}
-	if err := s.Queue.Enqueue(ctx, js...); err != nil {
-		return 0, nil, err
-	}
-	return len(js), failed, nil
+	return invited, failed, nil
 }
 
 func assign(s *Server, ctx context.Context, c *call) (Response, error) {

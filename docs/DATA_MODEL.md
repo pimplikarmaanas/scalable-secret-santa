@@ -22,11 +22,11 @@ One table holds everything (single-table design). The key builders in
 | Token | `TOKEN#<sha256(token)>` | `TOKEN` | | `eventId`, `participantId`, `ttl`; email links also have `fromEmail: true` and `inviteHash` (the participant's `tokenHash` when the link was made) |
 | Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `title`, `url`, `price`, `note`, `rank` (0 = favorite; sorted in code) |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
-| Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |
-| Supercut | `EVENT#<eventId>` | `SUPERCUT` | | Current build: `runId`, `status` (`building` / `ready` / `failed`), `clipsTotal`, `clipsDone`, `clips` (list of `n`, `santaId`, `santeeId`, `key`, `durationSec`), `skipped` (list of `santaId`, `santeeId`, `reason`, `youtubeId`), `failures` (at most 3), `error`, `startedAt`. Once ready: `outputKey`, `readyAt`, `durationSec`. `ttl` (60 days from the start, then from `readyAt`). |
+| Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `outputAt` (when it was made; it expires 180 days later), `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |
+| Supercut | `EVENT#<eventId>` | `SUPERCUT` | | Current build: `runId`, `status` (`building` / `ready` / `failed`), `clipsTotal`, `clipsDone`, `clips` (list of `n`, `santaId`, `santeeId`, `key`, `durationSec`), `skipped` (list of `santaId`, `santeeId`, `reason`, `youtubeId`), `failures` (at most 3), `error`, `startedAt`. Once ready: `outputKey`, `readyAt`, `durationSec`. `ttl` (180 days from the start, then from `readyAt`). |
 | Sign-in link | `LOGIN#<sha256(token)>` | `LOGIN` | | `email`, `ttl` (15 min). Deleted when used. |
 | Host session | `SESSION#<sha256(token)>` | `SESSION` | | `hostId`, `email`, `provider`, `ttl` (30 days) |
-| Rate limit | `RATE#signin#<email>` | `RATE` | | `ttl` (1 min): at most one sign-in email per address per minute |
+| Rate limit | `RATE#signin#<email>` | `RATE` | | `ttl` (1 min): at most one sign-in email per address per minute. `RATE#signin-ip#<ip>#<window>` and `RATE#signin-all#<window>` count (`hits`) sign-in emails per caller (10 per 10 min) and in total (20 per min) |
 | Job sent | `JOB#<jobId>` | `SENT` | | `ttl` (15 days): the worker already sent this job |
 
 `hostId` is the first 32 hex characters of `sha256(lowercased email)`, so Google and email sign-in reach the same host. Timestamps are RFC 3339 UTC, so they sort correctly as text. Message `sentAt` has fixed milliseconds (`2006-01-02T15:04:05.000Z`) so same-second messages still sort.
@@ -38,7 +38,7 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 
 | Endpoint | Reads / writes |
 |---|---|
-| `POST /v1/auth/email/start` | Put `RATE#` if missing or expired (else stop, still `202`), put `LOGIN#`, queue a sign-in email |
+| `POST /v1/auth/email/start` | Count the caller (`429` over the limit), put `RATE#` if missing or expired (else stop, still `202`), count the total (`429`), put `LOGIN#`, queue a sign-in email |
 | `POST /v1/auth/email/verify` | Delete `LOGIN#` if it exists (returns the email), put `HOST#`, put `SESSION#` |
 | Any host call with `ses_…` | Get `SESSION#<sha256(bearer)>`; missing or expired gives `401` |
 | `GET /v1/events` | Query `GSI1`: `GSI1PK = HOST#<hostId>`, newest first |

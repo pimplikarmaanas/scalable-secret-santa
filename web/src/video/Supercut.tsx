@@ -6,7 +6,7 @@ import { Notice, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { errorText, useToast } from '../components/Toast';
 import { cn } from '../lib/cn';
-import { duration, shortDate } from '../lib/format';
+import { duration, shortDate, VIDEO_KEEP_DAYS } from '../lib/format';
 import { ClipOrder, useClipOrder } from './ClipOrder';
 
 export const MAX_SUPERCUT_GUESTS = 30;
@@ -14,7 +14,7 @@ const POLL_MS = 3000;
 
 const reasons: Record<SkipReason, string> = {
   youtube: 'YouTube link',
-  expired: 'older than 60 days',
+  expired: `older than ${VIDEO_KEEP_DAYS} days`,
   missing: 'video was deleted',
   failed: "couldn't be converted",
 };

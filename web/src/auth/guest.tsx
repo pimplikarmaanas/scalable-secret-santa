@@ -16,8 +16,9 @@ type State =
 
 interface GuestApi {
   data: GuestMe;
-  reload: () => Promise<void>;
 }
+
+const REFRESH_MS = 30_000;
 
 const Ctx = createContext<GuestApi | null>(null);
 
@@ -40,7 +41,25 @@ export function RequireGuest() {
     }
   }, []);
 
+  // Picks up the draw and the unlock on a page left open. A failed refresh keeps the page as it is, since the guest may
+  // be recording or uploading; only an expired link (GUEST_SIGNED_OUT) replaces it.
+  const refresh = useCallback(async () => {
+    if (!tokens.guest() || document.visibilityState !== 'visible') return;
+    try {
+      const data = await api<GuestMe>('guest', 'GET', '/v1/me');
+      setState((s) => (s.status === 'in' && JSON.stringify(s.data) === JSON.stringify(data) ? s : { status: 'in', data }));
+    } catch {}
+  }, []);
+
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [refresh]);
   useEffect(() => {
     const out = () => setState({ status: 'expired' });
     window.addEventListener(GUEST_SIGNED_OUT, out);
@@ -59,7 +78,7 @@ export function RequireGuest() {
       </GuestLayout>
     );
   }
-  return <Ctx.Provider value={{ data: state.data, reload: load }}><Outlet /></Ctx.Provider>;
+  return <Ctx.Provider value={{ data: state.data }}><Outlet /></Ctx.Provider>;
 }
 
 export function ExpiredLink() {

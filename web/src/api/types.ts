@@ -24,6 +24,7 @@ export interface Event {
   participantCount: number;
   revealed: number;
   videosUnlockedAt?: string;
+  unlockEmailsPending?: boolean;
 }
 
 export type EventInput = Partial<Pick<Event,
@@ -45,6 +46,7 @@ export interface MyVideo {
   durationSec?: number;
   url?: string;
   youtubeId?: string;
+  expired?: boolean;
   updatedAt: string;
 }
 
@@ -52,6 +54,7 @@ export interface SanteeVideo {
   santeeName: string;
   status: VideoStatus;
   playable: boolean;
+  expired?: boolean;
   youtube?: boolean;
   durationSec?: number;
 }

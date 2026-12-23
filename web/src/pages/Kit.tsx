@@ -62,7 +62,7 @@ export default function Kit() {
           <Chip tone="pine">Ready · {duration(72)}</Chip><Chip tone="gold">Converting…</Chip><Chip tone="red">Didn't work</Chip>
           <Chip tone="pine" icon="check">Names drawn Nov 13</Chip>
         </div>
-        <Notice tone="pine">Names drawn. Everyone has been emailed their santee.</Notice>
+        <Notice tone="pine">Names drawn. Everyone has been emailed a link to unwrap their Secret Santee.</Notice>
         <Notice tone="gold"><strong>Names are already drawn.</strong> Editing the details never changes who has whom.</Notice>
         <Notice tone="red"><strong>We couldn't use that video.</strong> Try a shorter clip.</Notice>
         <Notice tone="plain">You appear as <strong>Your Secret Santa</strong>. Jordan won't see your name until the party reveal.</Notice>
