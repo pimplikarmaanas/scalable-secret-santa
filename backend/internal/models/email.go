@@ -16,6 +16,7 @@ type EmailData struct {
 	SiteURL       string
 	Reason        string
 	KeptPrevious  bool
+	TriesLeft     int
 }
 
 type EmailMessage struct {

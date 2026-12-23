@@ -45,6 +45,9 @@ func main() {
 		Now:     time.Now,
 		Log:     log,
 	}
+	if url := os.Getenv("SUPERCUT_QUEUE_URL"); url != "" {
+		srv.Supercuts = clients.SQS{Client: sqs.NewFromConfig(cfg), URL: url}
+	}
 	lambda.Start(srv.Handle)
 }
 

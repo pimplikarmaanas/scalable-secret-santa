@@ -38,3 +38,6 @@ CLAUDE.md
 
 # Playwright MCP screenshots and logs
 .playwright-mcp/
+
+# Local video pipeline (backend/scripts/dev-video.sh): ffmpeg download and the folder standing in for S3
+backend/.local/

@@ -924,6 +924,179 @@ func (s *DynamoDB) UnlockVideos(ctx context.Context, eventID, at string) (bool, 
 	return false, models.ErrEventLocked
 }
 
+func (s *DynamoDB) GetSupercut(ctx context.Context, eventID string) (models.Supercut, error) {
+	var sc models.Supercut
+	err := s.get(ctx, EventPK(eventID), SKSupercut, &sc)
+	if err == nil && sc.TTL != 0 && s.expired(sc.TTL) {
+		return models.Supercut{}, models.ErrNotFound
+	}
+	return sc, err
+}
+
+// StartSupercut begins a build with sc's run, clips and skips. It is allowed when there is no supercut yet, the last try
+// failed, or the last try is stuck (which counts as a failure); never once one is ready, nor after MaxSupercutFailures.
+// The write is conditional on the state it read, so of two presses at once only one starts a build.
+func (s *DynamoDB) StartSupercut(ctx context.Context, eventID string, sc models.Supercut) (models.Supercut, error) {
+	now := s.Now().UTC()
+	var cur models.Supercut
+	err := s.get(ctx, EventPK(eventID), SKSupercut, &cur)
+	exists := err == nil
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return cur, err
+	}
+	failures := 0
+	if exists && !(cur.TTL != 0 && s.expired(cur.TTL)) {
+		failures = cur.Failures
+		switch cur.Status {
+		case models.SupercutReady:
+			return cur, models.ErrSupercutDone
+		case models.SupercutBuilding:
+			if cur.StartedAt >= now.Add(-models.SupercutStaleAfter).Format(time.RFC3339) {
+				return cur, models.ErrSupercutBusy
+			}
+			failures++
+		}
+		if failures >= models.MaxSupercutFailures {
+			return cur, models.ErrSupercutLimit
+		}
+	}
+
+	clips, err := attributevalue.Marshal(sc.Clips)
+	if err != nil {
+		return sc, err
+	}
+	skipped, err := attributevalue.Marshal(sc.Skipped)
+	if err != nil {
+		return sc, err
+	}
+	names := map[string]string{"#status": "status", "#error": "error", "#ttl": AttrTTL}
+	values := map[string]av{
+		":run": str(sc.RunID), ":building": str(models.SupercutBuilding), ":total": num(int64(len(sc.Clips))),
+		":zero": num(0), ":failures": num(int64(failures)), ":clips": clips, ":skipped": skipped,
+		":at": str(now.Format(time.RFC3339)), ":ttl": num(now.Add(models.SupercutKeep).Unix()),
+	}
+	cond := "attribute_not_exists(PK)"
+	if exists {
+		cond = "runId = :old AND #status = :was"
+		values[":old"], values[":was"] = str(cur.RunID), str(cur.Status)
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: s.table,
+		Key:       key(EventPK(eventID), SKSupercut),
+		UpdateExpression: aws.String("SET runId = :run, #status = :building, clipsTotal = :total, clipsDone = :zero, " +
+			"clips = :clips, skipped = :skipped, startedAt = :at, failures = :failures, #ttl = :ttl " +
+			"REMOVE #error, outputKey, readyAt, durationSec, doneClips"),
+		ConditionExpression:       aws.String(cond),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		return cur, models.ErrSupercutBusy
+	}
+	if err != nil {
+		return sc, err
+	}
+	var out models.Supercut
+	err = attributevalue.UnmarshalMap(res.Attributes, &out)
+	return out, err
+}
+
+func (s *DynamoDB) ClipDone(ctx context.Context, eventID, runID string, n int, skip *models.SupercutSkip) (done, total int, already bool, err error) {
+	expr := "SET clipsDone = clipsDone + :one ADD doneClips :ns"
+	values := map[string]av{
+		":one": num(1), ":ns": &types.AttributeValueMemberNS{Value: []string{strconv.Itoa(n)}}, ":n": num(int64(n)),
+		":run": str(runID), ":building": str(models.SupercutBuilding),
+	}
+	if skip != nil {
+		sk, err := attributevalue.Marshal([]models.SupercutSkip{*skip})
+		if err != nil {
+			return 0, 0, false, err
+		}
+		expr = "SET clipsDone = clipsDone + :one, skipped = list_append(skipped, :skip) ADD doneClips :ns"
+		values[":skip"] = sk
+	}
+	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKSupercut),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String("runId = :run AND #status = :building AND NOT contains(doneClips, :n)"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status"},
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	if conditionFailed(err) {
+		cur, err := s.GetSupercut(ctx, eventID)
+		if errors.Is(err, models.ErrNotFound) {
+			return 0, 0, false, models.ErrStaleSupercut
+		}
+		if err != nil {
+			return 0, 0, false, err
+		}
+		if cur.RunID != runID || cur.Status != models.SupercutBuilding {
+			return 0, 0, false, models.ErrStaleSupercut
+		}
+		return cur.ClipsDone, cur.ClipsTotal, true, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	var out models.Supercut
+	if err := attributevalue.UnmarshalMap(res.Attributes, &out); err != nil {
+		return 0, 0, false, err
+	}
+	return out.ClipsDone, out.ClipsTotal, false, nil
+}
+
+// FinishSupercut records the build's output.
+func (s *DynamoDB) FinishSupercut(ctx context.Context, eventID, runID, outputKey string, durationSec float64) error {
+	now := s.Now().UTC()
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: s.table,
+		Key:       key(EventPK(eventID), SKSupercut),
+		UpdateExpression: aws.String("SET #status = :ready, outputKey = :out, readyAt = :at, durationSec = :dur, #ttl = :ttl " +
+			"REMOVE #error"),
+		ConditionExpression:      aws.String("runId = :run AND #status = :building"),
+		ExpressionAttributeNames: map[string]string{"#status": "status", "#error": "error", "#ttl": AttrTTL},
+		ExpressionAttributeValues: map[string]av{
+			":ready": str(models.SupercutReady), ":out": str(outputKey), ":at": str(now.Format(time.RFC3339)),
+			":dur": &types.AttributeValueMemberN{Value: strconv.FormatFloat(durationSec, 'f', 1, 64)},
+			":ttl": num(now.Add(models.SupercutKeep).Unix()), ":run": str(runID),
+			":building": str(models.SupercutBuilding),
+		},
+	})
+	if conditionFailed(err) {
+		return models.ErrStaleSupercut
+	}
+	return err
+}
+
+// FailSupercut marks the build failed, unless a newer build has replaced it or it already finished.
+// counts adds it to the failures; leave it false for failures that cost nothing (the clips were never queued).
+func (s *DynamoDB) FailSupercut(ctx context.Context, eventID, runID, msg string, counts bool) error {
+	expr := "SET #status = :failed, #error = :msg"
+	values := map[string]av{
+		":failed": str(models.SupercutFailed), ":msg": str(msg), ":run": str(runID),
+		":building": str(models.SupercutBuilding),
+	}
+	if counts {
+		expr += ", failures = failures + :one"
+		values[":one"] = num(1)
+	}
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 s.table,
+		Key:                       key(EventPK(eventID), SKSupercut),
+		UpdateExpression:          aws.String(expr),
+		ConditionExpression:       aws.String("runId = :run AND #status = :building"),
+		ExpressionAttributeNames:  map[string]string{"#status": "status", "#error": "error"},
+		ExpressionAttributeValues: values,
+	})
+	if conditionFailed(err) {
+		return models.ErrStaleSupercut
+	}
+	return err
+}
+
 func (s *DynamoDB) ClearDrawEmailsPending(ctx context.Context, eventID string) error {
 	return s.clearPending(ctx, eventID, "drawEmailsPending", &types.AttributeValueMemberBOOL{Value: true})
 }

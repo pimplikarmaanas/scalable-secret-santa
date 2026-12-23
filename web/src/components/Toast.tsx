@@ -18,6 +18,24 @@ export function errorText(err: unknown): { title: string; detail?: string } {
       return { title: 'Names have already been drawn.', detail: 'Nobody can be added or removed now.' };
     case 'CONFLICT':
       return { title: 'Someone else changed this at the same moment.', detail: 'We reloaded it. Try again.' };
+    case 'VIDEOS_LOCKED':
+      return { title: 'Unlock the videos first.', detail: 'A supercut can be saved once everyone can see the videos.' };
+    case 'REVEAL_NOT_DONE':
+      return { title: 'Reveal every Secret Santa first.', detail: 'Finish the party reveal, then save the supercut.' };
+    case 'TOO_MANY_GUESTS':
+      return { title: 'Supercuts are for events of up to 30 people.' };
+    case 'NO_CLIPS':
+      return { title: 'There are no videos to put in a supercut.', detail: "YouTube links and videos older than 60 days can't go in." };
+    case 'VIDEOS_CONVERTING':
+      return { title: 'A video is still uploading or converting.', detail: 'It would be left out, so wait a few minutes and try again.' };
+    case 'SUPERCUT_BUSY':
+      return { title: 'Your supercut is already being made.' };
+    case 'SUPERCUT_DONE':
+      return { title: 'Your supercut is already made.' };
+    case 'SUPERCUT_LIMIT':
+      return { title: "The supercut couldn't be made.", detail: "It failed 3 times, so it can't be tried again." };
+    case 'NOT_AVAILABLE':
+      return { title: "Supercuts aren't available yet.", detail: 'Try again later.' };
     case 'NETWORK':
       return { title: "That didn't go through.", detail: 'Check your connection and try again.' };
     case 'UNAUTHORIZED':

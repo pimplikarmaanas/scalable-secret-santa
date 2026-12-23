@@ -16,11 +16,14 @@ export function createSiteBucket(scope: Construct): s3.Bucket {
 
 export const VIDEO_UPLOAD_PREFIX = 'uploads/';
 export const VIDEO_OUTPUT_PREFIX = 'videos/';
+export const SUPERCUT_PREFIX = 'supercuts/';
+export const SUPERCUT_PART_PREFIX = 'supercut-parts/';
 
 export interface VideoBucketOptions {
   readonly allowedOrigins: string[];
   readonly expireAfter: cdk.Duration;
   readonly uploadsExpireAfter: cdk.Duration;
+  readonly supercutPartsExpireAfter: cdk.Duration;
 }
 
 export function createVideoBucket(scope: Construct, options: VideoBucketOptions): s3.Bucket {
@@ -40,6 +43,8 @@ export function createVideoBucket(scope: Construct, options: VideoBucketOptions)
     lifecycleRules: [
       { expiration: options.expireAfter, abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) },
       { id: 'ExpireOriginals', prefix: VIDEO_UPLOAD_PREFIX, expiration: options.uploadsExpireAfter },
+      // The worker deletes a run's parts when it ends; this catches any it couldn't.
+      { id: 'ExpireSupercutParts', prefix: SUPERCUT_PART_PREFIX, expiration: options.supercutPartsExpireAfter },
     ],
   });
 }

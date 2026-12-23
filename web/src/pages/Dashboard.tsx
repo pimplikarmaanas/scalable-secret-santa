@@ -332,6 +332,12 @@ function PartyCard({ event }: { event: Event }) {
           Unlocked {shortDate(event.videosUnlockedAt)}. Everyone can see every pair and watch or download every video from their own link.
         </p>
         <ButtonLink to={`${base}/videos`} icon="eye" className="w-full min-h-14 text-[19px]">See every pair</ButtonLink>
+        {event.revealed < event.participantCount && (
+          <ButtonLink to={`${base}/party`} variant="secondary" icon="gift"
+            className="w-full min-h-[50px] border-[#2A1E16] bg-[#FFFDF8] text-[17px] text-[#2A1E16]">
+            Finish the party reveal
+          </ButtonLink>
+        )}
       </Card>
     );
   }
@@ -345,10 +351,12 @@ function PartyCard({ event }: { event: Event }) {
       <ButtonLink to={`${base}/party`} icon="gift" className="w-full min-h-14 text-[19px]">
         {event.revealed > 0 ? 'Continue the party reveal' : 'Start the party reveal'}
       </ButtonLink>
-      <ButtonLink to={`${base}/party?unlock=1`} variant="secondary" icon="lock"
-        className="w-full min-h-[50px] border-[#2A1E16] bg-[#FFFDF8] text-[17px] text-[#2A1E16]">
-        Skip to unlocking videos
-      </ButtonLink>
+      {event.revealed >= event.participantCount && (
+        <ButtonLink to={`${base}/party?unlock=1`} variant="secondary" icon="unlock"
+          className="w-full min-h-[50px] border-[#2A1E16] bg-[#FFFDF8] text-[17px] text-[#2A1E16]">
+          Unlock videos for everyone
+        </ButtonLink>
+      )}
     </Card>
   );
 }

@@ -102,6 +102,7 @@ test('video bucket is private, takes browser POST uploads, and expires videos', 
         Rules: [
           Match.objectLike({ ExpirationInDays: 60, Status: 'Enabled' }),
           Match.objectLike({ Id: 'ExpireOriginals', Prefix: 'uploads/', ExpirationInDays: 2, Status: 'Enabled' }),
+          Match.objectLike({ Id: 'ExpireSupercutParts', Prefix: 'supercut-parts/', ExpirationInDays: 2, Status: 'Enabled' }),
         ],
       },
     }),
@@ -202,7 +203,7 @@ test('custom domain maps to the default stage', () => {
 });
 
 test('jobs queue retries a job 3 receives, then keeps it 14 days in the dead-letter queue', () => {
-  template.resourceCountIs('AWS::SQS::Queue', 4);
+  template.resourceCountIs('AWS::SQS::Queue', 6);
   template.hasResourceProperties('AWS::SQS::Queue', {
     VisibilityTimeout: 360,
     SqsManagedSseEnabled: true,
@@ -376,7 +377,7 @@ test('video uploads queue waits 6x the transcode timeout and alarms on its dead-
     VisibilityTimeout: 5400,
     RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^VideoUploadsDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
   });
-  template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+  template.resourceCountIs('AWS::CloudWatch::Alarm', 3);
   template.hasResourceProperties('AWS::CloudWatch::Alarm', {
     AlarmDescription: Match.stringLikeRegexp('video upload'),
     AlarmActions: [{ Ref: Match.stringLikeRegexp('^AlarmTopic') }],
@@ -418,4 +419,57 @@ test('transcode Lambda reads originals and writes MP4s only under their own pref
   expect(s3Resources('s3:PutObject')).not.toContain('/uploads/*');
   expect(s3Resources('s3:DeleteObject')).toContain('/uploads/*');
   expect(s3Resources('s3:DeleteObject')).toContain('/videos/*');
+});
+
+test('supercut Lambda has ffmpeg and 10 GB of disk, and its queue waits 6x its timeout and alarms', () => {
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Description: Match.stringLikeRegexp('supercut'),
+    Timeout: 900,
+    MemorySize: 3008,
+    EphemeralStorage: { Size: 10240 },
+    Layers: [{ Ref: Match.stringLikeRegexp('^FfmpegLayer') }],
+    Environment: {
+      Variables: {
+        TABLE_NAME: Match.anyValue(), VIDEO_BUCKET: Match.anyValue(),
+        SUPERCUT_QUEUE_URL: { Ref: Match.stringLikeRegexp('^SupercutQueue') }, JOBS_QUEUE_URL: { Ref: Match.stringLikeRegexp('^JobsQueue') },
+      },
+    },
+  });
+  template.resourceCountIs('AWS::Lambda::LayerVersion', 1);
+  template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+    EventSourceArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^SupercutQueue'), 'Arn'] },
+    BatchSize: 1,
+    FunctionResponseTypes: ['ReportBatchItemFailures'],
+    ScalingConfig: { MaximumConcurrency: 5 },
+  });
+  // 3 tries 20 min apart fit inside the 2 h after which a build counts as stuck.
+  template.hasResourceProperties('AWS::SQS::Queue', {
+    VisibilityTimeout: 1200,
+    RedrivePolicy: { deadLetterTargetArn: { 'Fn::GetAtt': [Match.stringLikeRegexp('^SupercutDeadLetterQueue'), 'Arn'] }, maxReceiveCount: 3 },
+  });
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+    AlarmDescription: Match.stringLikeRegexp('supercut'),
+    AlarmActions: [{ Ref: Match.stringLikeRegexp('^AlarmTopic') }],
+  });
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Description: 'Secret Santa API (Go)',
+    Environment: { Variables: Match.objectLike({ SUPERCUT_QUEUE_URL: { Ref: Match.stringLikeRegexp('^SupercutQueue') } }) },
+  });
+});
+
+test('supercut Lambda reads finished videos and writes only parts and supercuts', () => {
+  const policies = Object.entries(template.findResources('AWS::IAM::Policy')).filter(([id]) => id.startsWith('SupercutFunction'));
+  expect(policies).toHaveLength(1);
+  const statements = policies[0][1].Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[];
+  const s3Resources = (prefixAction: string) =>
+    JSON.stringify(statements.filter((s) => [s.Action].flat().some((a) => a.startsWith(prefixAction))).map((s) => s.Resource));
+  expect(s3Resources('s3:GetObject')).toContain('/videos/*');
+  expect(s3Resources('s3:GetObject')).toContain('/supercut-parts/*');
+  expect(s3Resources('s3:GetObject')).not.toContain('/uploads/*');
+  expect(s3Resources('s3:PutObject')).toContain('/supercut-parts/*');
+  expect(s3Resources('s3:PutObject')).toContain('/supercuts/*');
+  expect(s3Resources('s3:PutObject')).not.toContain('/videos/*');
+  expect(s3Resources('s3:DeleteObject')).toContain('/supercut-parts/*');
+  expect(s3Resources('s3:DeleteObject')).toContain('/supercuts/*');
+  expect(s3Resources('s3:DeleteObject')).not.toContain('/videos/*');
 });

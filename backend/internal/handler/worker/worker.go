@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -140,6 +141,9 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 	if job.Type == models.JobSignIn {
 		return email.Render(email.SignIn, job.Email, models.EmailData{Link: job.Link, SiteURL: w.SiteURL})
 	}
+	if job.Type == models.JobSupercutFailed {
+		return w.supercutFailed(ctx, job)
+	}
 
 	ev, err := w.Store.GetEvent(ctx, job.EventID)
 	if err != nil {
@@ -205,6 +209,34 @@ func (w *Worker) build(ctx context.Context, job models.Job) (models.EmailMessage
 		}
 	}
 	return email.Render(name, p.Email, d)
+}
+
+// supercutFailed emails the host that a supercut build failed, unless they already started another one.
+func (w *Worker) supercutFailed(ctx context.Context, job models.Job) (models.EmailMessage, error) {
+	ev, err := w.Store.GetEvent(ctx, job.EventID)
+	if err != nil {
+		return models.EmailMessage{}, gone(err, "event")
+	}
+	sc, err := w.Store.GetSupercut(ctx, job.EventID)
+	if err != nil {
+		return models.EmailMessage{}, gone(err, "supercut")
+	}
+	if sc.RunID != job.RunID || sc.Status != models.SupercutFailed {
+		return models.EmailMessage{}, fmt.Errorf("%w: supercut run %s is no longer the failed one", errSkip, job.RunID)
+	}
+	host, err := w.Store.GetHost(ctx, ev.HostID)
+	if err != nil {
+		return models.EmailMessage{}, gone(err, "host")
+	}
+	name := host.Name
+	if name == "" {
+		name = "there"
+	}
+	return email.Render(email.SupercutFailed, host.Email, models.EmailData{
+		RecipientName: name, EventName: ev.Name, Reason: sc.Error, SiteURL: w.SiteURL,
+		TriesLeft: max(models.MaxSupercutFailures-sc.Failures, 0),
+		Link:      strings.TrimRight(w.SiteURL, "/") + "/events/" + ev.ID + "/videos",
+	})
 }
 
 func (w *Worker) signInLink(ctx context.Context, ev models.Event, p models.Participant) (string, error) {

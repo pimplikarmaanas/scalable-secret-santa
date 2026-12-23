@@ -1,6 +1,6 @@
 import { useParams } from 'react-router';
 import { api, ApiError } from '../api/client';
-import type { Event, Pair } from '../api/types';
+import type { Event, Pair, RevealSantee, SupercutFile } from '../api/types';
 import { useGuest } from '../auth/guest';
 import { Button, ButtonLink } from '../components/Button';
 import { EmptyState, Loading, Notice } from '../components/Feedback';
@@ -13,8 +13,9 @@ import { HostNav } from '../layouts/HostNav';
 import { firstName, people, shortDate } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { PairList } from '../video/PairList';
+import { HostSupercut, SupercutPlayer } from '../video/Supercut';
 
-interface PairsResponse { pairs: Pair[]; videosUnlockedAt: string }
+interface PairsResponse { pairs: Pair[]; videosUnlockedAt: string; supercut?: SupercutFile }
 
 function videoCount(pairs: Pair[]) {
   const n = pairs.filter((p) => p.video).length;
@@ -25,7 +26,7 @@ export function GuestAllVideos() {
   const { data } = useGuest();
   const { event, me, host } = data;
   const unlocked = !!event.videosUnlockedAt;
-  const pairs = useAsync(() => (unlocked ? api<PairsResponse>('guest', 'GET', '/v1/me/pairs').then((r) => r.pairs) : Promise.resolve([])), [unlocked]);
+  const pairs = useAsync(() => (unlocked ? api<PairsResponse>('guest', 'GET', '/v1/me/pairs') : Promise.resolve(null)), [unlocked]);
 
   return (
     <GuestLayout name={me.name}>
@@ -42,7 +43,12 @@ export function GuestAllVideos() {
             {host.name ? firstName(host.name) : 'Your host'} unlocks every pair and video at the party. We'll email you when it happens.
           </span>
         </div>
-      ) : pairs.data ? <PairList pairs={pairs.data} layout="phone" />
+      ) : pairs.data ? (
+        <>
+          {pairs.data.supercut && <SupercutPlayer file={pairs.data.supercut} eventName={event.name} />}
+          <PairList pairs={pairs.data.pairs} layout="phone" />
+        </>
+      )
         : pairs.error !== undefined ? (
           <div className="flex flex-col items-start gap-3">
             <Notice tone="red">{errorText(pairs.error).title} {errorText(pairs.error).detail}</Notice>
@@ -57,9 +63,12 @@ export function HostAllVideos() {
   const { eventId = '' } = useParams();
   const data = useAsync(async () => {
     const event = (await api<{ event: Event }>('host', 'GET', `/v1/events/${eventId}`)).event;
-    if (!event.videosUnlockedAt) return { event, pairs: null };
-    const pairs = (await api<PairsResponse>('host', 'GET', `/v1/events/${eventId}/pairs`)).pairs;
-    return { event, pairs };
+    if (!event.videosUnlockedAt) return { event, pairs: null, santees: [] };
+    const [pairs, reveal] = await Promise.all([
+      api<PairsResponse>('host', 'GET', `/v1/events/${eventId}/pairs`).then((r) => r.pairs),
+      api<{ santees: RevealSantee[] }>('host', 'GET', `/v1/events/${eventId}/reveal`),
+    ]);
+    return { event, pairs, santees: reveal.santees };
   }, [eventId]);
 
   let body;
@@ -78,7 +87,7 @@ export function HostAllVideos() {
   } else if (!data.data) {
     body = <Loading label="Loading every pair…" />;
   } else {
-    const { event, pairs } = data.data;
+    const { event, pairs, santees } = data.data;
     body = (
       <>
         <BackLink to={`/events/${eventId}`}>{`Back to ${event.name}`}</BackLink>
@@ -92,7 +101,12 @@ export function HostAllVideos() {
           </div>
           <ButtonLink to={`/events/${eventId}`} variant="secondary" size="sm" className="min-h-12">Back to dashboard</ButtonLink>
         </div>
-        {pairs ? <PairList pairs={pairs} layout="grid" /> : (
+        {pairs ? (
+          <>
+            <HostSupercut event={event} santees={santees} />
+            <PairList pairs={pairs} layout="grid" />
+          </>
+        ) : (
           <EmptyState className="bg-surface py-8" art={<PigeonNapping label="The pigeon napping on a gift" />} level={2} title="Not unlocked yet"
             action={<ButtonLink to={`/events/${eventId}/party`} icon="gift" className="mt-2">Go to the party reveal</ButtonLink>}>
             Reveal the pairs at the party, then unlock the videos. Every pair shows up here after that.

@@ -23,23 +23,42 @@ type SQS struct {
 	URL    string
 }
 
+type sqsMessage struct {
+	body  any
+	delay time.Duration
+}
+
 func (q SQS) Enqueue(ctx context.Context, js ...models.Job) error {
-	for _, j := range js {
+	ms := make([]sqsMessage, len(js))
+	for i, j := range js {
 		if j.Delay < 0 || j.Delay > models.MaxJobDelay {
 			return fmt.Errorf("job %s: delay %s must be between 0 and %s", j.ID, j.Delay, models.MaxJobDelay)
 		}
+		ms[i] = sqsMessage{j, j.Delay}
 	}
-	for start := 0; start < len(js); start += 10 {
-		batch := js[start:min(start+10, len(js))]
+	return q.send(ctx, ms)
+}
+
+func (q SQS) EnqueueSupercut(ctx context.Context, ts ...models.SupercutTask) error {
+	ms := make([]sqsMessage, len(ts))
+	for i, t := range ts {
+		ms[i] = sqsMessage{body: t}
+	}
+	return q.send(ctx, ms)
+}
+
+func (q SQS) send(ctx context.Context, ms []sqsMessage) error {
+	for start := 0; start < len(ms); start += 10 {
+		batch := ms[start:min(start+10, len(ms))]
 		entries := make([]types.SendMessageBatchRequestEntry, len(batch))
-		for i, j := range batch {
-			body, err := json.Marshal(j)
+		for i, m := range batch {
+			body, err := json.Marshal(m.body)
 			if err != nil {
 				return err
 			}
 			entries[i] = types.SendMessageBatchRequestEntry{
 				Id: aws.String(strconv.Itoa(i)), MessageBody: aws.String(string(body)),
-				DelaySeconds: int32(j.Delay / time.Second),
+				DelaySeconds: int32(m.delay / time.Second),
 			}
 		}
 		out, err := q.Client.SendMessageBatch(ctx, &sqs.SendMessageBatchInput{QueueUrl: aws.String(q.URL), Entries: entries})
@@ -48,7 +67,7 @@ func (q SQS) Enqueue(ctx context.Context, js ...models.Job) error {
 		}
 		if len(out.Failed) > 0 {
 			f := out.Failed[0]
-			return fmt.Errorf("sqs rejected %d of %d jobs: %s %s", len(out.Failed), len(batch), aws.ToString(f.Code), aws.ToString(f.Message))
+			return fmt.Errorf("sqs rejected %d of %d messages: %s %s", len(out.Failed), len(batch), aws.ToString(f.Code), aws.ToString(f.Message))
 		}
 	}
 	return nil

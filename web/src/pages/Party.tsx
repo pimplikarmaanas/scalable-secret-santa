@@ -72,6 +72,10 @@ export default function Party() {
   const total = santees.length;
   const revealed = santees.filter((s) => s.santaName).length;
   const open = santees.find((s) => s.santeeId === openId);
+  const allRevealed = total > 0 && revealed >= total;
+  // Events unlocked before every reveal was required keep the reveal open, so it can be finished. The pair just
+  // revealed stays on screen until the host moves on.
+  const finished = !!unlockedAt && allRevealed && !open;
 
   let body: ReactNode;
   if (loadError !== undefined) {
@@ -89,7 +93,7 @@ export default function Party() {
     );
   } else if (!event) {
     body = <Loading className="text-night-muted" label="Getting the party ready…" />;
-  } else if (unlockedAt) {
+  } else if (finished) {
     body = (
       <Center>
         <span className="flex size-24 items-center justify-center rounded-full border-2 border-[#2A1E16] bg-[#E3EEDF] text-[#2F5D3A]"><Icon name="check" size={46} /></span>
@@ -179,14 +183,25 @@ export default function Party() {
           ))}
         </ul>
         <Center>
-          {revealed >= total && <p className="m-0 text-[19px] text-night-muted">Everyone's Secret Santa is revealed. Unlock the videos so everyone can watch them on their own phone.</p>}
-          <Button icon="unlock" onClick={() => setUnlockOpen(true)} className="min-h-[56px] px-7 text-[19px] shadow-[4px_4px_0_#2A1E16]">Unlock videos for everyone</Button>
+          {unlockedAt ? (
+            <p className="m-0 text-[19px] text-night-muted">The videos are already unlocked. Reveal the rest to finish the party.</p>
+          ) : allRevealed ? (
+            <>
+              <p className="m-0 text-[19px] text-night-muted">Everyone's Secret Santa is revealed. Unlock the videos so everyone can watch them on their own phone.</p>
+              <Button icon="unlock" onClick={() => setUnlockOpen(true)} className="min-h-[56px] px-7 text-[19px] shadow-[4px_4px_0_#2A1E16]">Unlock videos for everyone</Button>
+            </>
+          ) : (
+            <p className="m-0 flex items-center gap-2 text-[19px] text-night-muted">
+              <Icon name="lock" size={20} />
+              {total - revealed === 1 ? 'Reveal the last Secret Santa' : `Reveal the other ${total - revealed} Secret Santas`} to unlock the videos for everyone.
+            </p>
+          )}
         </Center>
       </div>
     );
   }
 
-  const showProgress = !!event && !unlockedAt && loadError === undefined;
+  const showProgress = !!event && !finished && loadError === undefined;
   const progressLabel = `${revealed} of ${total} revealed`;
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night text-night-ink">
@@ -214,9 +229,9 @@ export default function Party() {
       </header>
       <main className="relative mx-auto flex w-full max-w-[1200px] flex-1 flex-col justify-center gap-7 px-8 py-10">{body}</main>
 
-      {event && !unlockedAt && (
+      {event && !unlockedAt && allRevealed && (
         <UnlockDialog open={unlockOpen} event={event} onClose={() => setUnlockOpen(false)}
-          onUnlocked={(at) => { setUnlockOpen(false); setUnlockedAt(at); }} />
+          onUnlocked={(at) => { setUnlockOpen(false); setOpenId(null); setUnlockedAt(at); }} />
       )}
     </div>
   );

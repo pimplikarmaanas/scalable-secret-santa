@@ -22,6 +22,7 @@ const (
 	JobVideoUploadCheck JobType = "video.upload_check"
 	JobVideosUnlocked   JobType = "email.videos_unlocked"
 	JobEventUpdated     JobType = "email.event_updated"
+	JobSupercutFailed   JobType = "email.supercut_failed"
 )
 
 type Job struct {
@@ -35,6 +36,7 @@ type Job struct {
 	From          string  `json:"from,omitempty"`
 	UploadID      string  `json:"uploadId,omitempty"`
 	NotBefore     string  `json:"notBefore,omitempty"`
+	RunID         string  `json:"runId,omitempty"`
 
 	Delay time.Duration `json:"-"`
 }
@@ -81,6 +83,8 @@ func (j Job) validate() error {
 			return fmt.Errorf("%w: message alert from %q", ErrInvalidJob, j.From)
 		}
 		return need(j.EventID, j.ParticipantID)
+	case JobSupercutFailed:
+		return need(j.EventID, j.RunID)
 	case JobVideoFailed, JobVideoUploadCheck:
 		return need(j.EventID, j.ParticipantID, j.UploadID)
 	default:

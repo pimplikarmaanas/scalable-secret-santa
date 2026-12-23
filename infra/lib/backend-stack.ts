@@ -18,12 +18,20 @@ import { createTable } from './resources/dynamodb';
 import { createFfmpegLayer } from './resources/ffmpeg';
 import {
   createApiFunction,
+  createSupercutFunction,
   createTranscodeFunction,
   createWorkerFunction,
+  SUPERCUT_TIMEOUT,
   TRANSCODE_TIMEOUT,
   WORKER_TIMEOUT,
 } from './resources/lambdas';
-import { createVideoBucket, VIDEO_OUTPUT_PREFIX, VIDEO_UPLOAD_PREFIX } from './resources/s3';
+import {
+  createVideoBucket,
+  SUPERCUT_PART_PREFIX,
+  SUPERCUT_PREFIX,
+  VIDEO_OUTPUT_PREFIX,
+  VIDEO_UPLOAD_PREFIX,
+} from './resources/s3';
 import { createEmailEvents } from './resources/ses';
 import { createAlarmTopic, createJobQueue } from './resources/sqs';
 import { importSecureParameter } from './resources/ssm';
@@ -35,6 +43,8 @@ const WORKER_MAX_CONCURRENCY = 2;
 const SEND_GAP_MS = 2000;
 const WORKER_BATCH_SIZE = 5;
 const TRANSCODE_MAX_CONCURRENCY = 10;
+// Clips of one supercut convert 5 at a time: 30 clips take about 6 rounds.
+const SUPERCUT_MAX_CONCURRENCY = 5;
 
 export class BackendStack extends cdk.Stack {
   readonly table: dynamodb.TableV2;
@@ -42,6 +52,7 @@ export class BackendStack extends cdk.Stack {
   readonly apiFunction: lambda.Function;
   readonly workerFunction: lambda.Function;
   readonly transcodeFunction: lambda.Function;
+  readonly supercutFunction: lambda.Function;
   readonly jobsQueue: sqs.Queue;
   readonly httpApi: apigwv2.HttpApi;
 
@@ -58,6 +69,7 @@ export class BackendStack extends cdk.Stack {
       allowedOrigins: props.allowedOrigins,
       expireAfter: cdk.Duration.days(60),
       uploadsExpireAfter: cdk.Duration.days(2),
+      supercutPartsExpireAfter: cdk.Duration.days(2),
     });
     const video = createVideoDistribution(this, {
       bucket: this.videoBucket,
@@ -75,6 +87,15 @@ export class BackendStack extends cdk.Stack {
       alarmDescription: 'A background job failed 3 times and is in the dead-letter queue.',
     });
     this.jobsQueue = jobs.queue;
+    // Not 6x like the others: a failed task comes back after this long, and all 3 tries must fit well inside the
+    // 2 hours after which a build counts as stuck (SupercutStaleAfter). The event source's max concurrency keeps
+    // it from receiving more than it can run, so tasks aren't throttled and retried early.
+    const supercuts = createJobQueue(this, {
+      name: 'Supercut',
+      visibilityTimeout: SUPERCUT_TIMEOUT.plus(cdk.Duration.minutes(5)),
+      alarmTopic,
+      alarmDescription: 'A supercut task failed 3 times and is in the dead-letter queue.',
+    });
 
     this.apiFunction = createApiFunction(this, {
       backendDir,
@@ -87,6 +108,7 @@ export class BackendStack extends cdk.Stack {
         VIDEO_CDN_DOMAIN: video.distribution.distributionDomainName,
         VIDEO_KEY_PAIR_ID: video.signingKey.publicKeyId,
         VIDEO_SIGNING_KEY_PARAM: VIDEO_SIGNING_KEY_PARAMETER,
+        SUPERCUT_QUEUE_URL: supercuts.queue.queueUrl,
       },
     });
     this.table.grantReadWriteData(this.apiFunction);
@@ -94,6 +116,7 @@ export class BackendStack extends cdk.Stack {
     this.videoBucket.grantDelete(this.apiFunction);
     videoSigningKey.grantRead(this.apiFunction);
     jobs.queue.grantSendMessages(this.apiFunction);
+    supercuts.queue.grantSendMessages(this.apiFunction);
 
     const emailEvents = createEmailEvents(this, { notifyEmail: props.alarmEmail });
 
@@ -144,9 +167,10 @@ export class BackendStack extends cdk.Stack {
       { prefix: VIDEO_UPLOAD_PREFIX },
     );
 
+    const ffmpegLayer = createFfmpegLayer(this);
     this.transcodeFunction = createTranscodeFunction(this, {
       backendDir,
-      ffmpegLayer: createFfmpegLayer(this),
+      ffmpegLayer,
       environment: {
         TABLE_NAME: this.table.tableName,
         VIDEO_BUCKET: this.videoBucket.bucketName,
@@ -163,6 +187,32 @@ export class BackendStack extends cdk.Stack {
       new SqsEventSource(videoUploads.queue, {
         batchSize: 1,
         maxConcurrency: TRANSCODE_MAX_CONCURRENCY,
+        reportBatchItemFailures: true,
+      }),
+    );
+
+    this.supercutFunction = createSupercutFunction(this, {
+      backendDir,
+      ffmpegLayer,
+      environment: {
+        TABLE_NAME: this.table.tableName,
+        VIDEO_BUCKET: this.videoBucket.bucketName,
+        SUPERCUT_QUEUE_URL: supercuts.queue.queueUrl,
+        JOBS_QUEUE_URL: jobs.queue.queueUrl,
+      },
+    });
+    this.table.grantReadWriteData(this.supercutFunction);
+    supercuts.queue.grantSendMessages(this.supercutFunction);
+    jobs.queue.grantSendMessages(this.supercutFunction);
+    this.videoBucket.grantRead(this.supercutFunction, `${VIDEO_OUTPUT_PREFIX}*`);
+    this.videoBucket.grantReadWrite(this.supercutFunction, `${SUPERCUT_PART_PREFIX}*`);
+    this.videoBucket.grantPut(this.supercutFunction, `${SUPERCUT_PREFIX}*`);
+    this.videoBucket.grantDelete(this.supercutFunction, `${SUPERCUT_PART_PREFIX}*`);
+    this.videoBucket.grantDelete(this.supercutFunction, `${SUPERCUT_PREFIX}*`);
+    this.supercutFunction.addEventSource(
+      new SqsEventSource(supercuts.queue, {
+        batchSize: 1,
+        maxConcurrency: SUPERCUT_MAX_CONCURRENCY,
         reportBatchItemFailures: true,
       }),
     );
@@ -184,6 +234,9 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'TranscodeFunctionName', { value: this.transcodeFunction.functionName });
     new cdk.CfnOutput(this, 'VideoUploadsQueueUrl', { value: videoUploads.queue.queueUrl });
     new cdk.CfnOutput(this, 'VideoUploadsDeadLetterQueueUrl', { value: videoUploads.deadLetterQueue.queueUrl });
+    new cdk.CfnOutput(this, 'SupercutFunctionName', { value: this.supercutFunction.functionName });
+    new cdk.CfnOutput(this, 'SupercutQueueUrl', { value: supercuts.queue.queueUrl });
+    new cdk.CfnOutput(this, 'SupercutDeadLetterQueueUrl', { value: supercuts.deadLetterQueue.queueUrl });
     new cdk.CfnOutput(this, 'EmailConfigurationSetName', { value: emailEvents.configurationSet.configurationSetName });
     new cdk.CfnOutput(this, 'EmailEventsTopicArn', { value: emailEvents.topic.topicArn });
     new cdk.CfnOutput(this, 'VideoBucketName', { value: this.videoBucket.bucketName });

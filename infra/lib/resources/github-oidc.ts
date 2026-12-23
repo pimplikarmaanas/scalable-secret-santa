@@ -1,6 +1,7 @@
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import { FFMPEG, FFMPEG_KEY_PREFIX } from './ffmpeg';
 
 const GITHUB_ISSUER = 'token.actions.githubusercontent.com';
 
@@ -36,6 +37,11 @@ export function createDeployRole(scope: Construct, options: DeployRoleOptions): 
   role.addToPolicy(new iam.PolicyStatement({
     actions: ['sts:AssumeRole'],
     resources: [`arn:${stack.partition}:iam::${stack.account}:role/cdk-hnb659fds-*-${stack.account}-${stack.region}`],
+  }));
+  // Synth downloads the pinned ffmpeg build from our own bucket.
+  role.addToPolicy(new iam.PolicyStatement({
+    actions: ['s3:GetObject'],
+    resources: [`arn:${stack.partition}:s3:::${FFMPEG.bucket}/${FFMPEG_KEY_PREFIX}*`],
   }));
   return role;
 }

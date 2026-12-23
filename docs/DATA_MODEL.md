@@ -23,6 +23,7 @@ One table holds everything (single-table design). The key builders in
 | Wishlist item | `EVENT#<eventId>` | `WISH#<participantId>#<itemId>` | | `title`, `url`, `price`, `note`, `rank` (0 = favorite; sorted in code) |
 | Message | `EVENT#<eventId>` | `MSG#<santaId>#<santeeId>#<sentAt>#<messageId>` | | `fromId`, `body` |
 | Video | `EVENT#<eventId>` | `VIDEO#<santaId>#<santeeId>` | | Latest upload: `uploadId`, `status` (`uploading` / `processing` / `ready` / `failed`), `contentType`, `sourceKey`, `error`, `updatedAt`. What plays now: `outputKey`, `durationSec`. `previousKey`: the MP4 it replaced, until deleted. |
+| Supercut | `EVENT#<eventId>` | `SUPERCUT` | | Current build: `runId`, `status` (`building` / `ready` / `failed`), `clipsTotal`, `clipsDone`, `clips` (list of `n`, `santaId`, `santeeId`, `key`, `durationSec`), `skipped` (list of `santaId`, `santeeId`, `reason`, `youtubeId`), `failures` (at most 3), `error`, `startedAt`. Once ready: `outputKey`, `readyAt`, `durationSec`. `ttl` (60 days from the start, then from `readyAt`). |
 | Sign-in link | `LOGIN#<sha256(token)>` | `LOGIN` | | `email`, `ttl` (15 min). Deleted when used. |
 | Host session | `SESSION#<sha256(token)>` | `SESSION` | | `hostId`, `email`, `provider`, `ttl` (30 days) |
 | Rate limit | `RATE#signin#<email>` | `RATE` | | `ttl` (1 min): at most one sign-in email per address per minute |
@@ -66,6 +67,8 @@ Paths include the `/v1` prefix, as the Lambda routes on the full path. Request a
 | `POST /v1/events/{id}/reveal/{santeeId}` | GetItem the santee, then their santa. `ADD revealedSantees :id, revealed 1` on condition `NOT contains(revealedSantees, :id)`, so a double click counts once. |
 | `POST /v1/events/{id}/unlock` | Set `videosUnlockedAt` if not set yet (the emails go out only on that first write) |
 | `GET /v1/me/pairs`, `GET /v1/events/{id}/pairs` | Query `PART#` + `VIDEO#`, only once `videosUnlockedAt` is set |
+| `POST /v1/events/{id}/supercut` | Query `PART#` + `VIDEO#` to pick the clips, Get `SUPERCUT`: stop if it's `ready`, `building` (under 2 h old) or has 3 failures. A stuck build adds a failure. Then update it on condition it still doesn't exist, or still has the `runId` and `status` just read, so of two presses at once only one wins. Then queues one `supercut.clip` per clip. |
+| `GET /v1/events/{id}/supercut` | Get `SUPERCUT` (ignored once its `ttl` has passed) + Query `PART#` for names |
 | Transcoder | Update `VIDEO#…` on condition `uploadId` matches, so a late result for a replaced upload is ignored |
 
 ## Notes

@@ -25,15 +25,17 @@ type (
 )
 
 type Server struct {
-	Store    *clients.DynamoDB
-	Queue    models.Enqueuer
-	Google   models.GoogleVerifier
-	Uploads  models.VideoStorage
-	Playback models.VideoPlayback
-	SiteURL  string
-	Now      func() time.Time
-	Rand     func() *rand.Rand
-	Log      *slog.Logger
+	Store *clients.DynamoDB
+	Queue models.Enqueuer
+	// Nil until the supercut queue is deployed; starting a supercut then answers 503.
+	Supercuts models.SupercutQueue
+	Google    models.GoogleVerifier
+	Uploads   models.VideoStorage
+	Playback  models.VideoPlayback
+	SiteURL   string
+	Now       func() time.Time
+	Rand      func() *rand.Rand
+	Log       *slog.Logger
 }
 
 func (s *Server) now() time.Time { return s.Now().UTC() }
@@ -95,6 +97,8 @@ var routes = []route{
 	{http.MethodGet, "/v1/events/{eventId}/reveal", host, getReveal},
 	{http.MethodPost, "/v1/events/{eventId}/unlock", host, unlockVideos},
 	{http.MethodGet, "/v1/events/{eventId}/pairs", host, listEventPairs},
+	{http.MethodPost, "/v1/events/{eventId}/supercut", host, startSupercut},
+	{http.MethodGet, "/v1/events/{eventId}/supercut", host, getSupercut},
 
 	{http.MethodGet, "/v1/me", guest, getMe},
 	{http.MethodGet, "/v1/me/santee", guest, getSantee},

@@ -26,6 +26,31 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, js ...Job) error
 }
 
+type SupercutQueue interface {
+	EnqueueSupercut(ctx context.Context, ts ...SupercutTask) error
+}
+
+type SupercutStore interface {
+	GetSupercut(ctx context.Context, eventID string) (Supercut, error)
+	// ClipDone counts clip n once; skip, if set, records why it's left out. It returns the counts after the update,
+	// and already=true if n was counted before (a repeated SQS delivery).
+	ClipDone(ctx context.Context, eventID, runID string, n int, skip *SupercutSkip) (done, total int, already bool, err error)
+	FinishSupercut(ctx context.Context, eventID, runID, outputKey string, durationSec float64) error
+	FailSupercut(ctx context.Context, eventID, runID, msg string, counts bool) error
+}
+
+type SupercutObjects interface {
+	TranscodeObjects
+	DeleteObjects(ctx context.Context, keys []string) error
+}
+
+type SupercutMedia interface {
+	Probe(ctx context.Context, path string) (Probe, error)
+	// NormalizeClip re-encodes a clip to the one format every supercut part shares, so the parts join without re-encoding.
+	NormalizeClip(ctx context.Context, in, out string, p Probe) error
+	Join(ctx context.Context, parts []string, out string) error
+}
+
 type TranscodeStore interface {
 	GetVideo(ctx context.Context, eventID, santaID, santeeID string) (Video, error)
 	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u VideoUpdate) error
@@ -51,4 +76,6 @@ type WorkerStore interface {
 	UpdateVideo(ctx context.Context, eventID, santaID, santeeID, uploadID string, u VideoUpdate) error
 	MarkNoteAlertSent(ctx context.Context, eventID, participantID, from, jobID string, at time.Time) (bool, error)
 	AddEmailLink(ctx context.Context, p Participant, rawToken string, expires time.Time) error
+	GetHost(ctx context.Context, hostID string) (Host, error)
+	GetSupercut(ctx context.Context, eventID string) (Supercut, error)
 }

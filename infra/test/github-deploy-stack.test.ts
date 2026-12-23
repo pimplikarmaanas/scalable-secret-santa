@@ -31,13 +31,15 @@ test('only the main branch of the repo can assume the deploy role', () => {
   });
 });
 
-test('deploy role can only assume the CDK bootstrap roles', () => {
+test('deploy role can only assume the CDK bootstrap roles and read the ffmpeg build', () => {
   const policies = Object.values(template.findResources('AWS::IAM::Policy'));
   expect(policies).toHaveLength(1);
   const statements = policies[0].Properties.PolicyDocument.Statement;
-  expect(statements).toHaveLength(1);
+  expect(statements).toHaveLength(2);
   expect(statements[0].Action).toBe('sts:AssumeRole');
   expect(JSON.stringify(statements[0].Resource)).toContain(':iam::123456789012:role/cdk-hnb659fds-*-123456789012-us-east-2');
+  expect(statements[1].Action).toBe('s3:GetObject');
+  expect(JSON.stringify(statements[1].Resource)).toContain(':s3:::flockmas-build-artifacts-074259854367/ffmpeg/*');
 });
 
 test('reuses an existing provider instead of creating one', () => {

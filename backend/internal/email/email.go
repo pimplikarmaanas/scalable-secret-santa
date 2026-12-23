@@ -18,6 +18,7 @@ const (
 	VideoFailed    = "video_failed"
 	VideosUnlocked = "videos_unlocked"
 	EventUpdated   = "event_updated"
+	SupercutFailed = "supercut_failed"
 )
 
 //go:embed templates/*.tmpl
@@ -31,7 +32,7 @@ type template struct {
 var templates = map[string]template{}
 
 func init() {
-	for _, name := range []string{SignIn, Invite, Draw, MessageAlert, VideoFailed, VideosUnlocked, EventUpdated} {
+	for _, name := range []string{SignIn, Invite, Draw, MessageAlert, VideoFailed, VideosUnlocked, EventUpdated, SupercutFailed} {
 		file := "templates/" + name + ".tmpl"
 		templates[name] = template{
 			text: texttemplate.Must(texttemplate.ParseFS(files, file)),

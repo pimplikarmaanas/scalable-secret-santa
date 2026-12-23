@@ -23,6 +23,23 @@ type fakeStore struct {
 	getErr       error
 	beforeUpdate func()
 	links        []emailLink
+	hosts        map[string]models.Host
+	supercut     *models.Supercut
+}
+
+func (f *fakeStore) GetHost(_ context.Context, id string) (models.Host, error) {
+	h, ok := f.hosts[id]
+	if !ok {
+		return h, models.ErrNotFound
+	}
+	return h, nil
+}
+
+func (f *fakeStore) GetSupercut(_ context.Context, _ string) (models.Supercut, error) {
+	if f.supercut == nil {
+		return models.Supercut{}, models.ErrNotFound
+	}
+	return *f.supercut, nil
 }
 
 type emailLink struct {
@@ -118,7 +135,8 @@ func (f *fakeSender) Send(_ context.Context, m models.EmailMessage) error {
 
 func setup() (*Worker, *fakeStore, *fakeSender) {
 	st := &fakeStore{
-		events: map[string]models.Event{"evt_1": {ID: "evt_1", Name: "Office Party", Budget: "$25"}},
+		events: map[string]models.Event{"evt_1": {ID: "evt_1", Name: "Office Party", Budget: "$25", HostID: "host_1"}},
+		hosts:  map[string]models.Host{"host_1": {ID: "host_1", Email: "host@example.com", Name: "Hana"}},
 		participants: map[string]models.Participant{
 			"alice": {ID: "alice", Name: "Alice", Email: "alice@example.com", SanteeID: "bob"},
 			"bob":   {ID: "bob", Name: "Bob", Email: "bob@example.com", SanteeID: "carol"},
@@ -538,5 +556,53 @@ func TestVideosUnlockedEmail(t *testing.T) {
 	}
 	if strings.Contains(m.Text, "Carol") || strings.Contains(m.Text, "Alice") {
 		t.Errorf("email names a pair:\n%s", m.Text)
+	}
+}
+
+func supercutFailedJob(runID string) models.Job {
+	j := models.NewJob(models.JobSupercutFailed)
+	j.ID, j.EventID, j.RunID = "supercut-failed-"+runID, "evt_1", runID
+	return j
+}
+
+func TestSupercutFailedEmailGoesToTheHost(t *testing.T) {
+	w, st, sender := setup()
+	st.supercut = &models.Supercut{RunID: "cut_1", Status: models.SupercutFailed, Error: "We couldn't join the videos into a supercut.", Failures: 1}
+	run(t, w, supercutFailedJob("cut_1"))
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d emails, want 1", len(sender.sent))
+	}
+	m := sender.sent[0]
+	if m.To != "host@example.com" || !strings.Contains(m.Subject, "Office Party") {
+		t.Errorf("email = %+v", m)
+	}
+	for _, want := range []string{"Hi Hana", "couldn't join the videos", "2 more times", "https://flockmas.xyz/events/evt_1/videos"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("text is missing %q:\n%s", want, m.Text)
+		}
+	}
+	if !strings.Contains(m.HTML, "https://flockmas.xyz/events/evt_1/videos") {
+		t.Errorf("html has no link to the videos page:\n%s", m.HTML)
+	}
+	if len(st.links) != 0 {
+		t.Errorf("the host's email saved a guest sign-in link: %v", st.links)
+	}
+
+}
+
+func TestSupercutFailedEmailNoTriesLeft(t *testing.T) {
+	w, st, sender := setup()
+	st.supercut = &models.Supercut{RunID: "cut_3", Status: models.SupercutFailed, Error: "x", Failures: models.MaxSupercutFailures}
+	run(t, w, supercutFailedJob("cut_3"))
+	if len(sender.sent) != 1 || !strings.Contains(sender.sent[0].Text, "can't be tried again") {
+		t.Errorf("sent = %+v", sender.sent)
+	}
+}
+
+func TestSupercutFailedEmailIsSkippedOnceTheHostTriedAgain(t *testing.T) {
+	w, st, sender := setup()
+	st.supercut = &models.Supercut{RunID: "cut_2", Status: models.SupercutBuilding, Failures: 1}
+	if resp := run(t, w, supercutFailedJob("cut_1")); len(resp.BatchItemFailures) != 0 || len(sender.sent) != 0 {
+		t.Errorf("sent %d, retried %v; want it dropped", len(sender.sent), resp.BatchItemFailures)
 	}
 }
