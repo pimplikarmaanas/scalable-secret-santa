@@ -17,10 +17,12 @@ type PairView struct {
 }
 
 type RevealSantee struct {
-	SanteeID   string     `json:"santeeId"`
-	SanteeName string     `json:"santeeName"`
-	SantaName  string     `json:"santaName,omitempty"`
-	Video      *PairVideo `json:"video"`
+	SanteeID   string `json:"santeeId"`
+	SanteeName string `json:"santeeName"`
+	// Santa is only filled in once the host has revealed this pair.
+	SantaID   string     `json:"santaId,omitempty"`
+	SantaName string     `json:"santaName,omitempty"`
+	Video     *PairVideo `json:"video"`
 }
 
 type GuestPair struct {

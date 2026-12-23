@@ -74,6 +74,7 @@ export interface Pair {
 export interface RevealSantee {
   santeeId: string;
   santeeName: string;
+  santaId?: string;
   santaName?: string;
   video: PairVideo | null;
 }

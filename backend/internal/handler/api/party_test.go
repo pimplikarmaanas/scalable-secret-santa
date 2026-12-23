@@ -107,6 +107,13 @@ func TestPartyRevealAndUnlock(t *testing.T) {
 		if got, _ := sn["santaName"].(string); got != want {
 			t.Errorf("after revealing Carol, %v shows santa %q", sn["santeeName"], got)
 		}
+		wantID := ""
+		if sn["santeeName"] == "Carol" {
+			wantID = people[ids["Carol"]].SantaID
+		}
+		if got, _ := sn["santaId"].(string); got != wantID {
+			t.Errorf("after revealing Carol, %v shows santa ID %q, want %q", sn["santeeName"], got, wantID)
+		}
 	}
 	expect(t, do(t, s, "POST", base+"/reveal/"+ids["Carol"], "google.other.token", nil), 404)
 	expect(t, do(t, s, "GET", base+"/reveal", "google.other.token", nil), 404)

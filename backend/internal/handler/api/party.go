@@ -95,7 +95,7 @@ func getReveal(s *Server, ctx context.Context, c *call) (Response, error) {
 	for i, p := range pairs {
 		santees[i] = models.RevealSantee{SanteeID: p.SanteeID, SanteeName: p.SanteeName, Video: p.Video}
 		if revealed[p.SanteeID] {
-			santees[i].SantaName = p.SantaName
+			santees[i].SantaID, santees[i].SantaName = p.SantaID, p.SantaName
 		}
 	}
 	out := map[string]any{"santees": santees}

@@ -76,7 +76,7 @@ export function HostSupercut({ event, santees }: { event: Event; santees: Reveal
   const path = `/v1/events/${event.eventId}/supercut`;
   const clips = santees.filter((s) => s.video?.url);
   const allRevealed = santees.every((s) => s.santaName);
-  const { order, plain, setOrder, resetOrder } = useClipOrder(event.eventId, clips);
+  const { order, mode, start: chainStart, setMode, setStart, setCustom } = useClipOrder(event.eventId, santees, clips);
   const tooBig = event.participantCount > MAX_SUPERCUT_GUESTS;
 
   const load = useCallback(async () => {
@@ -180,7 +180,7 @@ export function HostSupercut({ event, santees }: { event: Event; santees: Reveal
         </div>
       ) : triesLeft > 0 && (
         <>
-          {clips.length > 1 && <ClipOrder clips={order} plain={plain} onChange={setOrder} onReset={resetOrder} disabled={starting} />}
+          {clips.length > 1 && <ClipOrder clips={order} all={santees} mode={mode} start={chainStart} onMode={setMode} onStart={setStart} onCustom={setCustom} disabled={starting} />}
           <Button size="xs" icon={failed ? 'refresh' : 'video'} busy={starting} className="self-start" onClick={() => void start()}>
             {starting ? 'Starting…' : failed ? 'Try again' : 'Save a supercut'}
           </Button>
